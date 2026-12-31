@@ -34,7 +34,6 @@
     "libs/machine_care/src/AccountsWindows.cpp": "built for this system only, in place of the other ones",
     "libs/machine_facts/src/DiskWindows.cpp": "built for this system only, in place of the other ones",
     "libs/machine_facts/src/PostureWindows.cpp": "built for this system only, in place of the other ones",
-    "libs/agent/src/Software.cpp": "a part of a very large class, by subject; it should become a class of its own",
     "libs/machine_care/src/SystemWindows.cpp": "built for this system only, in place of the other ones",
     "libs/machine_care/src/WindowsMachine.cpp": "built for this system only, in place of the other ones",
     "libs/base/src/Sha256File.cpp": "brings in the C++ streams, which are most of a small setup program (apps/updraft9x/plain)",

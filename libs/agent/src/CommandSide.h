@@ -5,8 +5,11 @@
 // | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "software/ProductList.h"
+#include "software/SoftwareChoices.h"
 #include "updraft/agent/AgentEngine.h"
 #include "updraft/agent/CommandHost.h"
+#include "updraft/agent/SoftwarePortal.h"
 #include "updraft/agent_install/InstallDesk.h"
 
 namespace updraft::agent
@@ -25,7 +28,7 @@ public:
 
     std::string deferralReason() const override { return m_engine.deferralReason(); }
 
-    std::vector<std::string> productNames() const override { return m_engine.productNames(); }
+    std::vector<std::string> productNames() const override { return m_engine.m_software->products().names(); }
 
     void acceptLicense(const std::string& product, const std::string& licence) override
     {
@@ -46,13 +49,16 @@ public:
         return m_engine.m_installs->rollback(product, version, command, &err);
     }
 
-    std::string offerRefusal(const std::string& product) const override { return m_engine.offerRefusal(product); }
+    std::string offerRefusal(const std::string& product) const override
+    {
+        return m_engine.m_software->choices().refusal(product);
+    }
 
     bool installLater(const CommandOrder& order) override { return m_engine.installLater(order); }
 
     std::string uninstall(const std::string& product, const std::string& command, bool* later) override
     {
-        return m_engine.uninstall(product, command, later);
+        return m_engine.portal().uninstall(product, command, later);
     }
 
 private:

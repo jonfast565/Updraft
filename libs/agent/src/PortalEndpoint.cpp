@@ -1,5 +1,7 @@
 #include "updraft/agent/PortalEndpoint.h"
 
+#include "updraft/agent/SoftwarePortal.h"
+
 #include "updraft/agent/AgentEngine.h"
 #include "updraft/agent/DeskEndpoint.h"
 #include "updraft/ipc/Client.h"
@@ -99,7 +101,7 @@ Reply PortalEndpoint::handle(AgentEngine& e, const std::string& method, const Js
 
     if (method == "portal")
     {
-        return Reply::ok(e.portal(std::size_t(std::max<std::int64_t>(0, p["offset"].integer().value_or(0)))));
+        return Reply::ok(e.portal().list(std::size_t(std::max<std::int64_t>(0, p["offset"].integer().value_or(0)))));
     }
 
     if (method == "checkNow")
@@ -109,7 +111,7 @@ Reply PortalEndpoint::handle(AgentEngine& e, const std::string& method, const Js
 
     if (method == "portalIcon")
     {
-        const Json icon = e.portalIcon(p["icon"].asString());
+        const Json icon = e.portal().icon(p["icon"].asString());
 
         return icon.size() > 0 ? Reply::ok(icon) : Reply::fail("not-offered");
     }
@@ -121,17 +123,17 @@ Reply PortalEndpoint::handle(AgentEngine& e, const std::string& method, const Js
 
     if (method == "portalInstall")
     {
-        return done(e.portalInstall(id));
+        return done(e.portal().install(id));
     }
 
     if (method == "portalRemove")
     {
-        return done(e.portalRemove(id));
+        return done(e.portal().remove(id));
     }
 
     if (method == "portalRequest")
     {
-        return done(e.portalRequest(id, p["note"].asString()));
+        return done(e.portal().request(id, p["note"].asString()));
     }
 
     if (method != "portalPackage")
@@ -139,7 +141,7 @@ Reply PortalEndpoint::handle(AgentEngine& e, const std::string& method, const Js
         return Reply::fail("unknown method '" + method + "'");
     }
 
-    const Json one = e.portalPackage(id);
+    const Json one = e.portal().package(id);
 
     return one.size() > 0 ? Reply::ok(one) : Reply::fail("not-offered");
 }

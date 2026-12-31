@@ -11,6 +11,7 @@
 #include "updraft/agent/Catalogue.h"
 #include "updraft/agent/Chosen.h"
 #include "updraft/agent/PortalEndpoint.h"
+#include "updraft/agent/SoftwarePortal.h"
 #include "updraft/agent_config/AgentConfig.h"
 #include "updraft/agent_install/OwnParts.h"
 #include "updraft/agent_install/OwnUpdate.h"
@@ -51,14 +52,14 @@ public:
         CHECK_EQ(shop.state(), "available");
         CHECK_EQ(shop.at()["version"].asString(), "1.0.0");
         CHECK_EQ(shop.removeWhy(), "not-installed");
-        CHECK_EQ(shop.e->portalInstall("acme-app"), "");
+        CHECK_EQ(shop.e->portal().install("acme-app"), "");
         CHECK_EQ(shop.state(), "working");
-        CHECK_EQ(shop.e->portalInstall("acme-app"), "working");
+        CHECK_EQ(shop.e->portal().install("acme-app"), "working");
         shop.settle();
         CHECK_EQ(shop.file(), "one");
         CHECK_EQ(shop.state(), "installed");
         CHECK_EQ(shop.installWhy(), "installed");
-        CHECK_EQ(shop.e->portalPackage("acme-app")["by"].asString(), "person");
+        CHECK_EQ(shop.e->portal().package("acme-app")["by"].asString(), "person");
 
         shop.release("2.0.0", "two");
         shop.f.setPolicy(2, "2.0.0");
@@ -70,7 +71,7 @@ public:
         {
             EventSpy spy(*shop.e); // gone before the agent it listens to
 
-            CHECK_EQ(shop.e->portalRemove("acme-app"), "");
+            CHECK_EQ(shop.e->portal().remove("acme-app"), "");
             CHECK_EQ(shop.state(), "working");
             shop.settle();
             CHECK(spy.contains("softwareChanged"));
@@ -85,7 +86,7 @@ public:
         shop.start();
         CHECK_EQ(shop.installed(), ""); // removed stays removed
         CHECK_EQ(shop.state(), "available");
-        CHECK_EQ(shop.e->portalInstall("acme-app"), "");
+        CHECK_EQ(shop.e->portal().install("acme-app"), "");
         shop.settle();
         CHECK_EQ(shop.file(), "two");
     }
@@ -97,15 +98,15 @@ public:
         shop.release("1.0.0", "one");
         shop.f.setPolicy(1, "1.0.0");
         shop.start();
-        CHECK_EQ(shop.e->portal(0)["total"].asInt(), 0); // no catalogue at all is no error
-        CHECK_EQ(shop.e->portalInstall("acme-app"), "not-offered");
-        CHECK(shop.e->portalPackage("acme-app").size() == 0);
+        CHECK_EQ(shop.e->portal().list(0)["total"].asInt(), 0); // no catalogue at all is no error
+        CHECK_EQ(shop.e->portal().install("acme-app"), "not-offered");
+        CHECK(shop.e->portal().package("acme-app").size() == 0);
 
         const auto after = [&](const std::function<void(Catalog::Package&)>& change)
         {
             shop.f.offer("acme-app", Fixture::release(), change);
             shop.check();
-            return shop.e->portalInstall("acme-app");
+            return shop.e->portal().install("acme-app");
         };
 
         const auto delay = [](auto& p)
@@ -173,8 +174,8 @@ public:
 
         shop.cfg.portal.enabled = false;
         shop.start();
-        CHECK_EQ(shop.e->portalInstall("acme-app"), "off");
-        CHECK(!shop.e->portal(0)["enabled"].asBool());
+        CHECK_EQ(shop.e->portal().install("acme-app"), "off");
+        CHECK(!shop.e->portal().list(0)["enabled"].asBool());
     }
 
     // A granted package `updraft` is the agent: it goes through the helper, is confirmed or put back, and is never the
@@ -201,8 +202,8 @@ public:
 
             CHECK_EQ(shop.f.installed(shop.e->db(), OwnUpdate::kId),
                      OwnUpdate::running().toString()); // until the helper is done
-            CHECK_EQ(shop.e->portal(0)["total"].asInt(), 0);
-            CHECK_EQ(shop.e->uninstall(OwnUpdate::kId, "cmd-1", nullptr), "managed");
+            CHECK_EQ(shop.e->portal().list(0)["total"].asInt(), 0);
+            CHECK_EQ(shop.e->portal().uninstall(OwnUpdate::kId, "cmd-1", nullptr), "managed");
             shop.e.reset();
 
             const auto done = [&]
@@ -264,7 +265,7 @@ public:
             REQUIRE(writeFile(shop.f.root + "/cached.msi", version + "\n1\n" + code + "\n"));
             shop.start();
             CHECK_EQ(shop.state(OwnParts::kConsole), "available");
-            REQUIRE_EQ(shop.e->portalInstall(OwnParts::kConsole), "");
+            REQUIRE_EQ(shop.e->portal().install(OwnParts::kConsole), "");
             shop.settle();
             CHECK_EQ(readAll(version + ".calls"),
                      "/i updraft-1.msi /qn /norestart ADDLOCAL=Fleet MSIRESTARTMANAGERCONTROL=Disable\n");
@@ -424,8 +425,9 @@ public:
         shop.start();
         CHECK_EQ(shop.installed(), "1.0.0");
         CHECK_EQ(shop.state(), "installed");
-        CHECK_EQ(shop.e->portalRemove("acme-app"), "managed");
-        CHECK_EQ(shop.e->uninstall("acme-app", "cmd-1", nullptr), "managed"); // the next check would only bring it back
+        CHECK_EQ(shop.e->portal().remove("acme-app"), "managed");
+        CHECK_EQ(shop.e->portal().uninstall("acme-app", "cmd-1", nullptr),
+                 "managed"); // the next check would only bring it back
     }
 
     // What the catalogue no longer offers stays, gets no new version, and can go.
@@ -435,7 +437,7 @@ public:
 
         shop.stock();
         shop.start();
-        REQUIRE_EQ(shop.e->portalInstall("acme-app"), "");
+        REQUIRE_EQ(shop.e->portal().install("acme-app"), "");
         shop.settle();
         shop.release("2.0.0", "two");
         shop.f.setPolicy(2, "2.0.0");
@@ -444,7 +446,7 @@ public:
         CHECK_EQ(shop.installed(), "1.0.0");
         CHECK_EQ(shop.state(), "withdrawn");
         CHECK_EQ(shop.at()["name"].asString(), "The acme-app");
-        CHECK_EQ(shop.e->portalRemove("acme-app"), "");
+        CHECK_EQ(shop.e->portal().remove("acme-app"), "");
         shop.settle();
         CHECK_EQ(shop.installed(), "");
         CHECK(shop.at().size() == 0);
@@ -469,7 +471,7 @@ public:
 
         shop.f.offer("acme-app", Fixture::release(), change);
         shop.start();
-        CHECK_EQ(shop.e->portalInstall("acme-app"), "not-granted");
+        CHECK_EQ(shop.e->portal().install("acme-app"), "not-granted");
         shop.f.offer("acme-app", Fixture::release());
         shop.check();
         CHECK_EQ(shop.installWhy(), "");
@@ -478,11 +480,11 @@ public:
 
         shop.f.offer("acme-app", Grant{}); // withdrawn by a person
         shop.check();
-        CHECK_EQ(shop.e->portalInstall("acme-app"), "not-granted");
+        CHECK_EQ(shop.e->portal().install("acme-app"), "not-granted");
         shop.f.catalog.packages = before.packages; // the old grant under a new serial
         shop.f.publishCatalog();
         shop.check();
-        CHECK_EQ(shop.e->portalInstall("acme-app"), "not-granted");
+        CHECK_EQ(shop.e->portal().install("acme-app"), "not-granted");
         shop.f.offer("acme-app", Fixture::release());
         shop.check();
         CHECK_EQ(shop.installWhy(), "");
@@ -515,8 +517,8 @@ public:
         };
 
         shop.e->setClock(clock);
-        CHECK_EQ(shop.e->portalInstall("acme-app"), "not-granted");
-        CHECK(shop.e->portal(0)["expired"].asBool());
+        CHECK_EQ(shop.e->portal().install("acme-app"), "not-granted");
+        CHECK(shop.e->portal().list(0)["expired"].asBool());
     }
 
     // The computer can lose its power at any step of a removal: afterwards everything is there and the product is
@@ -533,7 +535,7 @@ public:
         shop.f.offer("acme-app", Fixture::release());
         shop.f.setPolicy(1, "1.0.0");
         shop.start();
-        REQUIRE_EQ(shop.e->portalInstall("acme-app"), "");
+        REQUIRE_EQ(shop.e->portal().install("acme-app"), "");
         shop.settle();
         shop.e.reset();
 
@@ -674,7 +676,7 @@ public:
         shop.f.offer("acme-app", Fixture::release());
         shop.f.setPolicy(1, "1.0.0");
         shop.start();
-        REQUIRE_EQ(shop.e->portalInstall("acme-app"), "");
+        REQUIRE_EQ(shop.e->portal().install("acme-app"), "");
         shop.settle();
         CHECK_EQ(shop.installed(), "");
         CHECK(!shop.e->chosen().find("acme-app"));
@@ -683,7 +685,7 @@ public:
         shop.release("1.0.1", "one");
         shop.f.setPolicy(2, "1.0.1");
         shop.check();
-        REQUIRE_EQ(shop.e->portalInstall("acme-app"), "");
+        REQUIRE_EQ(shop.e->portal().install("acme-app"), "");
         shop.settle();
         CHECK_EQ(shop.state(), "installed");
         CHECK(shop.at()["failed"].isNull());
@@ -702,10 +704,10 @@ public:
 
         shop.f.offer("acme-app", Fixture::release(), change);
         shop.start();
-        REQUIRE_EQ(shop.e->portalInstall("acme-app"), "");
+        REQUIRE_EQ(shop.e->portal().install("acme-app"), "");
         shop.settle();
-        CHECK_EQ(shop.e->portalRemove("acme-app"), "not-removable");
-        CHECK_EQ(shop.e->uninstall("acme-app", "cmd-1", nullptr), ""); // whoever may sign it still can
+        CHECK_EQ(shop.e->portal().remove("acme-app"), "not-removable");
+        CHECK_EQ(shop.e->portal().uninstall("acme-app", "cmd-1", nullptr), ""); // whoever may sign it still can
         shop.settle();
         CHECK_EQ(shop.installed(), "");
         CHECK_EQ(shop.e->db().setting("had.acme-app"), "1.0.0"); // an older one after this is going back
@@ -759,7 +761,7 @@ public:
         CHECK_EQ(shop.state("cow"), "available");
         CHECK(shop.at("cow")["system"].asBool());
         brew.set("broken", "x");
-        REQUIRE_EQ(shop.e->portalInstall("cow"), "");
+        REQUIRE_EQ(shop.e->portal().install("cow"), "");
 
         const auto done = [&]
         {
@@ -770,7 +772,7 @@ public:
         CHECK_EQ(shop.state("cow"), "available");
         CHECK(!shop.e->chosen().find("cow"));
         fs::remove(brew.path("broken"));
-        REQUIRE_EQ(shop.e->portalInstall("cow"), "");
+        REQUIRE_EQ(shop.e->portal().install("cow"), "");
 
         const auto isInstalled = [&]
         {
@@ -800,7 +802,7 @@ public:
         };
 
         CHECK(updraft::test::Wait::waitFor(isWithdrawn, 30000));
-        REQUIRE_EQ(shop.e->portalRemove("cow"), ""); // also without its grant
+        REQUIRE_EQ(shop.e->portal().remove("cow"), ""); // also without its grant
 
         const auto isRemoved = [&]
         {
@@ -823,7 +825,7 @@ public:
 
         shop.f.offer("acme-app", Fixture::release(), change);
         shop.start();
-        CHECK_EQ(shop.e->portalRequest("acme-app", ""),
+        CHECK_EQ(shop.e->portal().request("acme-app", ""),
                  "off"); // nothing about people's wishes leaves without the owner's yes
         shop.cfg.report.requests = true;
         shop.cfg.report.url = "http://127.0.0.1:9/v1/report";
@@ -838,13 +840,13 @@ public:
         };
 
         shop.e->setClock(clock);
-        CHECK_EQ(shop.e->portalRequest("acme-app", std::string(301, 'x')), "note");
-        CHECK_EQ(shop.e->portalRequest("acme-app", "a\x01"), "note");
-        CHECK_EQ(shop.e->portalRequest("acme-app", "for the drawings"), "");
-        CHECK_EQ(shop.e->portalRequest("acme-app", ""), "asked");
+        CHECK_EQ(shop.e->portal().request("acme-app", std::string(301, 'x')), "note");
+        CHECK_EQ(shop.e->portal().request("acme-app", "a\x01"), "note");
+        CHECK_EQ(shop.e->portal().request("acme-app", "for the drawings"), "");
+        CHECK_EQ(shop.e->portal().request("acme-app", ""), "asked");
         now += std::chrono::hours(25);
-        CHECK_EQ(shop.e->portalRequest("acme-app", ""), "");
-        CHECK_EQ(shop.e->portalInstall("acme-app"), "approval");
+        CHECK_EQ(shop.e->portal().request("acme-app", ""), "");
+        CHECK_EQ(shop.e->portal().install("acme-app"), "approval");
 
         const auto allowAtOnce = [](auto& p)
         {
@@ -853,7 +855,7 @@ public:
 
         shop.f.offer("acme-app", Fixture::release(), allowAtOnce);
         shop.check();
-        CHECK_EQ(shop.e->portalRequest("acme-app", ""), "not-needed");
+        CHECK_EQ(shop.e->portal().request("acme-app", ""), "not-needed");
     }
 
     // The fleet puts it here, although nobody at the machine chose it, may choose it or even sees it.
@@ -874,9 +876,9 @@ public:
         shop.start();
         shop.settle();
         CHECK_EQ(shop.file(), "one");
-        CHECK_EQ(shop.e->portalPackage("acme-app")["by"].asString(), "fleet");
-        CHECK_EQ(shop.e->portalRemove("acme-app"), "required");
-        CHECK_EQ(shop.e->uninstall("acme-app", "cmd-1", nullptr),
+        CHECK_EQ(shop.e->portal().package("acme-app")["by"].asString(), "fleet");
+        CHECK_EQ(shop.e->portal().remove("acme-app"), "required");
+        CHECK_EQ(shop.e->portal().uninstall("acme-app", "cmd-1", nullptr),
                  ""); // whoever may sign it still can, and it comes back
         shop.settle();
         CHECK_EQ(shop.installed(), "");
@@ -885,7 +887,7 @@ public:
         shop.start();
         shop.settle();
         CHECK_EQ(shop.installed(), "1.0.0");
-        CHECK_EQ(shop.e->portalRemove("acme-app"), "");
+        CHECK_EQ(shop.e->portal().remove("acme-app"), "");
         shop.settle();
         shop.check();
         shop.settle();
@@ -987,12 +989,12 @@ public:
         shop.cfg.report.url = "http://127.0.0.1:9/v1/report";
         shop.cfg.report.state = false;
         shop.start();
-        CHECK_EQ(shop.e->portalRequest("acme-app", ""), "");
+        CHECK_EQ(shop.e->portal().request("acme-app", ""), "");
         CHECK(shop.at()["declined"].isNull());
         shop.assign("{}", R"(["acme-app"])");
         shop.start();
         CHECK(shop.at()["declined"].asBool());
-        CHECK_EQ(shop.e->portalRequest("acme-app", "please"), ""); // and may be asked for again
+        CHECK_EQ(shop.e->portal().request("acme-app", "please"), ""); // and may be asked for again
     }
 
     // The socket ordinary users reach: the portal, and nothing an administrator can do.
@@ -1114,7 +1116,7 @@ public:
 
         const auto look = [&](int i)
         {
-            const Json first = shop.e->portalIcon(hashes[std::size_t(i)]);
+            const Json first = shop.e->portal().icon(hashes[std::size_t(i)]);
             if (!first["coming"].asBool())
             {
                 return base::Crypto::fromBase64Up(first["png"].asString(), 1 << 20).value_or("");
@@ -1128,12 +1130,12 @@ public:
             };
 
             CHECK(updraft::test::Wait::waitFor(done, 30000));
-            return base::Crypto::fromBase64Up(shop.e->portalIcon(hashes[std::size_t(i)])["png"].asString(), 1 << 20)
+            return base::Crypto::fromBase64Up(shop.e->portal().icon(hashes[std::size_t(i)])["png"].asString(), 1 << 20)
                 .value_or("");
         };
 
-        CHECK_EQ(shop.e->portalIcon(std::string(64, 'a')).size(), 0); // nothing the catalogue does not name
-        CHECK_EQ(shop.e->portalIcon("../state.sqlite").size(), 0);
+        CHECK_EQ(shop.e->portal().icon(std::string(64, 'a')).size(), 0); // nothing the catalogue does not name
+        CHECK_EQ(shop.e->portal().icon("../state.sqlite").size(), 0);
         CHECK(look(0) == pngs[0]);
 
         for (int i = 1; i < 4; ++i)
@@ -1336,7 +1338,7 @@ public:
         std::size_t offset = 0;
         for (int parts = 0; parts < 20; ++parts)
         {
-            const Json part = shop.e->portal(offset);
+            const Json part = shop.e->portal().list(offset);
 
             CHECK(part.dump().size() < 900 * 1024);
 
@@ -1354,7 +1356,7 @@ public:
         }
 
         CHECK_EQ(seen.size(), 1500);
-        CHECK_EQ(shop.e->portal(99999)["packages"].array().size(), 0);
+        CHECK_EQ(shop.e->portal().list(99999)["packages"].array().size(), 0);
     }
 };
 

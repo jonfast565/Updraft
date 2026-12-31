@@ -5,6 +5,7 @@
 #include "OwnPartsMachine.h"
 #include "OwnPartsRunning.h"
 #include "updraft/agent/ConsoleNeeds.h"
+#include "updraft/agent/SoftwarePortal.h"
 #include "updraft/agent_install/OwnParts.h"
 #include "updraft/agent_run/OpenPrograms.h"
 #include "updraft/agent_sessions/SessionApp.h"
@@ -285,7 +286,7 @@ public:
         machine.f.offer(machine.id(), Fixture::release());
         machine.start();
         CHECK_EQ(machine.installed(), "2.0.0");
-        CHECK_EQ(machine.e->portalRemove(machine.id()),
+        CHECK_EQ(machine.e->portal().remove(machine.id()),
                  "required"); // whoever sits there doesn't take the server from the whole fleet
         CHECK_EQ(machine.installed(), "2.0.0");
     }

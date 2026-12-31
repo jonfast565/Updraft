@@ -7,6 +7,7 @@
 #include "updraft/agent/CentralSettings.h"
 #include "updraft/agent/Chosen.h"
 #include "updraft/agent/PortalEndpoint.h"
+#include "updraft/agent/SoftwarePortal.h"
 #include "updraft/agent_install/OwnUpdate.h"
 #include "updraft/uds/Registry.h"
 #include "updraft/uds/RegValue.h"
@@ -182,7 +183,7 @@ TestEngine& Shop::start()
 
 updraft::base::Json Shop::at(const std::string& id) const
 {
-    const updraft::base::Json all = e->portal(0);
+    const updraft::base::Json all = e->portal().list(0);
     for (const updraft::base::Json& p : all["packages"].array())
     {
         if (p["id"].asString() == id)

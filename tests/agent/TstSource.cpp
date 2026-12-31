@@ -15,6 +15,7 @@
 #include "support/TextOps.h"
 #include "support/Url.h"
 #include "TestEngine.h"
+#include "updraft/agent/SoftwarePortal.h"
 #include "updraft/agent_config/AgentConfig.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Text.h"
@@ -315,7 +316,7 @@ public:
 
         REQUIRE_MESSAGE(engine.start(&why), why.c_str());
         REQUIRE(runUntilIdle(engine));
-        UPDRAFT_COMPARE(engine.portalInstall("acme-app"), std::string());
+        UPDRAFT_COMPARE(engine.portal().install("acme-app"), std::string());
         UPDRAFT_TRY(!engine.busy() && fixture.installed(engine.db()) == "1.0.0", 30000);
         UPDRAFT_COMPARE(readAll(fixture.instDir() + "/bin/app.txt"), std::string("one"));
         UPDRAFT_COMPARE(fixture.gh.requests().size(), std::size_t(0));

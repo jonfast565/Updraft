@@ -1,5 +1,7 @@
 #include "updraft/agent/AgentService.h"
 
+#include "updraft/agent/SoftwarePortal.h"
+
 #include "updraft/agent_config/AgentConfig.h"
 
 #include "updraft/agent/ServiceIo.h"
@@ -413,7 +415,7 @@ const std::map<std::string, AgentService::Method>& AgentService::methods()
             [](AgentService& s, const Json& p)
             {
                 bool pending = false;
-                const std::string why = s.m_engine.uninstall(arg(p, "product"), {}, &pending);
+                const std::string why = s.m_engine.portal().uninstall(arg(p, "product"), {}, &pending);
 
                 return why.empty() && pending ? Reply::ok(Json().set("pending", true)) : done(why.empty(), why);
             }

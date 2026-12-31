@@ -30,6 +30,7 @@
 #include "updraft/agent/ReportOutbox.h"
 #include "updraft/agent/RestartKeeper.h"
 #include "updraft/agent/SelfService.h"
+#include "updraft/agent/SoftwareDesk.h"
 #include "updraft/agent/SoftwareIcons.h"
 #include "updraft/agent/SystemRunner.h"
 #include "updraft/agent/TaskRunner.h"
@@ -153,39 +154,7 @@ public:
 
     const BootServer* bootServer() const; // null while the owner has it off
 
-    // The software portal (Software.cpp): what the catalogue offers this machine, and what a person at it may do with
-    // each package. Every
-    // "why not" is a short code; "" = it may be done now.
-    struct Offer
-    {
-        std::string id;
-        std::string state;   // available | installed | update | working | waiting | unavailable | withdrawn
-        bool system = false; // a package of the operating system's package manager
-                             // what is here, and what would be
-        std::string installed;
-        std::string version;
-        std::string install;
-        std::string remove;
-        std::string request;
-        std::string assign; // why the fleet can't put it here
-    };
-
-    base::Json portal(std::size_t offset) const;           // the packages from there on, as many as fit one answer
-    base::Json portalPackage(const std::string& id) const; // everything about one; empty when it is not shown here
-    // The picture of a package, by the SHA-256 its summary names: {icon, png (base64)}, {icon, coming} until the event
-    // softwareIcon {icon, ok}, or
-    // {icon} when it can't be had. Empty: the catalogue names no such picture.
-    base::Json portalIcon(const std::string& icon);
-    std::string portalInstall(const std::string& id);
-    std::string portalRemove(const std::string& id);
-    std::string portalRequest(const std::string& id, const std::string& note);
-    // An install of something the catalogue lets in is a choice of it. "" = it does; no-product, not-granted or
-    // system-package.
-    std::string offerRefusal(const std::string& product) const;
-    std::vector<std::string> productNames() const;
-    // Takes a product off this machine: "" when it is under way, else why not. `command`: the signed one that asked,
-    // whose result then follows for a system package (*later).
-    std::string uninstall(const std::string& product, const std::string& command, bool* later);
+    SoftwarePortal& portal() const; // what the catalogue offers this machine, for whoever sits at it
 
     const Catalogue& catalogue() const { return *m_catalogue; }
 
@@ -263,9 +232,9 @@ public:
     // How often to look whether an application that keeps its update waiting was closed.
     void setSettingsInterval(std::chrono::milliseconds ms) { m_settingsEvery = ms; }
 
-    void setOpenAppInterval(std::chrono::milliseconds ms) { m_openAppInterval = ms; }
+    void setOpenAppInterval(std::chrono::milliseconds ms);
 
-    void setWindowOpener(std::function<std::string()> open) { m_openWindow = std::move(open); }
+    void setWindowOpener(std::function<std::string()> open);
 
     // How often a paused piece of work checks whether its pause has run out (with setClock, tests need not wait 30 s).
     void setPauseCheckEvery(std::chrono::milliseconds every) { m_work->setCheckEvery(every); }
@@ -331,78 +300,12 @@ private:
     class InstallSide;
     class PolicySide;
     class ReleaseSide;
+    class SoftwareSide;
 
     AgentAnswers answers() const;
 
-    // agent.json's, else one chosen from the catalogue: allProducts() has copies, because a choice can go while they
-    // are looked through.
-    const ProductConfig* productConfig(const std::string& name) const;
-    std::vector<ProductConfig> allProducts() const;
-    bool managed(const std::string& name) const; // named in agent.json, or the agent itself
-    void refreshOwn();                           // whether the agent keeps itself up to date (OwnUpdate)
-    void refreshParts();                         // the same for the other programs of Updraft here (OwnParts)
-    void notePart(const std::string& id, const std::string& dir, const std::string& version);
-    std::optional<ExternalResult>
-    openPart(const std::string& product) const; // one that has to be closed before it is replaced, and isn't
-    std::chrono::milliseconds openAppInterval() const;
-    std::string platformFor(const std::string& product) const; // which of a release's artifacts is this machine's
-    std::optional<ExternalResult> openOwnProgram() const;
-    std::string windowProgram() const;
-    bool windowWaits() const; // it has to close for its update
-    void bringWindowBack();   // after it closed itself for its own update
-    void noteOwnVersion();
-
-    // looked up once for all packages
-    struct Here
-    {
-        std::optional<Policy> policy; // none: nothing new may be installed now
-        std::string manager;          // the system's package manager, "" = none is used
-    };
-
-    Here here() const;
-    Offer offerOf(const std::string& id, const Here& h) const;
-    std::string targetOf(const Catalog::Package& p, const Grant& g, const Here& h, std::string* version) const;
-    SoftwareOffer::Facts removalFacts(const std::string& id) const; // as much of them as removing it asks for
-
-    std::string removeRefusal(const std::string& id, bool person) const
-    {
-        return SoftwareOffer(removalFacts(id)).remove(person);
-    }
-
-    std::string systemRefusal(const Grant& g) const;
-    bool isInOwnPackage(const std::string& product) const; // Updraft Fleet, before it is there
-    const std::string& consoleLacks() const;               // why Updraft Fleet can't be on this computer
-    bool askedLately(const std::string& id) const;
-    std::vector<std::string> shownPackages(const Here& machine) const;
-    void addShown(const Catalog& catalog, const Here& machine, std::vector<std::string>* ids) const;
-    base::Json summaryOf(const std::string& id, const Here& h) const;
-    std::string installedOf(const std::string& id) const;
-    std::string systemManager() const;
-    std::string choose(const std::string& product, Chosen::By by);
     bool installFor(Chosen::By by, const std::string& product, const std::string& version, std::string* err,
                     const std::string& command = {}); // the signed one that asked
-    // What the fleet puts on this machine (AssignedSoftware): installs what is missing, a few times at most.
-    void followAssigned();
-    void keepAssigned(const std::string& id); // it is here: from now on it is the fleet's choice
-    void putAssigned(const std::string& id, const Offer& offer);
-    std::string assignedWhy(const std::string& id, const AssignedSoftware::Item& item,
-                            const Here& h) const; // why it isn't here, "" = it is on its way
-    AssignedRecord assignedRecord() const;
-    std::string installSystem(const Chosen::Entry& e, const PackageTarget& target);
-    void removeSystem(const std::string& product, const std::string& command);
-    void rememberVersion(const std::string& product, const std::string& version);
-    void rememberVersions(const PackageJob::Result& result);
-    void rememberPackage(const std::string& package, const std::string& version,
-                         const std::map<std::string, std::string>& names);
-    bool systemInstalled(const std::string& product, const std::string& version);
-    void systemChanged(const fleet::Packages& p, const PackageJob::Result& r);
-    void dropUnfinishedChoices();
-    void forgetFailedChoice(const std::string& product);
-    void refreshChoices();
-    std::vector<ProductConfig> systemProducts() const;
-    void softwareChanged();
-    void softwareFailed(const std::string& product, const std::string& kind);
-    void maybeQueueSoftware();
     void settleLateInstalls();
     std::string grantRefusal(const std::string& product, const Artifact& art, bool rollback = false) const;
     InstallPermit::Facts permitFacts(const std::string& product, const Artifact& art, bool rollback) const;
@@ -412,6 +315,7 @@ private:
 
     // steps of the constructor, in this order
     void makeCatalogue();
+    void makeSoftware();
     void makeMembership();
     void makeSource();
     void connectTimers();
@@ -537,13 +441,10 @@ private:
     std::string m_serverRefusal;                             // why the server turned the last request down, said once
     std::unique_ptr<ReportOutbox> m_outbox;                  // fleet reports, on the same network manager
     io::Timer m_timer;
-    std::optional<ProductConfig> m_own;           // the agent as a product, while it may update itself
-    std::map<std::string, ProductConfig> m_parts; // the other programs of Updraft that are kept up to date here
-    std::function<std::string()> m_openWindow;    // for whoever is at the screen; "" or why not
-    std::string m_ownSaid;                        // why it may not, as last logged
-    std::unique_ptr<SelfUpdate> m_selfUpdate;     // after the db and scheduler it uses
-    io::Timer m_openTimer;                        // runs while an update waits for its application to be closed
-    std::chrono::milliseconds m_openAppInterval{ 60000 };
+    std::unique_ptr<SoftwareSide> m_softwareSide;
+    std::unique_ptr<SoftwareDesk> m_software; // what this machine has and what the catalogue offers it
+    std::unique_ptr<SelfUpdate> m_selfUpdate; // after the db and scheduler it uses
+    io::Timer m_openTimer;                    // runs while an update waits for its application to be closed
     bool m_paused = false;
     std::unique_ptr<CommandReports> m_told;   // what the fleet hears of its commands; made in start(), as the desks are
     std::unique_ptr<ScriptThread> m_scripts;  // signed scripts
@@ -570,14 +471,11 @@ private:
     std::unique_ptr<AccountKeeper> m_accountKeeper;
     std::unique_ptr<AdminTerms> m_adminTerms; // also without accounts.enabled: what was given ends all the same
     std::optional<bool> m_mayChangeAccounts;
-    mutable std::optional<std::string> m_consoleLacks;   // consoleLacks(), as last found out
-    std::unique_ptr<HomeUpdates> m_home;                 // of a machine without a fleet
-    std::unique_ptr<TrustKeeper> m_trust;                // whose signatures count
-    std::unique_ptr<Catalogue> m_catalogue;              // what the fleet offers, and which of it is let in
-    std::unique_ptr<Chosen> m_chosen;                    // what of it was chosen for this machine
-    std::unique_ptr<SoftwareIcons> m_icons;              // the pictures of it that somebody looked at
-    std::map<std::string, std::string> m_softwareFailed; // product -> install | remove, when the last try did not work
-    std::map<std::string, std::string> m_systemVersions; // product -> what the package manager said last
+    std::unique_ptr<HomeUpdates> m_home;    // of a machine without a fleet
+    std::unique_ptr<TrustKeeper> m_trust;   // whose signatures count
+    std::unique_ptr<Catalogue> m_catalogue; // what the fleet offers, and which of it is let in
+    std::unique_ptr<Chosen> m_chosen;       // what of it was chosen for this machine
+    std::unique_ptr<SoftwareIcons> m_icons; // the pictures of it that somebody looked at
     std::vector<std::string> m_packageDirs;
 
     struct LateInstall

@@ -17,6 +17,13 @@
 #include "Lookup.h"
 #include "PolicySide.h"
 #include "ReleaseSide.h"
+#include "software/AssignedKeeper.h"
+#include "software/OwnWindow.h"
+#include "software/ProductList.h"
+#include "software/SoftwareChoices.h"
+#include "software/SoftwareContext.h"
+#include "software/SystemSoftware.h"
+#include "SoftwareSide.h"
 #include "StateDbReportStore.h"
 #include "updraft/agent/AgentIo.h"
 #include "updraft/agent/Enrollment.h"
@@ -28,6 +35,8 @@
 #include "updraft/agent/ReportFacts.h"
 #include "updraft/agent/ScriptThread.h"
 #include "updraft/agent/SessionCommands.h"
+#include "updraft/agent/SoftwareOffers.h"
+#include "updraft/agent/SoftwarePortal.h"
 #include "updraft/agent/SystemLimits.h"
 #include "updraft/agent_install/CachedFile.h"
 #include "updraft/agent_install/HoldRule.h"
@@ -113,6 +122,7 @@ AgentEngine::AgentEngine(AgentConfig config, AgentIo io)
       m_machine(std::move(io.machine))
 {
     makeCatalogue();
+    makeSoftware();
     makeMembership();
     m_outbox = makeOutbox();
     m_fetches = makeFetches();
@@ -239,6 +249,42 @@ void AgentEngine::makeCatalogue()
                                               fetchIcon, announceIcon);
 }
 
+void AgentEngine::makeSoftware()
+{
+    m_softwareSide = std::make_unique<SoftwareSide>(*this);
+    m_software = std::make_unique<SoftwareDesk>(SoftwareContext
+    {
+        m_config,
+        m_db,
+        m_voice,
+        m_settings,
+        m_catalogue,
+        m_chosen,
+        m_icons,
+        m_installs,
+        m_releases,
+        m_packages,
+        m_policy,
+        m_selfUpdate,
+        *m_softwareSide
+    });
+}
+
+SoftwarePortal& AgentEngine::portal() const
+{
+    return m_software->portal();
+}
+
+void AgentEngine::setOpenAppInterval(std::chrono::milliseconds ms)
+{
+    m_software->window().setCheckEvery(ms);
+}
+
+void AgentEngine::setWindowOpener(std::function<std::string()> open)
+{
+    m_software->window().setOpener(std::move(open));
+}
+
 void AgentEngine::makeMembership()
 {
     m_intake = std::make_unique<CommandIntake>(m_db, m_config, *m_trust);
@@ -331,31 +377,6 @@ AgentEngine::~AgentEngine()
     m_installs.reset(); // stops the running job and waits for it
 }
 
-const ProductConfig* AgentEngine::productConfig(const std::string& name) const
-{
-    for (const ProductConfig& p : m_config.products)
-    {
-        if (p.name == name)
-        {
-            return &p;
-        }
-    }
-
-    if (m_own && m_own->name == name)
-    {
-        return &*m_own;
-    }
-
-    if (const auto part = m_parts.find(name); part != m_parts.end())
-    {
-        return &part->second;
-    }
-
-    const Chosen::Entry* entry = m_chosen->find(name);
-
-    return entry && entry->product.package.empty() ? &entry->product : nullptr;
-}
-
 std::string AgentEngine::cachePath(const std::string& product, const std::string& version) const
 {
     return m_installs->cache().path(product, version);
@@ -405,13 +426,13 @@ bool AgentEngine::start(std::string* err)
     makeCommandReports();
     makeScripts();
     recoverInterrupted();
-    dropUnfinishedChoices();
+    m_software->choices().dropUnfinished();
     m_started = true;
     rememberBadVersions();
     startParts();
     m_timer.start(std::chrono::milliseconds(m_config.startupDelayMs));
     m_releases->start();
-    m_openTimer.start(m_openAppInterval);
+    m_openTimer.start(m_software->window().usually());
 
     if (m_settings->onTrial())
     {
@@ -467,7 +488,7 @@ void AgentEngine::telemetryFacts(TelemetryCollector::Inputs* in)
         (packageWork() ? packageWork()->holds() : UpdateHolds()).addFacts(&in->posture);
     }
 
-    for (const auto& [name, id] : m_catalogue->systemNames(systemManager(), m_voice.now()))
+    for (const auto& [name, id] : m_catalogue->systemNames(m_software->products().manager(), m_voice.now()))
     {
         in->packages.push_back(name);
     }
@@ -571,7 +592,7 @@ void AgentEngine::rememberBadVersions()
 void AgentEngine::startParts()
 {
     m_selfUpdate->resume();
-    refreshOwn();
+    m_software->products().refresh();
     m_fetches->resume();
     startBootServer();
     startNearby();
@@ -664,9 +685,9 @@ void AgentEngine::selfUpdateSettled()
 {
     m_voice.changed();
 
-    if (!m_db.setting("window.back").empty())
+    if (m_software->window().due())
     {
-        m_openTimer.start(openAppInterval()); // it closed for the version that runs now
+        m_openTimer.start(m_software->window().checkEvery()); // it closed for the version that runs now
     }
 
     if (m_started)
@@ -755,7 +776,7 @@ void AgentEngine::checkNow()
         return;
     }
 
-    m_consoleLacks.reset();
+    m_software->products().lookAgain();
     m_policy->check();
 }
 
@@ -797,18 +818,18 @@ void AgentEngine::watchOpenApps()
         return waiting(pc) && !OpenPrograms::under(m_releases->pending(pc.name).text("app"));
     };
 
-    const std::vector<ProductConfig> all = allProducts();
+    const std::vector<ProductConfig> all = m_software->products().all();
 
     if (!busy() && !downloadsBlocked() && std::ranges::any_of(all, closed))
     {
         reevaluate();
     }
 
-    bringWindowBack();
+    m_software->window().bringBack();
 
-    if (std::ranges::any_of(all, waiting) || !m_db.setting("window.back").empty())
+    if (std::ranges::any_of(all, waiting) || m_software->window().due())
     {
-        m_openTimer.start(openAppInterval());
+        m_openTimer.start(m_software->window().checkEvery());
     }
 }
 
@@ -839,13 +860,13 @@ void AgentEngine::applyPolicy(const Policy& policy)
 
     const bool blocked = downloadsBlocked();
 
-    refreshOwn(); // a grant ends by itself
+    m_software->products().refresh(); // a grant ends by itself
 
     m_releases->apply(policy, deferral, blocked);
 
     if (PackageProducts* products = m_packages ? m_packages->products() : nullptr)
     {
-        products->setProducts(systemProducts());
+        products->setProducts(m_software->products().ofSystem());
 
         const auto fleet = [this](const ProductConfig& pc)
         {
@@ -855,7 +876,7 @@ void AgentEngine::applyPolicy(const Policy& policy)
         products->apply(policy, fleet, { deferral, m_voice.now(), m_config.checkIntervalMinutes });
     }
 
-    followAssigned();
+    m_software->assigned().follow();
     m_releases->arm();
     maybeQueueState();
 }
@@ -901,7 +922,9 @@ bool AgentEngine::installFor(Chosen::By by, const std::string& product, const st
         return false;
     }
 
-    if (const std::string why = productConfig(product) ? std::string() : choose(product, by); !why.empty())
+    if (const std::string why =
+            m_software->products().find(product) ? std::string() : m_software->choices().choose(product, by);
+        !why.empty())
     {
         if (err)
         {
@@ -969,19 +992,19 @@ void AgentEngine::onJobEnded(const InstallHost::Ended& end)
 
     if (!end.ok)
     {
-        forgetFailedChoice(product);
+        m_software->choices().forgetFailed(product);
     }
 
     if (end.ok)
     {
-        m_softwareFailed.erase(product);
+        m_software->choices().worked(product);
     }
     else if (end.state == "failed" || end.state == "rolledback")
     {
-        softwareFailed(product, end.spec.kind == "uninstall" ? "remove" : "install");
+        m_software->choices().failed(product, end.spec.kind == "uninstall" ? "remove" : "install");
     }
 
-    softwareChanged();
+    m_software->changed();
     m_voice.changed();
 
     // A successful install may free this machine to fetch what was announced for later (the next version, the target
@@ -1006,8 +1029,8 @@ void AgentEngine::onJobHeld(const std::string& reason)
 
     if (reason == "in-use")
     {
-        bringWindowBack();
-        m_openTimer.start(openAppInterval());
+        m_software->window().bringBack();
+        m_openTimer.start(m_software->window().checkEvery());
     }
 
     maybeQueueState();
@@ -1021,7 +1044,7 @@ void AgentEngine::onRemoved(const InstallHost::Ended& end)
     m_work->ended({ end.spec.logId, 0 });
     m_work->ended({ {}, end.job });
     m_chosen->forget(end.spec.product);
-    softwareChanged();
+    m_software->changed();
     m_voice.changed();
     maybeQueueState();
     m_installs->pump();
@@ -1039,7 +1062,7 @@ bool AgentEngine::stillWanted(const InstallSpec& spec) const
 {
     if (!spec.undoes.empty())
     {
-        return installedOf(spec.product) == spec.undoes;
+        return m_software->products().installed(spec.product) == spec.undoes;
     }
 
     if (!spec.automatic || !spec.prestage.empty() || spec.kind == "uninstall")
@@ -1048,7 +1071,7 @@ bool AgentEngine::stillWanted(const InstallSpec& spec) const
     }
 
     const auto policy = m_policy->stored();
-    const ProductConfig* pc = productConfig(spec.product);
+    const ProductConfig* pc = m_software->products().find(spec.product);
 
     if (!policy || !pc)
     {
@@ -1103,7 +1126,7 @@ void AgentEngine::shareWithFleet()
 // an Updraft package, and going back to one that was here before is always possible.
 std::string AgentEngine::grantRefusal(const std::string& product, const Artifact& art, bool rollback) const
 {
-    const ProductConfig* pc = productConfig(product);
+    const ProductConfig* pc = m_software->products().find(product);
     if (art.external() && pc && pc->self)
     {
         return "the updater cannot update itself with a vendor installer";
@@ -1120,7 +1143,7 @@ InstallPermit::Facts AgentEngine::permitFacts(const std::string& product, const 
     {
         art,
         m_config.externalInstallers.enabled,
-        !managed(product) && !rollback,
+        !m_software->products().managed(product) && !rollback,
         {},
         {},
         Lookup::value(m_acceptedLicenses, product),
@@ -1128,7 +1151,7 @@ InstallPermit::Facts AgentEngine::permitFacts(const std::string& product, const 
     };
 
     facts.grant = m_catalogue->grant(product, m_voice.now(), &facts.missing);
-    facts.optional = m_config.externalInstallers.withoutGrant && managed(product);
+    facts.optional = m_config.externalInstallers.withoutGrant && m_software->products().managed(product);
     facts.withdrawn = facts.optional && m_catalogue->withdrawn(product, m_voice.now());
 
     // ASCII on both sides: the manifest's URL is ASCII, and the hosts list keeps an international name as "xn--..."
@@ -1152,7 +1175,7 @@ void AgentEngine::queueReport(const InstallJob& j, const std::string& outcome, c
 
     const std::string code = ReportFacts::errorCode(error);
     const auto rec = m_db.product(j.spec.product);
-    const ProductConfig* pc = productConfig(j.spec.product);
+    const ProductConfig* pc = m_software->products().find(j.spec.product);
     base::Json json;
 
     json.set("machine", machineHash())
@@ -1195,7 +1218,7 @@ void AgentEngine::maybeQueueState()
 {
     m_reports->all();
     queueAdminTerms();
-    maybeQueueSoftware();
+    m_software->assigned().report();
 
     if (m_config.report.url.empty() || !m_config.report.state)
     {
@@ -1204,7 +1227,7 @@ void AgentEngine::maybeQueueState()
 
     base::Json products = base::Json::Array{};
 
-    for (const ProductConfig& pc : allProducts())
+    for (const ProductConfig& pc : m_software->products().all())
     {
         products.push(stateOf(pc));
     }
@@ -1468,22 +1491,22 @@ void AgentEngine::startPackageRunner()
 
     host.granted = [this](const std::string& name)
     {
-        return m_catalogue->systemNames(systemManager(), m_voice.now()).contains(name);
+        return m_catalogue->systemNames(m_software->products().manager(), m_voice.now()).contains(name);
     };
 
     host.products = [this]
     {
-        return systemProducts();
+        return m_software->products().ofSystem();
     };
 
     host.changed = [this](const fleet::Packages& packages, const PackageJob::Result& result)
     {
-        systemChanged(packages, result);
+        m_software->system().changed(packages, result);
     };
 
     host.installed = [this](const std::string& product, const std::string& version)
     {
-        return systemInstalled(product, version);
+        return m_software->system().installed(product, version);
     };
 
     host.mayGoBack = [this](const ProductConfig& product, const std::string& had, const std::string& to,
@@ -2116,6 +2139,25 @@ void AgentEngine::flushSoon()
     m_scheduler->post(flush);
 }
 
+bool AgentEngine::installLater(const CommandOrder& order)
+{
+    constexpr std::size_t kMost = 32;
+    if (m_late.size() >= kMost)
+    {
+        return false;
+    }
+
+    m_late.push_back({ order.command, order.by, m_policy->checking() });
+
+    const auto path = [this]
+    {
+        checkNow();
+    };
+
+    m_scheduler->post(path);
+    return true;
+}
+
 // Signed installs of something this machine did not know when they came.
 void AgentEngine::settleLateInstalls()
 {
@@ -2507,7 +2549,7 @@ void AgentEngine::serverAnswered(const base::Json& answer)
 
     if (m_settings->serial(SettingsSchema::Part::Software) != assigned)
     {
-        softwareChanged();
+        m_software->changed();
 
         const auto path = [this]
         {
@@ -2777,7 +2819,7 @@ bool AgentEngine::launchInstaller(const std::string& product, const std::string&
         return fail("an installer with a window can only be started by the per-user agent, not a system service");
     }
 
-    const ProductConfig* pc = productConfig(product);
+    const ProductConfig* pc = m_software->products().find(product);
     const auto parsedVersion = Version::parse(release.version());
 
     if (!pc || !parsedVersion)
@@ -2869,7 +2911,7 @@ base::Json AgentEngine::status() const
 
 base::Json AgentEngine::products() const
 {
-    return answers().products(allProducts());
+    return answers().products(m_software->products().all());
 }
 
 base::Json AgentEngine::history(int limit) const
@@ -2884,12 +2926,12 @@ base::Json AgentEngine::jobs(int limit) const
 
 const ProductConfig* AgentEngine::InstallSide::productConfig(const std::string& product) const
 {
-    return m_engine.productConfig(product);
+    return m_engine.m_software->products().find(product);
 }
 
 std::string AgentEngine::InstallSide::platformFor(const std::string& product) const
 {
-    return m_engine.platformFor(product);
+    return m_engine.m_software->products().platformFor(product);
 }
 
 std::string AgentEngine::InstallSide::machineHash() const
@@ -2904,17 +2946,17 @@ base::TimePoint AgentEngine::InstallSide::now() const
 
 const std::string& AgentEngine::InstallSide::consoleLacks() const
 {
-    return m_engine.consoleLacks();
+    return m_engine.m_software->products().consoleLacks();
 }
 
 bool AgentEngine::InstallSide::isInOwnPackage(const std::string& product) const
 {
-    return m_engine.isInOwnPackage(product);
+    return m_engine.m_software->products().isInOwnPackage(product);
 }
 
 std::optional<ExternalResult> AgentEngine::InstallSide::openPart(const std::string& product) const
 {
-    return m_engine.openPart(product);
+    return m_engine.m_software->products().openProgram(product);
 }
 
 bool AgentEngine::InstallSide::chosen(const std::string& product) const
@@ -3079,7 +3121,7 @@ void AgentEngine::PolicySide::trustTaken()
 
 void AgentEngine::PolicySide::catalogueTaken()
 {
-    m_engine.refreshChoices();
+    m_engine.m_software->refresh();
     m_engine.m_icons->keepOnly(m_engine.m_catalogue->icons());
 }
 
@@ -3127,17 +3169,18 @@ base::TimePoint AgentEngine::ReleaseSide::now() const
 
 const ProductConfig* AgentEngine::ReleaseSide::productConfig(const std::string& product) const
 {
-    return m_engine.productConfig(product);
+    return m_engine.m_software->products().find(product);
 }
 
 std::vector<ProductConfig> AgentEngine::ReleaseSide::products() const
 {
-    return m_engine.allProducts();
+    return m_engine.m_software->products().all();
 }
 
 bool AgentEngine::ReleaseSide::mayChange(const std::string& product) const
 {
-    return m_engine.managed(product) || m_engine.m_catalogue->grant(product, m_engine.m_voice.now());
+    return m_engine.m_software->products().managed(product) ||
+           m_engine.m_catalogue->grant(product, m_engine.m_voice.now());
 }
 
 bool AgentEngine::ReleaseSide::enqueue(const InstallSpec& spec, std::string* err)
