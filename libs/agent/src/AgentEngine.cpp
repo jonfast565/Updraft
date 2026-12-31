@@ -3,6 +3,7 @@
 #include "EngineCommands.h"
 #include "InstallSide.h"
 #include "Lookup.h"
+#include "PolicySide.h"
 #include "StateDbReportStore.h"
 #include "updraft/agent/AgentIo.h"
 #include "updraft/agent/CommandExecutor.h"
@@ -158,6 +159,21 @@ void AgentEngine::makeSource()
                    ? ReleaseSource::staticHost(m_config.source.url, m_config.source.authorization, *m_http,
                                                m_config.github.userAgent)
                    : ReleaseSource::gitHub(m_client, m_config.policyRepo, m_config.policyRef);
+
+    m_policySide = std::make_unique<PolicySide>(*this);
+
+    const PolicyDesk::Around around
+    {
+        m_config,
+        m_db,
+        *m_trust,
+        *m_catalogue,
+        *m_source,
+        *m_home,
+        m_client
+    };
+
+    m_policy = std::make_unique<PolicyDesk>(around, *m_policySide);
 }
 
 void AgentEngine::connectTimers()
@@ -458,7 +474,7 @@ void AgentEngine::checkIdentity()
 
 bool AgentEngine::restoreAccepted(std::string* err)
 {
-    if (!m_policySerials.restore(m_db.readSetting("policy.accepted").value_or("unreadable")))
+    if (!m_policy->restore())
     {
         return refused(err, "the record of accepted policies is damaged");
     }
@@ -703,353 +719,13 @@ void AgentEngine::checkNow()
         return;
     }
 
-    if (m_checking || !m_started)
+    if (m_policy->checking() || !m_started)
     {
         return;
     }
 
-    m_checking = true;
     m_consoleLacks.reset();
-    m_checkAgain = false;
-    m_checkBegan = std::chrono::steady_clock::now();
-    m_nothingYet = false;
-    m_lastCheckError.clear();
-    emitEvent("checkStarted", base::Json::Object{});
-
-    const auto then = [this]
-    {
-        const auto thenFetchPolicy = [this]
-        {
-            fetchPolicy();
-        };
-
-        fetchCatalogue(thenFetchPolicy);
-    };
-
-    if (!m_home->wantsLook(m_now(), false))
-    {
-        return fetchTrust(then);
-    }
-
-    const auto looked = [this, then](bool)
-    {
-        fetchTrust(then);
-    };
-
-    lookWithoutToken(looked);
-}
-
-void AgentEngine::lookWithoutToken(std::function<void(bool open)> then)
-{
-    const auto looked = [this, then = std::move(then)](bool open)
-    {
-        if (open)
-        {
-            m_config.github.token.clear();
-            m_client.dropToken();
-
-            const std::string why = m_home->dropToken();
-
-            record(why.empty() ? "info" : "warn", {},
-                   why.empty() ? "Updraft's repository is public: the token for it is gone from the settings"
-                               : "Updraft's repository is public, but its token is still in the settings: " + why);
-        }
-
-        then(open);
-    };
-
-    m_home->look(m_now(), looked);
-}
-
-// Before the policy, and on its own: a policy that did not change says nothing about who may sign the next one. Goes on
-// whatever comes of it: without a trust file nothing is accepted, and with an older one the machine works on.
-void AgentEngine::fetchTrust(std::function<void()> then)
-{
-    const std::string path = TrustFile::beside(m_config.policyPath);
-
-    auto callback = [this, path, then = std::move(then)](base::Result<FetchedFile> f)
-    {
-        if (!f && HomeUpdates::refusedToken(f.error()) && m_home->wantsLook(m_now(), true))
-        {
-            const auto looked = [this, then](bool open)
-            {
-                open ? fetchTrust(then) : then();
-            };
-
-            return lookWithoutToken(looked);
-        }
-
-        if (!f)
-        {
-            log("warn", {}, "no trust file from the update source: " + m_home->said(f.error()));
-        }
-
-        if (!f || f->notModified)
-        {
-            return then();
-        }
-
-        auto onTrustSignature = [this, file = *f, then](base::Result<FetchedFile> sig)
-        {
-            if (sig)
-            {
-                return takeTrust(file, sig->bytes, then);
-            }
-
-            log("warn", {}, "no signature of the trust file: " + sig.error().message);
-            then();
-        };
-
-        m_source->fetchPolicyFile(path + ".sig", {}, std::move(onTrustSignature));
-    };
-
-    m_source->fetchPolicyFile(path, m_trust->etag(), std::move(callback));
-}
-
-// roots.json is only asked for when the trust file is of a root this machine does not know.
-void AgentEngine::takeTrust(const FetchedFile& file, const std::string& sig, std::function<void()> then)
-{
-    const auto taken = [this, file, sig, then](const std::string& roots)
-    {
-        if (m_trust->take(file.bytes, sig, roots) && m_trust->report()["problem"].isNull())
-        {
-            m_trust->setEtag(file.etag);
-        }
-
-        shareWithFleet();
-        then();
-    };
-
-    if (m_trust->trust().rootSigned(file.bytes, sig))
-    {
-        return taken({});
-    }
-
-    auto callback = [taken](base::Result<FetchedFile> roots)
-    {
-        taken(roots ? roots->bytes : std::string());
-    };
-
-    m_source->fetchPolicyFile(RootChain::beside(m_config.policyPath), {}, std::move(callback));
-}
-
-void AgentEngine::fetchPolicy()
-{
-    const std::string etag = storedPolicy() ? m_db.setting("policy.etag") : std::string();
-
-    const auto callback = [this](base::Result<FetchedFile> doc)
-    {
-        onPolicyFetched(std::move(doc));
-    };
-
-    m_source->fetchPolicyFile(m_config.policyPath, etag, callback);
-}
-
-void AgentEngine::finishCheck()
-{
-    if (std::exchange(m_checkAgain, false))
-    {
-        const auto path = [this]
-        {
-            checkNow();
-        };
-
-        m_scheduler->post(path);
-    }
-
-    maybeQueueState(); // after a check that failed, too: a fleet with nothing published yet still sees its machines
-    flushReports();    // anything queued while the server was unreachable
-    m_checking = false;
-    m_lastCheck = base::Time::now();
-    settleLateInstalls();
-    emitEvent("checkFinished", base::Json::Object{});
-    emitEvent("stateChanged", status());
-    m_installs->pump();
-
-    if (!busy())
-    {
-        notifyIdle();
-    }
-}
-
-void AgentEngine::failCheck(const std::string& level, const std::string& message)
-{
-    m_lastCheckError = message;
-    log(level, {}, message);
-    finishCheck();
-}
-
-// The last one accepted, as long as whoever signed it may still sign one.
-std::optional<Policy> AgentEngine::storedPolicy() const
-{
-    if (!m_policySerials.lastCounts(m_trust->trust(), machineHash()))
-    {
-        return std::nullopt;
-    }
-
-    const std::string text =
-        m_db.currentPolicyJson(); // another one than was accepted last: stopped before it was stored
-
-    return m_policySerials.isLast(base::Crypto::sha256Hex(text)) ? Policy::fromJson(text) : std::nullopt;
-}
-
-void AgentEngine::useStoredPolicy()
-{
-    if (const auto stored = storedPolicy())
-    {
-        if (const std::string why = stored->refusal(m_config.minPolicySerial, m_now()); !why.empty())
-        {
-            failCheck("error", why);
-            return;
-        }
-
-        applyPolicy(*stored);
-    }
-
-    finishCheck();
-}
-
-// The fleet's own server says that it has no policy, and this machine never had one: a new fleet, not a fault. One that
-// was there and is gone is a fault, and so is an address elsewhere, which may be mistyped.
-bool AgentEngine::awaitsFirstPolicy(const base::Error& e) const
-{
-    return e.kind == base::Error::Kind::NotFound && !m_db.currentPolicySerial() && fleetHasUpdates();
-}
-
-bool AgentEngine::fleetHasUpdates() const
-{
-    const std::string& report = m_config.report.url;
-
-    return report.ends_with("/v1/report") &&
-           m_config.source.url.starts_with(report.substr(0, report.rfind("/v1/report") + 1));
-}
-
-void AgentEngine::onPolicyFetched(base::Result<FetchedFile> doc)
-{
-    if (!doc.ok() && awaitsFirstPolicy(doc.error()))
-    {
-        m_nothingYet = true;
-        finishCheck();
-        return;
-    }
-
-    if (!doc.ok())
-    {
-        m_lastCheckError = m_home->said(doc.error());
-        log("warn", {}, "policy check failed: " + m_lastCheckError);
-        finishCheck();
-        return;
-    }
-
-    if (doc->notModified)
-    {
-        useStoredPolicy();
-        return;
-    }
-
-    std::string bytes = std::move(doc->bytes);
-    std::string etag = std::move(doc->etag);
-
-    auto callback = [this, bytes, etag](base::Result<FetchedFile> sig)
-    {
-        if (!sig.ok())
-        {
-            failCheck("error", "policy signature unavailable: " + sig.error().message);
-            return;
-        }
-
-        acceptPolicy(bytes, sig->bytes, etag);
-    };
-
-    m_source->fetchPolicyFile(m_config.policyPath + ".sig", {}, std::move(callback));
-}
-
-// The signature is checked over the raw bytes before they are parsed; a policy that fails never replaces the last good
-// one.
-void AgentEngine::acceptPolicy(const std::string& bytes, const std::string& sig, const std::string& etag)
-{
-    std::string signer;
-
-    const std::string bad = m_trust->trust().verifyPolicy(bytes, sig, machineHash(), m_now(), &signer);
-    if (!bad.empty())
-    {
-        failCheck("error", "policy refused: " + bad);
-        return;
-    }
-
-    std::string perr;
-    const auto policy = Policy::fromJson(bytes, &perr);
-
-    if (!policy)
-    {
-        failCheck("error", "policy is invalid: " + perr);
-        return;
-    }
-
-    if (const std::string why = policy->refusal(m_config.minPolicySerial, m_now()); !why.empty())
-    {
-        const auto stored = storedPolicy();
-        if (!stored || !stored->refusal(m_config.minPolicySerial, m_now()).empty())
-        {
-            failCheck("error", why);
-            return;
-        }
-
-        m_lastCheckError = why;
-        log("error", {}, why);
-        useStoredPolicy();
-        return;
-    }
-
-    storeAndApply(*policy, bytes, etag, signer);
-}
-
-void AgentEngine::storeAndApply(const Policy& policy, const std::string& bytes, const std::string& etag,
-                                const std::string& signer)
-{
-    const std::string name = "Policy " + std::to_string(policy.serial);
-
-    const auto save = [this](std::string* why)
-    {
-        const bool saved = m_db.setSetting("policy.accepted", m_policySerials.toJson());
-
-        if (!saved)
-        {
-            *why = m_db.lastError();
-        }
-
-        return saved;
-    };
-
-    if (const std::string why = m_policySerials.admit({ name, policy.serial, base::Crypto::sha256Hex(bytes), signer },
-                                                      m_trust->trust(), machineHash(), save);
-        !why.empty())
-    {
-        m_lastCheckError = why;
-        log("error", {}, why);
-        return useStoredPolicy();
-    }
-
-    // the serial is known first: stopped in between, the same policy is stored at the next check
-    const bool changed = m_db.currentPolicyJson() != bytes;
-
-    if (changed && !m_db.storePolicy(policy.serial, bytes, etag))
-    {
-        m_lastCheckError = "cannot store the policy: " + m_db.lastError();
-        finishCheck();
-        return;
-    }
-
-    m_db.setSetting("policy.etag", etag);
-
-    if (changed)
-    {
-        log("info", {}, name + " accepted, approved by " + signer);
-        emitEvent("policyUpdated", base::Json().set("serial", double(policy.serial)));
-    }
-
-    applyPolicy(policy);
-    finishCheck();
+    m_policy->check();
 }
 
 std::string AgentEngine::deferralReason() const
@@ -1208,12 +884,12 @@ void AgentEngine::watchOpenApps()
 
 void AgentEngine::reevaluate()
 {
-    if (!m_started || m_checking || m_selfUpdate->holding())
+    if (!m_started || m_policy->checking() || m_selfUpdate->holding())
     {
         return;
     }
 
-    const auto stored = storedPolicy();
+    const auto stored = m_policy->stored();
     if (stored && stored->refusal(m_config.minPolicySerial, m_now()).empty())
     {
         applyPolicy(*stored);
@@ -1619,7 +1295,7 @@ bool AgentEngine::enqueue(InstallSpec spec, std::string* err)
 
 bool AgentEngine::busy() const
 {
-    return m_installs->busy() || m_checking;
+    return m_installs->busy() || m_policy->checking();
 }
 
 void AgentEngine::idleWhenDone()
@@ -1721,7 +1397,7 @@ bool AgentEngine::stillWanted(const InstallSpec& spec) const
         return true; // what is fetched ahead isn't installed yet
     }
 
-    const auto policy = storedPolicy();
+    const auto policy = m_policy->stored();
     const ProductConfig* pc = productConfig(spec.product);
 
     if (!policy || !pc)
@@ -2239,7 +1915,7 @@ void AgentEngine::startPackageRunner()
     host.mayGoBack = [this](const ProductConfig& product, const std::string& had, const std::string& to,
                             const GoingBack::Older& older)
     {
-        const auto policy = storedPolicy();
+        const auto policy = m_policy->stored();
 
         return policy && goingBack(*policy).allowed(resolveContext(product), had, to, older);
     };
@@ -3520,14 +3196,14 @@ void AgentEngine::startWakeLine()
 // check ends with a report.
 void AgentEngine::hinted(std::optional<std::chrono::steady_clock::time_point> check)
 {
-    if (!check || m_checkBegan > *check || m_selfUpdate->holding())
+    if (!check || m_policy->began() > *check || m_selfUpdate->holding())
     {
         return m_outbox->flushFresh();
     }
 
-    if (m_checking)
+    if (m_policy->checking())
     {
-        m_checkAgain = true;
+        m_policy->lookAgain();
     }
     else
     {
@@ -3592,7 +3268,7 @@ base::Json::Object AgentEngine::commandFields() const
         json.set("help_seen", m_self->help()->seen());
     }
 
-    if (fleetHasUpdates())
+    if (m_policy->fleetHasUpdates())
     {
         json.set(
             "updates_seen",
@@ -4006,9 +3682,9 @@ base::Json AgentEngine::status() const
     base::Json json;
 
     json.set("paused", m_paused)
-        .set("checking", m_checking)
+        .set("checking", m_policy->checking())
         .set("queued", int(m_installs->queue().size()))
-        .set("state", m_installs->job() ? "working" : (m_checking ? "checking" : "idle"))
+        .set("state", m_installs->job() ? "working" : (m_policy->checking() ? "checking" : "idle"))
         .set("machineId", m_config.machineId)
         .set("platform", m_config.platform);
 
@@ -4022,17 +3698,17 @@ base::Json AgentEngine::status() const
         json.set("policyExpires", StoredValues::timeText(*policy->expires));
     }
 
-    if (m_lastCheck)
+    if (const auto last = m_policy->last())
     {
-        json.set("lastCheck", StoredValues::timeText(*m_lastCheck));
+        json.set("lastCheck", StoredValues::timeText(*last));
     }
 
-    if (!m_lastCheckError.empty())
+    if (!m_policy->problem().empty())
     {
-        json.set("lastCheckError", m_lastCheckError);
+        json.set("lastCheckError", m_policy->problem());
     }
 
-    if (m_nothingYet)
+    if (m_policy->nothingYet())
     {
         json.set("nothingPublished", true);
     }
@@ -4210,7 +3886,7 @@ std::string AgentEngine::InstallSide::verifyRelease(const std::string& bytes, co
 
 void AgentEngine::InstallSide::fetchTrust(std::function<void()> then)
 {
-    m_engine.fetchTrust(std::move(then));
+    m_engine.m_policy->fetchTrust(std::move(then));
 }
 
 std::int64_t AgentEngine::InstallSide::trustSerial() const
@@ -4290,6 +3966,74 @@ void AgentEngine::InstallSide::dropTarget(const std::string& product)
 {
     m_engine.m_targetInfo.erase(product);
     m_engine.m_lastResolution.erase(product);
+}
+
+std::string AgentEngine::PolicySide::machineHash() const
+{
+    return m_engine.machineHash();
+}
+
+base::TimePoint AgentEngine::PolicySide::now() const
+{
+    return m_engine.m_now();
+}
+
+void AgentEngine::PolicySide::record(const std::string& level, const std::string& message)
+{
+    m_engine.record(level, {}, message);
+}
+
+void AgentEngine::PolicySide::log(const std::string& level, const std::string& message)
+{
+    m_engine.log(level, {}, message);
+}
+
+void AgentEngine::PolicySide::event(const std::string& name, const base::Json& params)
+{
+    m_engine.emitEvent(name, params);
+}
+
+void AgentEngine::PolicySide::trustTaken()
+{
+    m_engine.shareWithFleet();
+}
+
+void AgentEngine::PolicySide::catalogueTaken()
+{
+    m_engine.refreshChoices();
+    m_engine.m_icons->keepOnly(m_engine.m_catalogue->icons());
+}
+
+void AgentEngine::PolicySide::apply(const Policy& policy)
+{
+    m_engine.applyPolicy(policy);
+}
+
+void AgentEngine::PolicySide::checkAgain()
+{
+    const auto check = [this]
+    {
+        m_engine.checkNow();
+    };
+
+    m_engine.m_scheduler->post(check);
+}
+
+// After a check that failed, too: a fleet with nothing published yet still sees its machines, and what was queued while
+// the server was unreachable goes out.
+void AgentEngine::PolicySide::checkEnding()
+{
+    m_engine.maybeQueueState();
+    m_engine.flushReports();
+}
+
+void AgentEngine::PolicySide::checkEnded()
+{
+    m_engine.settleLateInstalls();
+    m_engine.emitEvent("checkFinished", base::Json::Object{});
+    m_engine.emitEvent("stateChanged", m_engine.status());
+    m_engine.m_installs->pump();
+    m_engine.idleWhenDone();
 }
 
 } // namespace updraft::agent

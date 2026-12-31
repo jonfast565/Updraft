@@ -141,46 +141,6 @@ std::string AgentEngine::systemManager() const
     return packageWork() && packageWork()->manager() ? packageWork()->manager()->name() : std::string();
 }
 
-// Most fleets have none at first: that one is missing is nothing to report.
-void AgentEngine::fetchCatalogue(std::function<void()> then)
-{
-    const std::string path = Catalog::beside(m_config.policyPath);
-
-    auto callback = [this, path, then = std::move(then)](base::Result<FetchedFile> f)
-    {
-        if (!f && f.error().kind != base::Error::Kind::NotFound)
-        {
-            log("warn", {}, "no catalogue from the update source: " + f.error().message);
-        }
-
-        if (!f || f->notModified)
-        {
-            return then();
-        }
-
-        auto onCatalogueSignature = [this, file = *f, then](base::Result<FetchedFile> sig)
-        {
-            const std::string why = sig ? m_catalogue->take(file.bytes, sig->bytes, file.etag, m_now())
-                                        : "no signature of the catalogue: " + sig.error().message;
-            if (!why.empty())
-            {
-                log("warn", {}, why);
-            }
-            else
-            {
-                refreshChoices();
-                m_icons->keepOnly(m_catalogue->icons());
-            }
-
-            then();
-        };
-
-        m_source->fetchPolicyFile(path + ".sig", {}, std::move(onCatalogueSignature));
-    };
-
-    m_source->fetchPolicyFile(path, m_catalogue->etag(), std::move(callback));
-}
-
 // Names, and where releases come from, may have changed in the catalogue.
 void AgentEngine::refreshChoices()
 {
@@ -483,7 +443,7 @@ bool AgentEngine::installLater(const fleet::Command& command)
         return false;
     }
 
-    m_late.push_back({ command, m_commandApprovedBy, m_checking });
+    m_late.push_back({ command, m_commandApprovedBy, m_policy->checking() });
 
     const auto path = [this]
     {
@@ -661,7 +621,7 @@ AgentEngine::Here AgentEngine::here() const
 {
     Here here
     {
-        storedPolicy(),
+        m_policy->stored(),
         systemManager()
     };
 

@@ -22,6 +22,7 @@
 #include "updraft/agent/MachineReports.h"
 #include "updraft/agent/MessageKeeper.h"
 #include "updraft/agent/NearbyServer.h"
+#include "updraft/agent/PolicyDesk.h"
 #include "updraft/agent/Reboot.h"
 #include "updraft/agent/ReportOutbox.h"
 #include "updraft/agent/RestartKeeper.h"
@@ -359,6 +360,7 @@ public:
 
 private:
     class InstallSide;
+    class PolicySide;
 
     // Work control (WorkControl.cpp): what a command id names here, and a handler for each op on each kind.
     enum class WorkKind
@@ -506,7 +508,6 @@ private:
     void softwareChanged();
     void softwareFailed(const std::string& product, const std::string& kind);
     void maybeQueueSoftware();
-    void fetchCatalogue(std::function<void()> then);
     void settleLateInstalls();
     std::string grantRefusal(const std::string& product, const Artifact& art, bool rollback = false) const;
     InstallPermit::Facts permitFacts(const std::string& product, const Artifact& art, bool rollback) const;
@@ -533,20 +534,13 @@ private:
     void dropOriginalsWork();
     void recoverInterrupted();
     void applyPolicy(const Policy& policy);
-    void finishCheck();
-    void failCheck(const std::string& level, const std::string& message);
-    void useStoredPolicy();
-    void onPolicyFetched(base::Result<FetchedFile> doc);
-    void acceptPolicy(const std::string& bytes, const std::string& sig, const std::string& etag);
-    void storeAndApply(const Policy& policy, const std::string& bytes, const std::string& etag,
-                       const std::string& signer);
     ResolveContext resolveContext(const ProductConfig& pc) const;
     // What the policy has for it, unless that takes this machine back without a person's word (StepBack.h).
     Resolution resolved(const Policy& policy, const ResolveContext& ctx) const;
 
     GoingBack goingBack(const Policy& policy) const
     {
-        return { m_trust->trust(), policy, m_policySerials.newestBy(), machineHash(), m_now() };
+        return { m_trust->trust(), policy, m_policy->newestBy(), machineHash(), m_now() };
     }
 
     // While a job waited, another may have installed something newer, or the policy changed: what nobody chose is asked
@@ -616,18 +610,10 @@ private:
     std::unique_ptr<ReportOutbox> makeOutbox();
     // What this machine has and what it is about to do, for the fleet view (sent when it changes, and at least daily)
     void maybeQueueState();
-    bool awaitsFirstPolicy(const base::Error& e) const;
     void startReports();
     void telemetryFacts(TelemetryCollector::Inputs* in);
     void queueAdminTerms(); // those there are or were lately; nothing on a machine that never had any
     void startAccountKeeper();
-    // Looks for a newer trust file at the update source, then goes on, whatever came of it.
-    void fetchTrust(std::function<void()> then);
-    // Asks for the files without the token, and goes on without it when everybody may have them.
-    void lookWithoutToken(std::function<void(bool open)> then);
-    void takeTrust(const FetchedFile& file, const std::string& sig, std::function<void()> then);
-    std::optional<Policy> storedPolicy() const;
-    void fetchPolicy();
     base::Json stateOf(const ProductConfig& pc) const;
     // report.commands: envelopes from the server's reply; each is verified (accounts and rights, expiry, serial,
     // target) before it runs
@@ -638,8 +624,7 @@ private:
     base::Json::Object commandFields() const; // what this machine tells the server so it knows which commands to send
     void startWakeLine();
     void hinted(std::optional<std::chrono::steady_clock::time_point>
-                    check);       // the server said that there is something for this machine
-    bool fleetHasUpdates() const; // the update source is the fleet's own server
+                    check); // the server said that there is something for this machine
     void queueCommandResult(const std::string& commandId, const std::string& outcome, const std::string& code,
                             const fleet::ApprovedBy& by = {});
     bool streamsInstallLog(const std::string& commandId) const;
@@ -747,7 +732,6 @@ private:
 
     std::vector<LateInstall>
         m_late; // signed installs of something not known here yet; a restart loses them, and they are sent again
-    AcceptedSerials m_policySerials{ Right::kPolicy };
     std::unique_ptr<CommandIntake> m_intake; // checks fleet commands before anything else sees them
     fleet::ApprovedBy m_commandApprovedBy;
     Restarter m_restarter;
@@ -774,17 +758,12 @@ private:
     std::map<int, EventListener> m_eventListeners;
     std::map<int, std::function<void()>> m_idleListeners;
     int m_nextListener = 1;
-    // m_checkAgain: something was published while one was under way
-    bool m_checking = false;
-    bool m_checkAgain = false;
     bool m_checkWhenSettled = false; // a check was due while the agent was still confirming its own update
-    std::chrono::steady_clock::time_point m_checkBegan{};
     bool m_started = false;
-    std::optional<base::TimePoint> m_lastCheck;
-    std::string m_lastCheckError;
+    std::unique_ptr<PolicySide> m_policySide;
+    std::unique_ptr<PolicyDesk> m_policy; // looks at the update source
     std::unique_ptr<InstallSide> m_installSide;
     std::unique_ptr<InstallDesk> m_installs; // installs, updates, rolls back and removes, one job after the other
-    bool m_nothingYet = false;               // the last check found a fleet that has published nothing so far
 };
 
 } // namespace updraft::agent
