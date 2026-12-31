@@ -36,6 +36,9 @@
 namespace updraft::agent
 {
 
+struct VmStep;
+class VmWork;
+
 class UPDRAFT_AGENT_WORK_EXPORT VmRunner
 {
 public:
@@ -61,6 +64,12 @@ public:
         std::map<std::string, std::shared_ptr<vm_hosts::VmHost>> hosts;
         vm_hosts::VmHost::Exec imageTool; // runs qemu-img; empty = the real one
     };
+
+    struct Boot
+    {
+        std::string url;
+        std::map<std::string, std::string> ipxeFor;
+    }; // for the worker: setBoot() may change the options while it runs
 
     VmRunner(io::Scheduler& scheduler, Options options, Host host, const std::string& registryJson);
     ~VmRunner();
@@ -105,65 +114,17 @@ public:
     static bool knownLastOp(const std::string& op);
 
 private:
-    struct Step
-    {
-        std::string outcome;
-        std::string code;
-        std::string detail;
-    };
-
-    static std::string pictureOf(vm_hosts::VmHost& host, const std::string& id, std::string* image);
-    // Hypervisors on this machine run as a user, so only the per-user agent drives them.
-    bool mayDrive(const std::string& hypervisor) const;
-    static std::string archOf(const fleet::VmEntry& e);
-    std::string imageRefusal(const fleet::VmEntry& e) const;
-    std::optional<Step> fromImage(const vm_hosts::VmHost& host, const fleet::VmEntry& e, vm_hosts::VmCreate* c) const;
-    std::string sourceRefusal(const fleet::VmEntry& e) const; // of the template or the VM to copy
-    std::optional<Step> copyProblem(vm_hosts::VmPower power, const vm_hosts::VmSource& size) const;
-    std::optional<Step> findOther(vm_hosts::VmHost& host, const fleet::VmEntry& e, vm_hosts::VmCreate* c) const;
-    std::optional<Step> copyProblem(vm_hosts::VmHost& host,
-                                    const OwnedVm& source) const; // looked at right before it is copied
-    void discard(vm_hosts::VmHost& host, const std::string& id, Step* failed,
-                 const fleet::VmEntry& e);              // a copy that failed
-    const OwnedVm* seen(const std::string& name) const; // on the worker, what a command may see
-    std::string createRefusal(const fleet::VmEntry& e, int* creates) const;
-    std::string ownedRefusal(const fleet::VmEntry& e) const;
-    const OwnedVm* find(const std::string& name) const;
-    Step runEntry(const fleet::VmEntry& e, OutputChunker& out);
     static std::vector<std::string> othersOn(vm_hosts::VmHost& host); // the names that may be reported
     // The worker's part of start(); `alive` is looked at on the engine's thread only.
-    void runAll(const std::string& id, const fleet::Vms& vms, const std::shared_ptr<bool>& alive);
+    void runAll(const std::string& id, const fleet::Vms& vms, const std::shared_ptr<bool>& alive, VmWork* work);
     void postChunk(const std::shared_ptr<bool>& alive, const std::string& id, const ScriptChunk& chunk);
-    void onDone(const std::string& id, const Step& last);
-    Step create(const fleet::VmEntry& entry, OutputChunker& out);
-    // Steps of create(); what they return went wrong.
-    std::optional<Step> findSource(vm_hosts::VmHost& host, const fleet::VmEntry& entry, vm_hosts::VmCreate* order,
-                                   bool* seeded) const;
-    std::optional<Step> writeBootDisk(const fleet::VmEntry& entry, bool seededCopy, vm_hosts::VmCreate* order) const;
-    static Step judged(const fleet::VmEntry& entry, const vm_hosts::VmCreated& made); // without a code when all is well
-    static std::string createdText(const fleet::VmEntry& entry, const OwnedVm& vm);
-    Step startNew(vm_hosts::VmHost& host, OwnedVm vm, OutputChunker& out);
-    // Every snapshot entry looked at before the first entry runs, so a command that cannot be done whole changes
-    // nothing.
-    std::optional<Step> preflight(const std::vector<fleet::VmEntry>& entries, OutputChunker& out);
-    Step snapshotOp(const fleet::VmEntry& e, OutputChunker& out);
-    Step simpleOp(const fleet::VmEntry& e, OutputChunker& out);
-    void record(OwnedVm vm, bool add); // posted to the engine's thread
-    vm_hosts::VmHost* hostFor(const std::string& hypervisor) const;
+    void postRecord(const std::shared_ptr<bool>& alive, const OwnedVm& vm, bool add);
+    void onDone(const std::string& id, const VmStep& last);
 
     io::Scheduler& m_scheduler;
     Options m_opt;
     Host m_host;
-    std::vector<OwnedVm> m_owned;      // engine thread only
-    std::vector<OwnedVm> m_workerView; // the worker's copy while a command runs
-
-    struct Boot
-    {
-        std::string url;
-        std::map<std::string, std::string> ipxeFor;
-    };
-
-    Boot m_workerBoot; // likewise: setBoot() may change the options while it runs
+    std::vector<OwnedVm> m_owned; // engine thread only
     bool m_running = false;
     std::string m_runningId;
     std::thread m_worker;
