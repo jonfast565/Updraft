@@ -2405,7 +2405,7 @@ public:
             return metered;
         };
 
-        engine.setMeteredProbe(meteredProbe);
+        engine.machine().metered = meteredProbe;
 
         REQUIRE(runUntilIdle(engine)); // noon: outside the window
         REQUIRE_MESSAGE(fixture.installed(engine.db()).empty(), "automatic install must wait for the window");

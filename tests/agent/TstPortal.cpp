@@ -750,7 +750,7 @@ public:
         {
             shop.e.reset();
             shop.e = std::make_unique<TestEngine>(shop.cfg);
-            shop.e->setPackageTools(brew.dirs());
+            shop.e->machine().packageTools = brew.dirs();
 
             std::string why;
 

@@ -16,7 +16,7 @@ void Desk::start(const BackgroundFact<updraft::DiskReport>::Collect& disks)
     c.reset();
     svc.reset();
     svc = std::make_unique<TestService>(cfg, machine);
-    svc->engine().setDiskCollector(disks);
+    svc->engine().machine().disks = disks;
 
     if (computer)
     {
@@ -25,7 +25,7 @@ void Desk::start(const BackgroundFact<updraft::DiskReport>::Collect& disks)
             return std::make_unique<FakeComputer::System>(*computer);
         };
 
-        svc->engine().setAccountSystem(make);
+        svc->engine().machine().useAccounts(make);
     }
 
     std::string why;

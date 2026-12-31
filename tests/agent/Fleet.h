@@ -2,7 +2,7 @@
 // | File:        Fleet.h                                                                             |
 // | Description: A fleet server and an agent engine for the Wake-on-LAN tests.                       |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "../../libs/fleet_server/src/FleetServer.h"
@@ -42,7 +42,7 @@ struct Fleet
 
         engine.reset();
         engine = std::make_unique<TestEngine>(cfg);
-        engine->setWakeDestinations(to);
+        engine->machine().wakeTo = to;
         REQUIRE_MESSAGE(engine->start(&err), err);
     }
 

@@ -1341,7 +1341,7 @@ public:
                     return otherPosture;
                 };
 
-                engine.setPostureCollector(collect);
+                engine.machine().posture = collect;
                 REQUIRE_MESSAGE(engine.start(&engineErr), engineErr.c_str());
                 REQUIRE(runUntilIdle(engine));
 
@@ -1409,7 +1409,7 @@ public:
                 return report;
             };
 
-            engine.setDiskCollector(collect);
+            engine.machine().disks = collect;
             REQUIRE_MESSAGE(engine.start(&engineErr), engineErr.c_str());
             REQUIRE(runUntilIdle(engine));
             UPDRAFT_TRY(engine.db().pendingReportCount() == 0 && (!until || sent(until)), 10000);
@@ -1504,7 +1504,7 @@ public:
                 return std::make_unique<Fake>(locked);
             };
 
-            engine.setAccountSystem(make);
+            engine.machine().useAccounts(make);
             REQUIRE_MESSAGE(engine.start(&engineErr), engineErr.c_str());
 
             const auto done = [&]

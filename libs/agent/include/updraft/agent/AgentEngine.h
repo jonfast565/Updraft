@@ -13,6 +13,7 @@
 #include "updraft/agent/Chosen.h"
 #include "updraft/agent/CommandDesk.h"
 #include "updraft/agent/Export.h"
+#include "updraft/agent/MachineAccess.h"
 #include "updraft/agent/Restarter.h"
 #include "updraft/agent/SoftwarePortal.h"
 #include "updraft/agent/SystemRunner.h"
@@ -90,6 +91,7 @@ class NearbyDesk;
 class SettingsRounds;
 class SystemDesk;
 struct PartContext;
+struct RunningParts;
 class CommandReports;
 class DeskBroker;
 class InstallDesk;
@@ -143,8 +145,6 @@ public:
 
     const Chosen& chosen() const { return *m_chosen; }
 
-    void setPackageTools(std::vector<std::string> dirs) { m_packageDirs = std::move(dirs); } // before start(); tests
-
     const PackageRunner* packageRunner() const;
 
     const VmRunner* vmRunner() const;
@@ -155,22 +155,19 @@ public:
     // checked.
     const CommandDesk& commands() const { return m_commands; }
 
-    TaskRunner* tasks() { return m_tasks.get(); }
+    TaskRunner* tasks();
 
     base::Json schedules() const; // [{id, name, next?}]: what runs by itself here, without `next` while it is paused
 
-    MessageKeeper* messages() { return m_messages.get(); } // null while the owner's messages setting is off
+    MessageKeeper* messages(); // null while the owner's messages setting is off
 
-    SelfService* selfService() { return m_self.get(); } // from start() on
+    SelfService* selfService(); // from start() on
 
-    RestartKeeper* restarts() { return m_restarts.get(); } // null while the owner's restart setting is off
+    RestartKeeper* restarts(); // null while the owner's restart setting is off
 
     Voice& voice() { return m_voice; } // its history, log and events
 
     base::TimePoint now() const { return m_voice.now(); }
-
-    // Before start(); tests.
-    void setRestarter(Restarter r) { m_restarter = std::move(r); }
 
     void note(const std::string& level, const std::string& message)
     {
@@ -201,7 +198,9 @@ public:
 
     bool paused() const { return m_paused; }
 
-    // Injection points (tests; also lets a host feed in its own notion of "metered").
+    MachineAccess& machine() { return m_access; } // before start(); tests: another one than this
+
+    // Tests.
     void setClock(std::function<base::TimePoint()> now) { m_voice.setClock(std::move(now)); }
 
     // How often to look whether an application that keeps its update waiting was closed.
@@ -216,28 +215,6 @@ public:
     // Self-update: invoked (after the install and its health check) when this process must be restarted to run the
     // code it just installed. updraftd quits with exit code 75 so its service manager restarts it.
     void setRestartHook(std::function<void(const std::string& product)> hook) { m_restartHook = std::move(hook); }
-
-    void setMeteredProbe(std::function<bool()> metered) { m_metered = std::move(metered); }
-
-    void setWakeDestinations(WakeSender::Destinations to) { m_wakeTo = std::move(to); } // before start(); tests
-
-    void setAccountSystem(AccountKeeper::Make make)
-    {
-        m_accountSystem = std::move(make);
-        m_mayChangeAccounts = true;
-    } // before start()
-
-    void setDiskCollector(BackgroundFact<DiskReport>::Collect collect)
-    {
-        m_diskCollect = std::move(collect);
-    } // before start()
-
-    void setSystemKeeper(SystemRunner::Make make); // before start(); tests: another machine than this
-
-    void setPostureCollector(PostureRunner::Collect collect)
-    {
-        m_postureCollect = std::move(collect);
-    } // before start()
 
     // Why automatic work is currently held back ("" = not held): "paused", "outside the maintenance window", "metered
     // connection".
@@ -314,8 +291,6 @@ private:
         m_voice.log(level, product, message);
     }
 
-    void makeWorkControl();
-    void makeCommandDesk();
     bool downloadsBlocked() const; // paused, or on a metered connection
     void watchOpenApps();
     void serverAnswered(const base::Json& answer);
@@ -333,6 +308,7 @@ private:
     void requestRestart(const std::string& product);
 
     AgentConfig m_config;
+    MachineAccess m_access;
     io::HttpClient& m_sharedHttp; // the host's; the outbox gets a scoped view of its own
     std::unique_ptr<io::ScopedScheduler>
         m_scheduler; // the host's scheduler: nothing posted runs after the engine is gone
@@ -361,39 +337,14 @@ private:
     std::unique_ptr<SelfUpdate> m_selfUpdate; // after the db and scheduler it uses
     io::Timer m_openTimer;                    // runs while an update waits for its application to be closed
     bool m_paused = false;
-    std::unique_ptr<CommandReports> m_told;   // what the fleet hears of its commands; made in start(), as the desks are
-    std::unique_ptr<ScriptThread> m_scripts;  // signed scripts
-    std::unique_ptr<FetchDesk> m_fetches;     // files the fleet has this machine fetch
-    std::unique_ptr<WakeSender> m_wakeSender; // while the owner's wake.send is on
-    WakeSender::Destinations m_wakeTo = &WakeSender::broadcasts;
-    std::unique_ptr<NetbootDesk> m_netboot;    // the boot server role
-    std::unique_ptr<PackageDesk> m_packages;   // the packages of the operating system
-    std::unique_ptr<VmDesk> m_vms;             // virtual machines
-    std::unique_ptr<LiveSessions> m_sessions;  // screen, terminal and tools, live
-    PostureRunner::Collect m_postureCollect;   // empty: the machine's own
-    std::unique_ptr<MachineReports> m_reports; // from start() on
-    BackgroundFact<DiskReport>::Collect m_diskCollect = &DiskCollector::collect;
-    AccountKeeper::Make m_accountSystem = &AccountSystem::host;
-    std::unique_ptr<AccountKeeper> m_accountKeeper;
-    std::unique_ptr<AdminTerms> m_adminTerms; // also without accounts.enabled: what was given ends all the same
-    std::optional<bool> m_mayChangeAccounts;
+    std::unique_ptr<RunningParts> m_parts;  // from start() on
     std::unique_ptr<HomeUpdates> m_home;    // of a machine without a fleet
     std::unique_ptr<TrustKeeper> m_trust;   // whose signatures count
     std::unique_ptr<Catalogue> m_catalogue; // what the fleet offers, and which of it is let in
     std::unique_ptr<Chosen> m_chosen;       // what of it was chosen for this machine
     std::unique_ptr<SoftwareIcons> m_icons; // the pictures of it that somebody looked at
-    std::vector<std::string> m_packageDirs;
 
-    Restarter m_restarter;
-    std::unique_ptr<RestartKeeper> m_restarts;
-    std::unique_ptr<SelfService> m_self;
-    std::unique_ptr<TaskRunner> m_tasks; // scripts with times of their own
-    std::unique_ptr<MessageKeeper> m_messages;
-    std::unique_ptr<BundleRunner> m_bundles; // while the owner's collect is on
     std::string m_lastDeferral;
-    std::function<bool()> m_metered;
-    RelayConnector m_relay;
-    manage::Machine::Make m_machine;
     std::mt19937 m_random
     {
         std::random_device{}()

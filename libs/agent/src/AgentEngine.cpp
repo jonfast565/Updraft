@@ -21,16 +21,7 @@
 #include "updraft/agent/TaskRunner.h"
 
 #include "AttendedInstall.h"
-#include "commands/AccountCommand.h"
-#include "commands/CollectCommand.h"
-#include "commands/FetchCommand.h"
-#include "commands/MessageCommand.h"
-#include "commands/NetbootCommand.h"
-#include "commands/PackagesCommand.h"
-#include "commands/RestartCommand.h"
-#include "commands/ScriptCommand.h"
-#include "commands/VmCommand.h"
-#include "commands/WakeCommand.h"
+#include "commands/CommandTable.h"
 #include "CommandSide.h"
 #include "fleet/CommandInbox.h"
 #include "fleet/CommandResults.h"
@@ -61,6 +52,7 @@
 #include "start/PartContext.h"
 #include "start/ReportStart.h"
 #include "start/RestartStart.h"
+#include "start/RunningParts.h"
 #include "start/ScriptStart.h"
 #include "start/SelfServiceStart.h"
 #include "start/SessionStart.h"
@@ -97,17 +89,7 @@
 #include "updraft/base/TrustedPath.h"
 #include "updraft/github/ReleaseSource.h"
 #include "updraft/model/Policy.h"
-#include "work/CollectWork.h"
-#include "work/FetchWork.h"
-#include "work/InstallJobWork.h"
-#include "work/PackagesWork.h"
-#include "work/QueuedFetchWork.h"
-#include "work/QueuedInstallWork.h"
-#include "work/QueuedPackagesWork.h"
-#include "work/RestartWork.h"
-#include "work/ScriptWork.h"
-#include "work/TaskWork.h"
-#include "work/VmWork.h"
+#include "work/WorkTable.h"
 
 #include <algorithm>
 #include <utility>
@@ -119,6 +101,7 @@ using Version = base::Version;
 
 AgentEngine::AgentEngine(AgentConfig config, AgentIo io)
     : m_config(std::move(config)),
+      m_access{ std::move(io.metered), std::move(io.relay), std::move(io.machine) },
       m_sharedHttp(io.http),
       m_scheduler(std::make_unique<io::ScopedScheduler>(io.scheduler)),
       m_reactor(io.reactor),
@@ -129,9 +112,7 @@ AgentEngine::AgentEngine(AgentConfig config, AgentIo io)
       m_selfUpdateSide(std::make_unique<SelfUpdateSide>(*this)),
       m_selfUpdate(std::make_unique<SelfUpdate>(m_config, m_db, *m_scheduler, *m_selfUpdateSide)),
       m_openTimer(*m_scheduler),
-      m_metered(std::move(io.metered)),
-      m_relay(std::move(io.relay)),
-      m_machine(std::move(io.machine))
+      m_parts(std::make_unique<RunningParts>())
 {
     makeCatalogue();
     makeLink();
@@ -149,7 +130,7 @@ AgentEngine::AgentEngine(AgentConfig config, AgentIo io)
         m_releases
     });
     m_grants = std::make_unique<InstallGrants>(m_config, m_voice, m_catalogue, m_software->products());
-    m_fetches = FetchStart::make(*m_context, *m_http);
+    m_parts->fetches = FetchStart::make(*m_context, *m_http);
     makeSource();
     connectTimers();
     m_installSide = std::make_unique<InstallSide>(*this);
@@ -167,8 +148,9 @@ AgentEngine::AgentEngine(AgentConfig config, AgentIo io)
     };
 
     m_releases = std::make_unique<ReleaseDesk>(around, *m_releaseSide);
-    makeWorkControl();
-    makeCommandDesk();
+    m_work = WorkTable::make({ m_config, m_voice, *m_scheduler, *m_link, *m_results, m_installs, *m_parts });
+    m_commandSide = std::make_unique<CommandSide>(*this);
+    CommandTable::fill(m_commands, { m_config, m_voice, *m_commandSide, *m_work, *m_parts });
 
     const auto state = [this]
     {
@@ -183,63 +165,6 @@ AgentEngine::AgentEngine(AgentConfig config, AgentIo io)
     };
 
     m_voice.setAlso(alsoInLog);
-}
-
-// In the order they are asked for a command's id, and shown. Each looks for the part it is about when it is asked: some
-// come and go with the settings.
-void AgentEngine::makeWorkControl()
-{
-    const auto tell = [this](const std::string& command, const std::string& code)
-    {
-        if (!m_config.report.url.empty())
-        {
-            m_results->tell(command, "applied", code);
-            m_link->flushSoon();
-        }
-    };
-
-    const auto cancelled = [this](const std::string& command)
-    {
-        m_results->tell(command, "failed", "cancelled");
-        m_link->flushSoon();
-        m_voice.changed();
-    };
-
-    m_work = std::make_unique<WorkControl>(m_voice, *m_scheduler, tell);
-
-    WorkControl& control = *m_work;
-
-    control.add(std::make_unique<ScriptWork>(m_scripts));
-    control.add(std::make_unique<FetchWork>(control, m_fetches));
-    control.add(std::make_unique<QueuedFetchWork>(control, m_fetches));
-    control.add(std::make_unique<QueuedInstallWork>(control, m_installs, cancelled));
-    control.add(std::make_unique<InstallJobWork>(m_installs));
-    control.add(std::make_unique<PackagesWork>(m_packages));
-    control.add(std::make_unique<QueuedPackagesWork>(control, m_packages));
-    control.add(std::make_unique<VmWork>(m_vms));
-    control.add(std::make_unique<CollectWork>(m_bundles));
-    control.add(std::make_unique<RestartWork>(m_restarts));
-    control.add(std::make_unique<TaskWork>(m_tasks));
-}
-
-// The one table of what this agent obeys. Commands come here only from handleCommand, which has them checked.
-void AgentEngine::makeCommandDesk()
-{
-    m_commandSide = std::make_unique<CommandSide>(*this);
-    m_commands.add(std::make_shared<GeneralCommands>(*m_commandSide));
-    m_commands.add(std::make_shared<InstallCommands>(*m_commandSide));
-    m_commands.add(std::make_shared<JobCommand>(*m_work));
-    m_commands.add(std::make_shared<ScriptCommand>(m_scripts, m_tasks));
-    m_commands.add(std::make_shared<FetchCommand>(m_fetches));
-    m_commands.add(std::make_shared<NetbootCommand>(m_netboot));
-    m_commands.add(std::make_shared<PackagesCommand>(m_packages));
-    m_commands.add(std::make_shared<VmCommand>(m_vms));
-    m_commands.add(std::make_shared<SessionCommands>(m_sessions));
-    m_commands.add(std::make_shared<RestartCommand>(m_restarts));
-    m_commands.add(std::make_shared<CollectCommand>(m_bundles, m_voice));
-    m_commands.add(std::make_shared<WakeCommand>(m_wakeSender, m_voice));
-    m_commands.add(std::make_shared<MessageCommand>(m_messages));
-    m_commands.add(std::make_shared<AccountCommand>(m_config, m_adminTerms, m_voice));
 }
 
 void AgentEngine::makeCatalogue()
@@ -276,22 +201,23 @@ void AgentEngine::makeCatalogue()
 void AgentEngine::makeSoftware()
 {
     m_softwareSide = std::make_unique<SoftwareSide>(*this);
-    m_software = std::make_unique<SoftwareDesk>(SoftwareContext
-    {
-        m_config,
-        m_db,
-        m_voice,
-        m_settings,
-        m_catalogue,
-        m_chosen,
-        m_icons,
-        m_installs,
-        m_releases,
-        m_packages,
-        m_policy,
-        m_selfUpdate,
-        *m_softwareSide
-    });
+    m_software = std::make_unique<SoftwareDesk>(
+        SoftwareContext
+        {
+            m_config,
+            m_db,
+            m_voice,
+            m_settings,
+            m_catalogue,
+            m_chosen,
+            m_icons,
+            m_installs,
+            m_releases,
+            m_parts->packages,
+            m_policy,
+            m_selfUpdate,
+            *m_softwareSide
+        });
 }
 
 SoftwarePortal& AgentEngine::portal() const
@@ -340,7 +266,7 @@ void AgentEngine::makeLink()
 
         if (newer)
         {
-            m_reports->trust(); // only then: what is queued here goes out at once
+            m_parts->reports->trust(); // only then: what is queued here goes out at once
         }
     };
 
@@ -375,7 +301,7 @@ void AgentEngine::makeLink()
             *m_scheduler,
             *m_link,
             *m_results,
-            m_told,
+            m_parts->told,
             m_work
         });
 }
@@ -402,26 +328,27 @@ void AgentEngine::makeInbox()
             *m_link,
             *m_results,
             m_commands,
-            m_told
+            m_parts->told
         },
         std::move(host));
-    m_state = std::make_unique<MachineState>(MachineState::Around
-    {
-        m_config,
-        m_db,
-        *m_link,
-        *m_trust,
-        *m_settings,
-        m_relay,
-        m_inbox,
-        m_catalogue,
-        m_policy,
-        m_releases,
-        m_sessions,
-        m_self,
-        m_adminTerms
-    },
-                                             m_software->products());
+    m_state = std::make_unique<MachineState>(
+        MachineState::Around
+        {
+            m_config,
+            m_db,
+            *m_link,
+            *m_trust,
+            *m_settings,
+            m_access.relay,
+            m_inbox,
+            m_catalogue,
+            m_policy,
+            m_releases,
+            m_parts->sessions,
+            m_parts->self,
+            m_parts->adminTerms
+        },
+        m_software->products());
 }
 
 // Settings: the fleet's, this machine's own, and how the operating system follows them.
@@ -433,21 +360,21 @@ void AgentEngine::makeSettings()
     };
 
     m_settings = std::make_unique<CentralSettings>(m_config, recordSettings);
-    m_system = std::make_unique<SystemDesk>(
-        SystemDesk::Around
-        {
-            m_config,
-            m_voice,
-            *m_scheduler,
-            *m_link,
-            *m_settings,
-            m_reports,
-            m_machine
-        });
+    m_system = std::make_unique<SystemDesk>(SystemDesk::Around
+    {
+        m_config,
+        m_voice,
+        *m_scheduler,
+        *m_link,
+        *m_settings,
+        m_parts->reports,
+        m_access.machine,
+        m_access.system
+    });
 
     const auto idle = [this]
     {
-        return !busy() && !(m_sessions && m_sessions->active()) && m_work->inTheWay().empty();
+        return !busy() && !(m_parts->sessions && m_parts->sessions->active()) && m_work->inTheWay().empty();
     };
 
     m_rounds = std::make_unique<SettingsRounds>(
@@ -471,16 +398,16 @@ void AgentEngine::serverAnswered(const base::Json& answer)
         checkSoon(); // what is assigned may have been published a moment ago
     }
 
-    if (m_self)
+    if (m_parts->self)
     {
-        m_self->advised(answer);
+        m_parts->self->advised(answer);
     }
 
     m_link->renew(answer["certificate"]);
 
-    if (m_sessions)
+    if (m_parts->sessions)
     {
-        m_sessions->take(answer["tickets"]);
+        m_parts->sessions->take(answer["tickets"]);
     }
 }
 
@@ -515,7 +442,7 @@ void AgentEngine::checkSoon()
 
 bool AgentEngine::metered() const
 {
-    return m_config.deferOnMetered && m_metered && m_metered();
+    return m_config.deferOnMetered && m_access.metered && m_access.metered();
 }
 
 bool AgentEngine::waitsWithSettings() const
@@ -536,11 +463,6 @@ SystemReport::States AgentEngine::systemStates() const
 void AgentEngine::setSettingsInterval(std::chrono::milliseconds ms)
 {
     m_rounds->setEvery(ms);
-}
-
-void AgentEngine::setSystemKeeper(SystemRunner::Make make)
-{
-    m_system->setMake(std::move(make));
 }
 
 void AgentEngine::acceptLicense(const std::string& product, const std::string& licence)
@@ -624,17 +546,17 @@ void AgentEngine::connectTimers()
 AgentEngine::~AgentEngine()
 {
     m_nearby->end();
-    m_netboot.reset();
-    m_packages.reset();
-    m_vms.reset();
-    m_reports.reset();
+    m_parts->netboot.reset();
+    m_parts->packages.reset();
+    m_parts->vms.reset();
+    m_parts->reports.reset();
     m_system->end();
-    m_self.reset();
-    m_adminTerms.reset();
-    m_accountKeeper.reset();
-    m_sessions.reset();
-    m_bundles.reset();
-    m_scripts.reset();
+    m_parts->self.reset();
+    m_parts->adminTerms.reset();
+    m_parts->accountKeeper.reset();
+    m_parts->sessions.reset();
+    m_parts->bundles.reset();
+    m_parts->scripts.reset();
 
     m_installs.reset(); // stops the running job and waits for it
 }
@@ -679,11 +601,11 @@ bool AgentEngine::start(std::string* err)
         return false;
     }
 
-    m_reports = TelemetryStart::make(
-        *m_context, { *m_trust, *m_system, *m_software, m_catalogue, m_packages, m_vms },
-        { m_postureCollect, m_diskCollect, m_accountSystem }); // before anything that has something to tell
-    m_told = ReportStart::make(*m_context);
-    m_scripts = ScriptStart::make(*m_context);
+    m_parts->reports = TelemetryStart::make(
+        *m_context, { *m_trust, *m_system, *m_software, m_catalogue, m_parts->packages, m_parts->vms },
+        { m_access.posture, m_access.disks, m_access.accounts }); // before anything that has something to tell
+    m_parts->told = ReportStart::make(*m_context);
+    m_parts->scripts = ScriptStart::make(*m_context);
     StartRepair(m_config, m_db, m_voice).interruptedJobs();
     m_software->choices().dropUnfinished();
     m_started = true;
@@ -760,22 +682,23 @@ void AgentEngine::startParts()
 {
     m_selfUpdate->resume();
     m_software->products().refresh();
-    m_fetches->resume();
-    NetbootStart::start(*m_context, m_netboot, m_reactor, m_vms);
+    m_parts->fetches->resume();
+    NetbootStart::start(*m_context, m_parts->netboot, m_reactor, m_parts->vms);
     m_nearby->begin();
-    PackageStart::start(*m_context, m_packages, m_packageDirs, *m_software, m_catalogue, m_policy, m_releases);
-    VmStart::start(*m_context, m_vms, m_reports);
-    SessionStart::start(*m_context, m_sessions, *m_trust, m_relay, m_machine);
-    RestartStart::start(*m_context, m_restarts, m_restarter);
-    TaskStart::start(*m_context, m_tasks, *m_trust, m_scripts);
-    MessageStart::start(*m_context, m_messages);
+    PackageStart::start(*m_context, m_parts->packages, m_access.packageTools, *m_software, m_catalogue, m_policy,
+                        m_releases);
+    VmStart::start(*m_context, m_parts->vms, m_parts->reports);
+    SessionStart::start(*m_context, m_parts->sessions, *m_trust, m_access.relay, m_access.machine);
+    RestartStart::start(*m_context, m_parts->restarts, m_access.restarter);
+    TaskStart::start(*m_context, m_parts->tasks, *m_trust, m_parts->scripts);
+    MessageStart::start(*m_context, m_parts->messages);
     startPersonal();
     m_system->begin();
-    BundleStart::start(*m_context, m_bundles, m_vms);
+    BundleStart::start(*m_context, m_parts->bundles, m_parts->vms);
 
     if (m_config.wakeSend)
     {
-        m_wakeSender = std::make_unique<WakeSender>(*m_scheduler, m_wakeTo);
+        m_parts->wakeSender = std::make_unique<WakeSender>(*m_scheduler, m_access.wakeTo);
     }
 
     m_link->join();
@@ -787,28 +710,28 @@ void AgentEngine::startPersonal()
 {
     const auto termsChanged = [this]
     {
-        m_reports->accountsChanged();
+        m_parts->reports->accountsChanged();
         m_state->reportTerms();
 
-        if (m_self)
+        if (m_parts->self)
         {
-            m_self->rights().changed();
+            m_parts->self->rights().changed();
         }
     };
 
-    m_accountKeeper = AccountStart::makeKeeper(*m_context, m_accountSystem, m_reports);
-    m_adminTerms = AccountStart::makeTerms(*m_context, m_accountKeeper, termsChanged);
-    SelfServiceStart::start(*m_context, m_self,
+    m_parts->accountKeeper = AccountStart::makeKeeper(*m_context, m_access.accounts, m_parts->reports);
+    m_parts->adminTerms = AccountStart::makeTerms(*m_context, m_parts->accountKeeper, termsChanged);
+    SelfServiceStart::start(*m_context, m_parts->self,
                             {
-                                m_restarts, m_adminTerms, m_accountSystem, m_machine, m_diskCollect,
-                                m_mayChangeAccounts.value_or(PackageRunner::isRoot())
+                                m_parts->restarts, m_parts->adminTerms, m_access.accounts, m_access.machine,
+                                m_access.disks, m_access.mayChangeAccounts
                             });
 }
 
 // The machine as a whole: when something of it changed.
 void AgentEngine::reportState()
 {
-    m_reports->all();
+    m_parts->reports->all();
     m_state->reportTerms();
     m_software->assigned().report();
     m_state->report();
@@ -948,7 +871,7 @@ void AgentEngine::applyPolicy(const Policy& policy)
 
     m_releases->apply(policy, deferral, blocked);
 
-    if (PackageProducts* products = m_packages ? m_packages->products() : nullptr)
+    if (PackageProducts* products = m_parts->packages ? m_parts->packages->products() : nullptr)
     {
         products->setProducts(m_software->products().ofSystem());
 
@@ -1080,7 +1003,7 @@ std::string AgentEngine::machineHash() const
 
 PackageRunner* AgentEngine::packageWork() const
 {
-    return m_packages ? m_packages->runner() : nullptr;
+    return m_parts->packages ? m_parts->packages->runner() : nullptr;
 }
 
 const PackageRunner* AgentEngine::packageRunner() const
@@ -1090,7 +1013,7 @@ const PackageRunner* AgentEngine::packageRunner() const
 
 VmRunner* AgentEngine::vmWork() const
 {
-    return m_vms ? m_vms->runner() : nullptr;
+    return m_parts->vms ? m_parts->vms->runner() : nullptr;
 }
 
 const VmRunner* AgentEngine::vmRunner() const
@@ -1100,19 +1023,40 @@ const VmRunner* AgentEngine::vmRunner() const
 
 const BootServer* AgentEngine::bootServer() const
 {
-    return m_netboot ? m_netboot->server() : nullptr;
+    return m_parts->netboot ? m_parts->netboot->server() : nullptr;
+}
+
+TaskRunner* AgentEngine::tasks()
+{
+    return m_parts->tasks.get();
+}
+
+MessageKeeper* AgentEngine::messages()
+{
+    return m_parts->messages.get();
+}
+
+SelfService* AgentEngine::selfService()
+{
+    return m_parts->self.get();
+}
+
+RestartKeeper* AgentEngine::restarts()
+{
+    return m_parts->restarts.get();
 }
 
 DeskBroker* AgentEngine::deskBroker()
 {
-    return m_sessions ? m_sessions->desk() : nullptr;
+    return m_parts->sessions ? m_parts->sessions->desk() : nullptr;
 }
 
 base::Json AgentEngine::schedules() const
 {
     base::Json list = base::Json::Array{};
 
-    for (const auto& c : m_tasks ? m_tasks->book().coming(m_voice.now()) : std::vector<fleet::TaskBook::Coming>())
+    for (const auto& c :
+         m_parts->tasks ? m_parts->tasks->book().coming(m_voice.now()) : std::vector<fleet::TaskBook::Coming>())
     {
         base::Json one = base::Json().set("id", c.id).set("name", c.name);
 
@@ -1166,7 +1110,8 @@ AgentAnswers AgentEngine::answers() const
 
 base::Json AgentEngine::status() const
 {
-    return answers().status({ m_paused, deferralReason(), m_restarts ? m_restarts->view() : base::Json() });
+    return answers().status(
+        { m_paused, deferralReason(), m_parts->restarts ? m_parts->restarts->view() : base::Json() });
 }
 
 base::Json AgentEngine::products() const

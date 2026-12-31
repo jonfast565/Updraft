@@ -57,7 +57,7 @@ public:
             return agent::BootMark{ "b", 1 };
         };
 
-        service.engine().setRestarter({ refuseRestart, firstBoot, true });
+        service.engine().machine().restarter = { refuseRestart, firstBoot, true };
         REQUIRE_MESSAGE(service.start(&err), err);
 
         QSettings settings(QString::fromStdString(dir.filePath("tray.ini")), QSettings::IniFormat);

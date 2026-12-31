@@ -37,6 +37,7 @@ public:
         const CentralSettings& settings;
         const std::unique_ptr<MachineReports>& reports;
         const manage::Machine::Make& machine;
+        const SystemRunner::Make& make; // empty: this machine
     };
 
     explicit SystemDesk(const Around& around)
@@ -46,10 +47,9 @@ public:
           m_link(around.link),
           m_settings(around.settings),
           m_reports(around.reports),
-          m_machine(around.machine)
+          m_machine(around.machine),
+          m_make(around.make)
     {}
-
-    void setMake(SystemRunner::Make make) { m_make = std::move(make); } // tests: another machine than this
 
     void begin();
 
@@ -75,7 +75,7 @@ private:
     const CentralSettings& m_settings;
     const std::unique_ptr<MachineReports>& m_reports;
     const manage::Machine::Make& m_machine;
-    SystemRunner::Make m_make; // empty: this machine
+    const SystemRunner::Make& m_make;
     std::unique_ptr<SystemRunner> m_system;
     std::optional<int> m_looked; // how many exchanges with the server had begun when the last pass was over
 };

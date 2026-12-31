@@ -467,7 +467,7 @@ public:
                 return BootMark{ "boot-1", 1 };
             };
 
-            s.engine().setRestarter({ countRestart, firstBoot, true });
+            s.engine().machine().restarter = { countRestart, firstBoot, true };
         };
 
         {

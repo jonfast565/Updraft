@@ -585,7 +585,7 @@ public:
                                 { { Kind::File, std::make_shared<TablePart>(computer) } }, "linux", "", cancelled);
         };
 
-        engine.setSystemKeeper(make);
+        engine.machine().system = make;
 
         const auto run = [&](const std::function<bool()>& until)
         {
