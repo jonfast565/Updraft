@@ -1,10 +1,11 @@
 #include "updraft/agent/OwnPackage.h"
 
 #include "updraft/agent/OwnUpdate.h"
-#include "updraft/agent/PackageHolds.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Process.h"
 #include "updraft/base/ScratchDir.h"
+#include "updraft/os_packages/Apt.h"
+#include "updraft/os_packages/PackageHolds.h"
 #include "updraft/uds/PackagedFiles.h"
 #include "updraft/uds/Registry.h"
 #include "updraft/uds/RegValue.h"
@@ -86,7 +87,7 @@ bool OwnPackage::debIsHeld(const AgentConfig& c)
     const std::vector<std::string> dirs =
         c.system.sysRoot.empty() ? std::vector<std::string>() : std::vector{ toolsDir(c) };
 
-    return PackageHolds(PackageManager::Kind::Apt, dirs).now().value_or(std::set<std::string>()).contains(kDeb);
+    return os_packages::PackageHolds(os_packages::Apt(), dirs).now().value_or(std::set<std::string>()).contains(kDeb);
 }
 
 std::string OwnPackage::installer(const AgentConfig& c)

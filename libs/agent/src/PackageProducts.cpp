@@ -1,12 +1,16 @@
 #include "updraft/agent/PackageProducts.h"
 
-#include "updraft/agent/PackageHolds.h"
+#include "updraft/os_packages/PackageManager.h"
+#include "updraft/os_packages/PackageQuery.h"
 
 #include <memory>
 #include <utility>
 
 namespace updraft::agent
 {
+
+using os_packages::PackageManager;
+using os_packages::PackageQuery;
 
 PackageProducts::PackageProducts(PackageRunner& runner, std::vector<ProductConfig> products,
                                  std::vector<std::string> dirs, Host host)
@@ -44,7 +48,7 @@ void PackageProducts::apply(const Policy& policy, const std::function<ResolveCon
 // health check failed is not tried again until the policy names another.
 void PackageProducts::consider(const ProductConfig& pc, const PackageTarget& target, const Gates& gates)
 {
-    const auto kind = m_runner.kind();
+    const auto kind = m_runner.manager();
     if (!kind || m_runner.holdsLabel(pc.name))
     {
         return;
@@ -116,7 +120,7 @@ void PackageProducts::consider(const ProductConfig& pc, const PackageTarget& tar
 // It is where it should be. The system's own updates have to leave it there, also after somebody lifted the hold.
 void PackageProducts::keepHeld(const ProductConfig& pc, const Move& move, base::TimePoint now)
 {
-    if (!PackageHolds::can(*m_runner.kind()))
+    if (!m_runner.manager()->canHold())
     {
         return;
     }
@@ -157,7 +161,7 @@ void PackageProducts::keepHeld(const ProductConfig& pc, const Move& move, base::
 std::string PackageProducts::installNow(const ProductConfig& pc, const PackageTarget& target, base::TimePoint now,
                                         PackageRunner::Done done)
 {
-    if (!m_runner.kind())
+    if (!m_runner.manager())
     {
         return "no-manager";
     }
@@ -197,7 +201,7 @@ std::string PackageProducts::heldBack(const ProductConfig& pc, const Move& m) co
 
     const auto older = [this](const std::string& a, const std::string& b)
     {
-        return PackageJob::older(*m_runner.kind(), a, b, m_dirs);
+        return PackageQuery(*m_runner.manager(), m_dirs).older(a, b);
     };
 
     if (!older(m.to, had).value_or(true) || (m_host.mayGoBack && m_host.mayGoBack(pc, had, m.to, older)))
@@ -205,7 +209,7 @@ std::string PackageProducts::heldBack(const ProductConfig& pc, const Move& m) co
         return {};
     }
 
-    const bool epoch = PackageManager::lacksEpoch(*m_runner.kind(), m.to, had);
+    const bool epoch = m_runner.manager()->lacksEpoch(m.to, had);
 
     return epoch ? "the policy names " + m.to + " without its epoch, and " + had + " has one: write it as in " + had
                  : GoingBack::reason(had, m.to);
@@ -213,7 +217,7 @@ std::string PackageProducts::heldBack(const ProductConfig& pc, const Move& m) co
 
 std::optional<std::string> PackageProducts::installedNow(const ProductConfig& pc) const
 {
-    const auto installed = PackageJob::installed(*m_runner.kind(), pc.package, m_dirs);
+    const auto installed = PackageQuery(*m_runner.manager(), m_dirs).installed(pc.package);
 
     if (installed && !installed->empty() && m_host.setting(hadKey(pc.name)) != *installed)
     {
@@ -226,8 +230,6 @@ std::optional<std::string> PackageProducts::installedNow(const ProductConfig& pc
 PackageProducts::Move PackageProducts::moveFor(const ProductConfig& pc, const std::string& installed,
                                                const std::string& target) const
 {
-    const PackageManager::Kind kind = *m_runner.kind();
-
     Move move
     {
         installed,
@@ -236,8 +238,8 @@ PackageProducts::Move PackageProducts::moveFor(const ProductConfig& pc, const st
     };
 
     move.wanted = !m_host.installed || m_host.installed(pc.name, installed);
-    move.downgrade =
-        !move.latest && !move.from.empty() && PackageJob::older(kind, move.to, move.from, m_dirs).value_or(false);
+    move.downgrade = !move.latest && !move.from.empty() &&
+                     PackageQuery(*m_runner.manager(), m_dirs).older(move.to, move.from).value_or(false);
     move.held = heldBack(pc, move);
     return move;
 }

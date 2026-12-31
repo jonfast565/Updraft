@@ -2,6 +2,8 @@
 
 #include "updraft/agent/GuestProbe.h"
 #include "updraft/agent/PackageJob.h"
+#include "updraft/os_packages/PackageManagers.h"
+#include "updraft/os_packages/PackageQuery.h"
 
 #include "updraft/base/Fs.h"
 #include "updraft/base/OsVersion.h"
@@ -111,11 +113,11 @@ void TelemetryCollector::packageFacts(const AgentConfig& config, const Inputs& i
         return;
     }
 
-    const auto kind = PackageManager::detect(config.osPackages.manager);
+    const auto* manager = os_packages::PackageManagers::detect(config.osPackages.manager);
 
-    f->set("os.package_manager", kind ? PackageManager::name(*kind) : "none");
+    f->set("os.package_manager", manager ? manager->name() : "none");
 
-    if (!kind)
+    if (!manager)
     {
         return;
     }
@@ -129,7 +131,7 @@ void TelemetryCollector::packageFacts(const AgentConfig& config, const Inputs& i
             continue; // one fact too many and the server refuses them all
         }
 
-        const auto installed = PackageJob::installed(*kind, name, {});
+        const auto installed = os_packages::PackageQuery(*manager).installed(name);
         if (installed && !installed->empty())
         {
             f->set(key + ".version", Text::leftUtf16(*installed, 100));

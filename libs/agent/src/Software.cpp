@@ -138,7 +138,7 @@ std::vector<std::string> AgentEngine::productNames() const
 
 std::string AgentEngine::systemManager() const
 {
-    return packageWork() && packageWork()->kind() ? PackageManager::name(*packageWork()->kind()) : std::string();
+    return packageWork() && packageWork()->manager() ? packageWork()->manager()->name() : std::string();
 }
 
 // Most fleets have none at first: that one is missing is nothing to report.

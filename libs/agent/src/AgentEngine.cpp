@@ -29,7 +29,6 @@
 #include "updraft/agent/OwnUpdate.h"
 #include "updraft/agent/PackageCache.h"
 #include "updraft/agent/PackageDesk.h"
-#include "updraft/agent/PackageManager.h"
 #include "updraft/agent/ReportFacts.h"
 #include "updraft/agent/ScriptThread.h"
 #include "updraft/agent/ServicePart.h"
@@ -65,6 +64,7 @@
 #include "updraft/model/PolicyTarget.h"
 #include "updraft/model/RootChain.h"
 #include "updraft/model/UndoRule.h"
+#include "updraft/os_packages/PackageManagers.h"
 #include "updraft/package/Delta.h"
 #include "updraft/settings/OwnSettings.h"
 #include "updraft/setup/SetupSession.h"
@@ -5467,7 +5467,7 @@ fleet::Abilities AgentEngine::abilities() const
         out.lack(CommandAction::Manage, Why::System);
     }
 
-    if (os == base::Os::Linux && !PackageManager::detect(m_config.osPackages.manager))
+    if (os == base::Os::Linux && !os_packages::PackageManagers::detect(m_config.osPackages.manager))
     {
         out.lack(CommandAction::Packages, Why::NoManager);
     }

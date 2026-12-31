@@ -92,7 +92,7 @@ std::function<bool(const Listener&)> LinuxFirewall::ufw() const
 // "80,443/tcp": the ports of a service or an application, in words between spaces
 bool LinuxFirewall::listed(const std::string& ports, const Listener& l)
 {
-    for (const std::string& one : UfwRule::wordsOf(ports))
+    for (const std::string& one : base::Text::words(ports))
     {
         const std::size_t slash = one.find('/');
         if (Listener::holds(one.substr(0, slash), l.port) &&
@@ -162,7 +162,7 @@ std::function<bool(const Listener&)> LinuxFirewall::firewalld() const
     const std::string zone = m_host.ask(kFirewalld, { "--list-all" }).value_or("");
     std::string ports = field(zone, "ports");
 
-    for (const std::string& service : UfwRule::wordsOf(field(zone, "services")))
+    for (const std::string& service : base::Text::words(field(zone, "services")))
     {
         ports += " " + field(m_host.ask(kFirewalld, { "--info-service=" + service }).value_or(""), "ports");
     }

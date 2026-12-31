@@ -1,9 +1,11 @@
 #include "FuzzSupport.h"
 #include "support/Test.h"
-#include "updraft/agent/PackageHolds.h"
 #include "updraft/agent/PackageRunner.h"
-#include "updraft/agent/RemovalPreview.h"
 #include "updraft/fleet/Packages.h"
+#include "updraft/os_packages/Apt.h"
+#include "updraft/os_packages/Dnf.h"
+#include "updraft/os_packages/PackageManagers.h"
+#include "updraft/os_packages/Pkgman.h"
 #include "updraft/uds/PackagedFiles.h"
 
 #include <string>
@@ -11,7 +13,7 @@
 
 using namespace updraft;
 using namespace updraft::agent;
-using Kind = PackageManager::Kind;
+using namespace updraft::os_packages;
 using uds::PackagedFiles;
 
 // What the package managers' tools print is read by hand: whatever it is, reading it must neither crash nor name a
@@ -45,9 +47,9 @@ public:
             const std::string a = mutate(rng, apt);
             const std::string r = mutate(rng, rpm);
 
-            valid(RemovalPreview::alongside(Kind::Pkgman, h, h, { "jq" }).value_or(std::set<std::string>()));
-            valid(RemovalPreview::alongside(Kind::Apt, a, a, { "curl" }).value_or(std::set<std::string>()));
-            valid(RemovalPreview::alongside(Kind::Dnf, r, r, { "libcurl" }).value_or(std::set<std::string>()));
+            valid(Pkgman().goesAlong(h, h, { "jq" }).value_or(std::set<std::string>()));
+            valid(Apt().goesAlong(a, a, { "curl" }).value_or(std::set<std::string>()));
+            valid(Dnf().goesAlong(r, r, { "libcurl" }).value_or(std::set<std::string>()));
         }
     }
 
@@ -55,31 +57,31 @@ public:
     {
         test::Random rng(42);
 
-        const std::vector<std::pair<Kind, std::string>> samples
+        const std::vector<std::pair<std::string, std::string>> samples
         {
             {
-                Kind::Apt,
+                "apt",
                 "curl\nhtop\n"
             },
             {
-                Kind::Dnf,
+                "dnf",
                 "# Added by 'versionlock add'\nPackage name: curl\nevr = 8.21.0-8.fc45\n"
             },
             {
-                Kind::Dnf,
+                "dnf",
                 "curl-minimal-0:7.76.1-43.el9.*\n!bash-0:5.1-1.*\n"
             },
             {
-                Kind::Zypper,
+                "zypper",
                 "# | Name | Type | Repository\n--+---+---\n1 | curl | package | (any)\n"
             }
         };
 
         for (int i = 0; i < kRounds; ++i)
         {
-            for (const auto& [kind, text] : samples)
+            for (const auto& [manager, text] : samples)
             {
-                valid(PackageHolds::read(kind, mutate(rng, text)).value_or(std::set<std::string>()));
+                valid(PackageManagers::named(manager)->heldFrom(mutate(rng, text)).value_or(std::set<std::string>()));
             }
 
             valid(PackageRunner::readPins(mutate(rng, R"(["curl","htop"])")));

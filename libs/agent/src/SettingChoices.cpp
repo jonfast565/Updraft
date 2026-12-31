@@ -3,10 +3,10 @@
 #include "updraft/agent/AccountSystem.h"
 #include "updraft/agent/ManagedSystem.h"
 #include "updraft/agent/NetworkCard.h"
-#include "updraft/agent/PackageManager.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Process.h"
 #include "updraft/base/Text.h"
+#include "updraft/os_packages/PackageManagers.h"
 
 namespace updraft::agent
 {
@@ -120,11 +120,11 @@ Json SettingChoices::managers()
 {
     Json all = Json::Array{ "auto" };
 
-    for (const char* name : { "apt", "dnf", "yum", "zypper", "brew", "winget", "pkgman" })
+    for (const os_packages::PackageManager* manager : os_packages::PackageManagers::all())
     {
-        if (PackageManager::detect(name))
+        if (os_packages::PackageManagers::detect(manager->name()))
         {
-            all.push(name);
+            all.push(manager->name());
         }
     }
 

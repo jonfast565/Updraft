@@ -232,6 +232,42 @@ std::vector<std::string> Text::split(std::string_view s, char sep)
     return out;
 }
 
+std::vector<std::string> Text::words(std::string_view s)
+{
+    std::vector<std::string> out;
+
+    for (std::string& word : split(replaceAll(s, "\t", " "), ' '))
+    {
+        if (!word.empty())
+        {
+            out.push_back(std::move(word));
+        }
+    }
+
+    return out;
+}
+
+std::optional<std::int64_t> Text::numberBetween(std::string_view s, std::string_view before, std::string_view after)
+{
+    const std::size_t found = s.find(before);
+
+    if (found == std::string_view::npos)
+    {
+        return std::nullopt;
+    }
+
+    const std::string_view rest = s.substr(found + before.size());
+    const std::size_t end = rest.find(after);
+    std::int64_t n = 0;
+
+    if (end == std::string_view::npos || !toInt64(rest.substr(0, end), &n) || n < 0)
+    {
+        return std::nullopt;
+    }
+
+    return n;
+}
+
 std::string Text::replaceAll(std::string_view s, std::string_view from, std::string_view to)
 {
     if (from.empty())

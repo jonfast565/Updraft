@@ -17,6 +17,7 @@
 #include "updraft/base/Json.h"
 #include "updraft/base/Result.h"
 #include "updraft/io/Scheduler.h"
+#include "updraft/os_packages/PackageManager.h"
 
 #include <atomic>
 #include <chrono>
@@ -134,7 +135,7 @@ public:
     // Every command id in a saved state (running or waiting), for when the owner has turned os_packages off since.
     static void abandon(const std::string& stateJson, const std::function<void(const std::string& id)>& each);
 
-    std::optional<PackageManager::Kind> kind() const { return m_kind; }
+    const os_packages::PackageManager* manager() const { return m_manager; } // null: this system has none
 
     static bool isRoot();
 
@@ -169,7 +170,7 @@ private:
     io::Scheduler& m_scheduler;
     Options m_opt;
     Host m_host;
-    std::optional<PackageManager::Kind> m_kind;
+    const os_packages::PackageManager* m_manager;
     std::deque<Entry> m_waiting;
     std::optional<Entry> m_running;
     std::set<std::string> m_pins; // written down before the hold is set, so that it is known whose it is

@@ -7,7 +7,6 @@
 #include "updraft/agent/CentralSettings.h"
 #include "updraft/agent/Enrolment.h"
 #include "updraft/agent/OwnFile.h"
-#include "updraft/agent/PackageHolds.h"
 #include "updraft/agent/PackageRunner.h"
 #include "updraft/agent/ServiceSpec.h"
 #include "updraft/agent/ServiceUnit.h"
@@ -25,6 +24,7 @@
 #include "updraft/io/ScopedHttpClient.h"
 #include "updraft/io/SystemProxy.h"
 #include "updraft/io_curl/CurlHttpClient.h"
+#include "updraft/os_packages/PackageHolds.h"
 #if defined(UPDRAFT_WINDOWS_SUPPORT) && defined(_WIN32)
 #include "ServiceWin.h"
 #endif
@@ -737,7 +737,7 @@ void Daemon::letGoOfPackages(const std::string& configPath)
     std::string manager;
     if (openState(configPath, &db, &manager))
     {
-        PackageHolds::liftAll(PackageRunner::readPins(db.setting(PackageRunner::kPins)), manager);
+        os_packages::PackageHolds::liftAll(PackageRunner::readPins(db.setting(PackageRunner::kPins)), manager);
         db.setSetting(PackageRunner::kPins, {});
     }
 }

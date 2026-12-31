@@ -1,7 +1,8 @@
 #include "updraft/agent/PackageRunner.h"
 
-#include "updraft/agent/PackageHolds.h"
 #include "updraft/base/Json.h"
+#include "updraft/os_packages/PackageHolds.h"
+#include "updraft/os_packages/PackageManagers.h"
 
 #include <algorithm>
 
@@ -13,13 +14,12 @@ namespace updraft::agent
 {
 
 using base::Json;
-using Kind = PackageManager::Kind;
 
 PackageRunner::PackageRunner(io::Scheduler& scheduler, Options options, Host host)
     : m_scheduler(scheduler),
       m_opt(std::move(options)),
       m_host(std::move(host)),
-      m_kind(PackageManager::detect(m_opt.config.manager, m_opt.dirs)),
+      m_manager(os_packages::PackageManagers::detect(m_opt.config.manager, m_opt.dirs)),
       m_pins(readPins(m_opt.pins)),
       m_holds(UpdateHolds::read(m_opt.holds))
 {}
@@ -79,7 +79,7 @@ std::string PackageRunner::systemUpdateRefusal(const fleet::Packages& p) const
         return "updates-held";
     }
 
-    if (m_opt.os == OsUpdates::Os::Linux && (!m_kind || !PackageManager::needsRoot(*m_kind)))
+    if (m_opt.os == OsUpdates::Os::Linux && (!m_manager || !m_manager->needsRoot()))
     {
         return "no-manager";
     }
@@ -116,17 +116,17 @@ std::string PackageRunner::packageRefusal(const fleet::Packages& p, const Extras
         return "packages-off";
     }
 
-    if (!m_kind)
+    if (!m_manager)
     {
         return "no-manager";
     }
 
-    if (PackageManager::needsRoot(*m_kind) && !m_opt.root)
+    if (m_manager->needsRoot() && !m_opt.root)
     {
         return "needs-system";
     }
 
-    if (PackageManager::refusesRoot(*m_kind) && m_opt.root)
+    if (m_manager->refusesRoot() && m_opt.root)
     {
         return "needs-user";
     }
@@ -138,7 +138,7 @@ std::string PackageRunner::packageRefusal(const fleet::Packages& p, const Extras
             return "not-granted";
         }
 
-        if (!r.version.empty() && !PackageManager::takesVersions(*m_kind))
+        if (!r.version.empty() && !m_manager->takesVersions())
         {
             return "version";
         }
@@ -161,7 +161,7 @@ std::string PackageRunner::packageRefusal(const fleet::Packages& p, const Extras
         return "upgrade-off"; // named ones have a grant
     }
 
-    if (*m_kind == Kind::Winget && !upgrade && p.packages.size() > 1)
+    if (m_manager->oneAtATime() && !upgrade && p.packages.size() > 1)
     {
         return "one-at-a-time";
     }
@@ -307,7 +307,7 @@ PackageJob::Options PackageRunner::jobOptions(const Entry& entry) const
 {
     PackageJob::Options options;
     const bool system = fleet::Packages::takesKbs(entry.packages.op);
-    options.kind = m_kind.value_or(Kind::Apt); // macOS' and Windows' own updates need none
+    options.manager = m_manager;
     options.os = m_opt.os;
     options.dirs = m_opt.dirs;
     options.timeoutMs = (system ? m_opt.updates.timeoutMinutes : m_opt.config.timeoutMinutes) * 60 * 1000;
@@ -344,7 +344,7 @@ void PackageRunner::sayStarted(const Entry& entry) const
     const bool byTheSystem = fleet::Packages::takesKbs(entry.packages.op) && m_opt.os != OsUpdates::Os::Linux;
 
     m_host.log("info", "command " + entry.id + ": " + fleet::Packages::describe(entry.packages) +
-                           (m_kind && !byTheSystem ? " with " + PackageManager::name(*m_kind) : ""));
+                           (m_manager && !byTheSystem ? " with " + m_manager->name() : ""));
 }
 
 // On the worker's thread.
@@ -515,12 +515,12 @@ void PackageRunner::claimPins(const Entry& e)
         return !m_pins.contains(ref.name);
     };
 
-    if (e.extras.pin != Extras::Pin::Hold || !m_kind || !std::ranges::any_of(e.packages.packages, isNew))
+    if (e.extras.pin != Extras::Pin::Hold || !m_manager || !std::ranges::any_of(e.packages.packages, isNew))
     {
         return;
     }
 
-    const auto held = PackageHolds(*m_kind, m_opt.dirs).now();
+    const auto held = os_packages::PackageHolds(*m_manager, m_opt.dirs).now();
 
     if (!held)
     {
@@ -571,7 +571,7 @@ void PackageRunner::letGo(const std::set<std::string>& names)
         }
     }
 
-    if (packages.packages.empty() || !m_kind || holdsLabel(label))
+    if (packages.packages.empty() || !m_manager || holdsLabel(label))
     {
         return;
     }

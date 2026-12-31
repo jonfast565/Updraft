@@ -7,21 +7,6 @@
 namespace updraft::agent
 {
 
-std::vector<std::string> UfwRule::wordsOf(std::string_view line)
-{
-    std::vector<std::string> out;
-
-    for (std::string& w : base::Text::split(base::Text::replaceAll(line, "\t", " "), ' '))
-    {
-        if (!w.empty())
-        {
-            out.push_back(std::move(w));
-        }
-    }
-
-    return out;
-}
-
 std::size_t UfwRule::after(const std::vector<std::string>& words, std::string_view word, std::size_t from)
 {
     for (std::size_t i = from; i + 1 < words.size(); ++i)
@@ -75,7 +60,7 @@ void UfwRule::readShort(const std::string& what)
 UfwRule UfwRule::of(const std::string& line)
 {
     UfwRule rule;
-    auto words = wordsOf(line);
+    auto words = base::Text::words(line);
 
     if (words.size() < 3 || words[0] != "ufw" || words[1] == "route")
     {

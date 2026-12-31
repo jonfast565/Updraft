@@ -13,15 +13,22 @@
 #include "Target.h"
 #include "updraft/agent/CommandExecutor.h"
 #include "updraft/agent/HyperVHost.h"
-#include "updraft/agent/PackageHolds.h"
 #include "updraft/agent/PackageJob.h"
 #include "updraft/agent/PackageProducts.h"
 #include "updraft/agent/PackageRunner.h"
-#include "updraft/agent/RemovalPreview.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Json.h"
 #include "updraft/base/ScratchDir.h"
 #include "updraft/base/Text.h"
+#include "updraft/os_packages/Apt.h"
+#include "updraft/os_packages/Brew.h"
+#include "updraft/os_packages/Dnf.h"
+#include "updraft/os_packages/PackageManagers.h"
+#include "updraft/os_packages/PackageQuery.h"
+#include "updraft/os_packages/Pkgman.h"
+#include "updraft/os_packages/Winget.h"
+#include "updraft/os_packages/Yum.h"
+#include "updraft/os_packages/Zypper.h"
 
 #ifdef _WIN32
 #include <process.h>
@@ -37,7 +44,7 @@ using namespace updraft;
 using namespace updraft::agent;
 using fleet::PackageRef;
 using fleet::Packages;
-using Kind = PackageManager::Kind;
+using namespace updraft::os_packages;
 using test::FakeApt;
 
 namespace
@@ -48,11 +55,16 @@ Packages install(std::vector<PackageRef> refs)
     return { Packages::Op::Install, std::move(refs) };
 }
 
+PackageQuery asked(const std::string& manager, const std::vector<std::string>& dirs)
+{
+    return PackageQuery(*PackageManagers::named(manager), dirs);
+}
+
 JobRun runJob(const FakeApt& apt, const Packages& p, int timeoutMs = 20000)
 {
     JobRun run;
     PackageJob::Options options;
-    options.kind = Kind::Apt;
+    options.manager = PackageManagers::named("apt");
     options.dirs = apt.dirs();
     options.timeoutMs = timeoutMs;
     options.output.maxOutput = 1 << 20;
@@ -100,57 +112,54 @@ public:
         using V = std::vector<std::string>;
 
         UPDRAFT_COMPARE(
-            PackageManager::install(Kind::Apt, refs),
+            Apt().install(refs),
             (V
             {
                 "apt-get", "-y", "-q", "-o", "DPkg::Lock::Timeout=300", "-o", "Dpkg::Options::=--force-confdef", "-o",
                 "Dpkg::Options::=--force-confold", "install", "open-vm-tools=2:12.5.0-1", "htop"
             }));
-        UPDRAFT_COMPARE(PackageManager::install(Kind::Apt, refs, true),
+        UPDRAFT_COMPARE(Apt().install(refs, true),
                         (V
                         {
                             "apt-get", "-y", "-q", "-o", "DPkg::Lock::Timeout=300", "-o",
                             "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold",
                             "--allow-downgrades", "install", "open-vm-tools=2:12.5.0-1", "htop"
                         }));
-        UPDRAFT_COMPARE(PackageManager::install(Kind::Dnf, refs),
-                        (V{ "dnf", "-y", "install", "open-vm-tools-2:12.5.0-1", "htop" }));
-        UPDRAFT_COMPARE(PackageManager::install(Kind::Dnf, refs, true),
-                        (V{ "dnf", "-y", "downgrade", "open-vm-tools-2:12.5.0-1", "htop" }));
-        UPDRAFT_COMPARE(PackageManager::install(Kind::Zypper, refs),
-                        (V{ "zypper", "-n", "install", "open-vm-tools=2:12.5.0-1", "htop" }));
-        UPDRAFT_COMPARE(PackageManager::install(Kind::Brew, { { "cowsay", "" } }), (V{ "brew", "install", "cowsay" }));
-        UPDRAFT_COMPARE(PackageManager::install(Kind::Winget, { { "Git.Git", "2.47.0" } }),
+        UPDRAFT_COMPARE(Dnf().install(refs), (V{ "dnf", "-y", "install", "open-vm-tools-2:12.5.0-1", "htop" }));
+        UPDRAFT_COMPARE(Dnf().install(refs, true), (V{ "dnf", "-y", "downgrade", "open-vm-tools-2:12.5.0-1", "htop" }));
+        UPDRAFT_COMPARE(Zypper().install(refs), (V{ "zypper", "-n", "install", "open-vm-tools=2:12.5.0-1", "htop" }));
+        UPDRAFT_COMPARE(Brew().install({ { "cowsay", "" } }), (V{ "brew", "install", "cowsay" }));
+        UPDRAFT_COMPARE(Winget().install({ { "Git.Git", "2.47.0" } }),
                         (V
                         {
                             "winget", "install", "--exact", "--silent", "--disable-interactivity",
                             "--accept-package-agreements", "--accept-source-agreements", "--scope", "machine",
                             "--source", "winget", "--id", "Git.Git", "--version", "2.47.0"
                         }));
-        UPDRAFT_COMPARE(
-            PackageManager::remove(Kind::Apt, refs),
-            (V{ "apt-get", "-y", "-q", "-o", "DPkg::Lock::Timeout=300", "remove", "open-vm-tools", "htop" }));
-        UPDRAFT_COMPARE(PackageManager::remove(Kind::Brew, { { "cowsay", "" } }), (V{ "brew", "uninstall", "cowsay" }));
-        UPDRAFT_COMPARE(
-            PackageManager::remove(Kind::Dnf, refs),
-            (V{ "dnf", "-y", "--setopt=clean_requirements_on_remove=False", "remove", "open-vm-tools", "htop" }));
-        UPDRAFT_COMPARE(PackageManager::refresh(Kind::Zypper), (V{ "zypper", "-n", "refresh" }));
-        UPDRAFT_COMPARE(
-            PackageManager::upgrade(Kind::Apt),
-            (V
-            {
-                "apt-get", "-y", "-q", "-o", "DPkg::Lock::Timeout=300", "-o", "Dpkg::Options::=--force-confdef", "-o",
-                "Dpkg::Options::=--force-confold", "--with-new-pkgs", "upgrade"
-            }));
-        UPDRAFT_COMPARE(PackageManager::upgrade(Kind::Dnf), (V{ "dnf", "-y", "upgrade" }));
-        UPDRAFT_COMPARE(PackageManager::upgrade(Kind::Zypper), (V{ "zypper", "-n", "update" }));
-        UPDRAFT_COMPARE(PackageManager::upgrade(Kind::Winget),
+        UPDRAFT_COMPARE(Apt().remove(refs), (V
+        {
+            "apt-get", "-y", "-q", "-o", "DPkg::Lock::Timeout=300", "remove", "open-vm-tools", "htop"
+        }));
+        UPDRAFT_COMPARE(Brew().remove({ { "cowsay", "" } }), (V{ "brew", "uninstall", "cowsay" }));
+        UPDRAFT_COMPARE(Dnf().remove(refs), (V
+        {
+            "dnf", "-y", "--setopt=clean_requirements_on_remove=False", "remove", "open-vm-tools", "htop"
+        }));
+        UPDRAFT_COMPARE(Zypper().refresh(), (V{ "zypper", "-n", "refresh" }));
+        UPDRAFT_COMPARE(Apt().upgrade(), (V
+        {
+            "apt-get", "-y", "-q", "-o", "DPkg::Lock::Timeout=300", "-o", "Dpkg::Options::=--force-confdef", "-o",
+            "Dpkg::Options::=--force-confold", "--with-new-pkgs", "upgrade"
+        }));
+        UPDRAFT_COMPARE(Dnf().upgrade(), (V{ "dnf", "-y", "upgrade" }));
+        UPDRAFT_COMPARE(Zypper().upgrade(), (V{ "zypper", "-n", "update" }));
+        UPDRAFT_COMPARE(Winget().upgrade(),
                         (V
                         {
                             "winget", "upgrade", "--silent", "--disable-interactivity", "--accept-package-agreements",
                             "--accept-source-agreements", "--scope", "machine", "--source", "winget", "--all"
                         }));
-        UPDRAFT_COMPARE(PackageManager::upgrade(Kind::Winget, { { "Git.Git", "" } }),
+        UPDRAFT_COMPARE(Winget().upgrade({ { "Git.Git", "" } }),
                         (V
                         {
                             "winget", "upgrade", "--silent", "--disable-interactivity", "--accept-package-agreements",
@@ -171,52 +180,44 @@ public:
         };
 
         UPDRAFT_COMPARE(
-            PackageManager::upgrade(Kind::Apt, named),
+            Apt().upgrade(named),
             (V
             {
                 "apt-get", "-y", "-q", "-o", "DPkg::Lock::Timeout=300", "-o", "Dpkg::Options::=--force-confdef", "-o",
                 "Dpkg::Options::=--force-confold", "--only-upgrade", "install", "htop", "tmux"
             }));
-        UPDRAFT_COMPARE(PackageManager::upgrade(Kind::Dnf, named), (V{ "dnf", "-y", "upgrade", "htop", "tmux" }));
-        UPDRAFT_COMPARE(PackageManager::upgrade(Kind::Zypper, named), (V{ "zypper", "-n", "update", "htop", "tmux" }));
-        UPDRAFT_COMPARE(PackageManager::upgrade(Kind::Brew, named),
-                        (V{ "brew", "upgrade", "--formula", "htop", "tmux" }));
-        UPDRAFT_COMPARE(PackageManager::upgrade(Kind::Pkgman, named), (V{ "pkgman", "update", "-y", "htop", "tmux" }));
-        UPDRAFT_COMPARE(PackageManager::install(Kind::Pkgman, named), (V{ "pkgman", "install", "-y", "htop", "tmux" }));
-        UPDRAFT_COMPARE(PackageManager::remove(Kind::Pkgman, named),
-                        (V{ "pkgman", "uninstall", "-y", "htop", "tmux" }));
-        REQUIRE(!PackageManager::takesVersions(Kind::Pkgman));
-        REQUIRE(PackageManager::wingetSays(-1978335212) == PackageManager::WingetSays::NotInstalled);
-        REQUIRE(PackageManager::wingetSays(-1978335189) == PackageManager::WingetSays::Newest);
-        REQUIRE(PackageManager::wingetSays(1) == PackageManager::WingetSays::Other);
-        REQUIRE(PackageManager::succeeded(Kind::Zypper, 102)); // done, and the machine should restart
-        REQUIRE(!PackageManager::succeeded(Kind::Zypper, 104));
-        REQUIRE(!PackageManager::succeeded(Kind::Apt, 102));
-        UPDRAFT_COMPARE(PackageManager::query(Kind::Dnf, "htop"),
-                        (V{ "rpm", "-q", "--qf", "%{EPOCH}:%{VERSION}-%{RELEASE}", "htop" }));
-        UPDRAFT_COMPARE(PackageManager::compare(Kind::Apt, "1.0", "1.1"),
-                        (V{ "dpkg", "--compare-versions", "1.0", "lt", "1.1" }));
-        UPDRAFT_COMPARE(PackageManager::environment(Kind::Apt).value("DEBIAN_FRONTEND"), std::string("noninteractive"));
-        UPDRAFT_COMPARE(PackageManager::environment(Kind::Brew).value("HOMEBREW_NO_AUTO_UPDATE"), std::string("1"));
+        UPDRAFT_COMPARE(Dnf().upgrade(named), (V{ "dnf", "-y", "upgrade", "htop", "tmux" }));
+        UPDRAFT_COMPARE(Zypper().upgrade(named), (V{ "zypper", "-n", "update", "htop", "tmux" }));
+        UPDRAFT_COMPARE(Brew().upgrade(named), (V{ "brew", "upgrade", "--formula", "htop", "tmux" }));
+        UPDRAFT_COMPARE(Pkgman().upgrade(named), (V{ "pkgman", "update", "-y", "htop", "tmux" }));
+        UPDRAFT_COMPARE(Pkgman().install(named), (V{ "pkgman", "install", "-y", "htop", "tmux" }));
+        UPDRAFT_COMPARE(Pkgman().remove(named), (V{ "pkgman", "uninstall", "-y", "htop", "tmux" }));
+        REQUIRE(!Pkgman().takesVersions());
+        REQUIRE(Winget().upgradeEnd(-1978335212) == PackageManager::UpgradeEnd::NotInstalled);
+        REQUIRE(Winget().upgradeEnd(-1978335189) == PackageManager::UpgradeEnd::Newest);
+        REQUIRE(Winget().upgradeEnd(1) == PackageManager::UpgradeEnd::Other);
+        REQUIRE(Zypper().succeeded(102)); // done, and the machine should restart
+        REQUIRE(!Zypper().succeeded(104));
+        REQUIRE(!Apt().succeeded(102));
+        UPDRAFT_COMPARE(Dnf().query("htop"), (V{ "rpm", "-q", "--qf", "%{EPOCH}:%{VERSION}-%{RELEASE}", "htop" }));
+        UPDRAFT_COMPARE(Apt().compare("1.0", "1.1"), (V{ "dpkg", "--compare-versions", "1.0", "lt", "1.1" }));
+        UPDRAFT_COMPARE(Apt().environment().value("DEBIAN_FRONTEND"), std::string("noninteractive"));
+        UPDRAFT_COMPARE(Brew().environment().value("HOMEBREW_NO_AUTO_UPDATE"), std::string("1"));
     }
 
     // What each tool's answer means: installed, not installed, or cannot say.
     void installedVersionsFromEachTool()
     {
-        UPDRAFT_COMPARE(PackageManager::versionFrom(Kind::Apt, "install ok installed|2:12.5.0-1", 0),
+        UPDRAFT_COMPARE(Apt().versionFrom("install ok installed|2:12.5.0-1", 0),
                         std::optional<std::string>("2:12.5.0-1"));
-        UPDRAFT_COMPARE(PackageManager::versionFrom(Kind::Apt, "deinstall ok config-files|1.0", 0),
-                        std::optional<std::string>(""));
-        UPDRAFT_COMPARE(PackageManager::versionFrom(Kind::Apt, "", 1), std::optional<std::string>(""));
-        UPDRAFT_COMPARE(PackageManager::versionFrom(Kind::Apt, "garbage", 0), std::optional<std::string>());
-        UPDRAFT_COMPARE(PackageManager::versionFrom(Kind::Dnf, "(none):3.3.0-1.fc41", 0),
-                        std::optional<std::string>("3.3.0-1.fc41"));
-        UPDRAFT_COMPARE(PackageManager::versionFrom(Kind::Dnf, "2:12.5.0-1", 0),
-                        std::optional<std::string>("2:12.5.0-1"));
-        UPDRAFT_COMPARE(PackageManager::versionFrom(Kind::Brew, "cowsay 3.04_1", 0),
-                        std::optional<std::string>("3.04_1"));
-        UPDRAFT_COMPARE(PackageManager::versionFrom(Kind::Brew, "", 1), std::optional<std::string>(""));
-        UPDRAFT_COMPARE(PackageManager::versionFrom(Kind::Winget, "", 0), std::optional<std::string>());
+        UPDRAFT_COMPARE(Apt().versionFrom("deinstall ok config-files|1.0", 0), std::optional<std::string>(""));
+        UPDRAFT_COMPARE(Apt().versionFrom("", 1), std::optional<std::string>(""));
+        UPDRAFT_COMPARE(Apt().versionFrom("garbage", 0), std::optional<std::string>());
+        UPDRAFT_COMPARE(Dnf().versionFrom("(none):3.3.0-1.fc41", 0), std::optional<std::string>("3.3.0-1.fc41"));
+        UPDRAFT_COMPARE(Dnf().versionFrom("2:12.5.0-1", 0), std::optional<std::string>("2:12.5.0-1"));
+        UPDRAFT_COMPARE(Brew().versionFrom("cowsay 3.04_1", 0), std::optional<std::string>("3.04_1"));
+        UPDRAFT_COMPARE(Brew().versionFrom("", 1), std::optional<std::string>(""));
+        UPDRAFT_COMPARE(Winget().versionFrom("", 0), std::optional<std::string>());
 
         // pkgman lists every package whose name has the word in it, and may list one that is only in a user's own
         // folder
@@ -224,24 +225,20 @@ public:
             "Repository  Name           Version    Arch  \n------------------\n<system>    bash           5.3.015-1  x86_64\n"
             "<system>    bash_devel     5.3.016-1  x86_64\n<home>      bash_old       4.0-1      x86_64\n";
 
-        UPDRAFT_COMPARE(PackageManager::versionFrom(Kind::Pkgman, listed, 0, "bash"),
-                        std::optional<std::string>("5.3.015-1"));
-        UPDRAFT_COMPARE(PackageManager::versionFrom(Kind::Pkgman, listed, 0, "bash_devel"),
-                        std::optional<std::string>("5.3.016-1"));
-        UPDRAFT_COMPARE(PackageManager::versionFrom(Kind::Pkgman, listed, 0, "bas"), std::optional<std::string>(""));
-        UPDRAFT_COMPARE(PackageManager::versionFrom(Kind::Pkgman, listed, 0, "bash_old"),
+        UPDRAFT_COMPARE(Pkgman().versionFrom(listed, 0, "bash"), std::optional<std::string>("5.3.015-1"));
+        UPDRAFT_COMPARE(Pkgman().versionFrom(listed, 0, "bash_devel"), std::optional<std::string>("5.3.016-1"));
+        UPDRAFT_COMPARE(Pkgman().versionFrom(listed, 0, "bas"), std::optional<std::string>(""));
+        UPDRAFT_COMPARE(Pkgman().versionFrom(listed, 0, "bash_old"), std::optional<std::string>(""));
+        UPDRAFT_COMPARE(Pkgman().versionFrom("No matching packages found.\n", 0, "doom"),
                         std::optional<std::string>(""));
-        UPDRAFT_COMPARE(PackageManager::versionFrom(Kind::Pkgman, "No matching packages found.\n", 0, "doom"),
-                        std::optional<std::string>(""));
-        UPDRAFT_COMPARE(PackageManager::versionFrom(Kind::Pkgman, "something else", 0, "bash"),
-                        std::optional<std::string>());
+        UPDRAFT_COMPARE(Pkgman().versionFrom("something else", 0, "bash"), std::optional<std::string>());
         REQUIRE(PackageManager::sameVersion("2:12.5.0-1", "12.5.0-1")); // dnf wrote it without the epoch
         REQUIRE(!PackageManager::sameVersion("12.5.0-1", "2:12.5.0-1"));
-        UPDRAFT_COMPARE(PackageManager::compareFrom(Kind::Apt, "", 0), std::optional<int>(-1));
-        UPDRAFT_COMPARE(PackageManager::compareFrom(Kind::Apt, "", 1), std::optional<int>(1));
-        UPDRAFT_COMPARE(PackageManager::compareFrom(Kind::Apt, "", 2), std::optional<int>());
-        UPDRAFT_COMPARE(PackageManager::compareFrom(Kind::Dnf, "-1\n", 0), std::optional<int>(-1));
-        UPDRAFT_COMPARE(PackageManager::compareFrom(Kind::Dnf, "%{lua: ...}", 0), std::optional<int>());
+        UPDRAFT_COMPARE(Apt().compareFrom("", 0), std::optional<int>(-1));
+        UPDRAFT_COMPARE(Apt().compareFrom("", 1), std::optional<int>(1));
+        UPDRAFT_COMPARE(Apt().compareFrom("", 2), std::optional<int>());
+        UPDRAFT_COMPARE(Dnf().compareFrom("-1\n", 0), std::optional<int>(-1));
+        UPDRAFT_COMPARE(Dnf().compareFrom("%{lua: ...}", 0), std::optional<int>());
     }
 
     // A root agent's system package managers come only from the root-owned system folders: never Homebrew's, whose
@@ -250,30 +247,32 @@ public:
     {
 #ifdef _WIN32
         // winget only: the App Installer's own folder (SYSTEM has no winget alias), then SYSTEM's WindowsApps
-        for (const std::string& d : PackageManager::toolDirs(Kind::Winget))
+        for (const std::string& d : Winget().folders())
         {
             REQUIRE_MESSAGE(base::Fs::isAbsolute(d), d);
         }
 
-        UPDRAFT_COMPARE(PackageManager::toolDirs(Kind::Winget, { "C:/x" }), std::vector<std::string>{ "C:/x" });
+        UPDRAFT_COMPARE(Winget().folders({ "C:/x" }), std::vector<std::string>{ "C:/x" });
         return;
 #endif
 
-        for (Kind k : { Kind::Apt, Kind::Dnf, Kind::Yum, Kind::Zypper })
+        for (const char* name : { "apt", "dnf", "yum", "zypper" })
         {
-            const auto dirs = PackageManager::toolDirs(k);
+            const PackageManager& k = *PackageManagers::named(name);
+
+            const auto dirs = k.folders();
             for (const std::string& d : dirs)
             {
                 REQUIRE_MESSAGE((d == "/usr/bin" || d == "/bin" || d == "/usr/sbin" || d == "/sbin"), d);
             }
 
-            UPDRAFT_COMPARE(PackageManager::environment(k).value("PATH"), std::string("/usr/bin:/bin:/usr/sbin:/sbin"));
+            UPDRAFT_COMPARE(k.environment().value("PATH"), std::string("/usr/bin:/bin:/usr/sbin:/sbin"));
         }
 
-        const auto brew = PackageManager::toolDirs(Kind::Brew);
+        const auto brew = Brew().folders();
 
         REQUIRE(std::ranges::find(brew, "/opt/homebrew/bin") != brew.end());
-        UPDRAFT_COMPARE(PackageManager::toolDirs(Kind::Apt, { "/x" }), std::vector<std::string>{ "/x" });
+        UPDRAFT_COMPARE(Apt().folders({ "/x" }), std::vector<std::string>{ "/x" });
     }
 
     void detectsTheManager()
@@ -285,15 +284,15 @@ public:
 
         FakeApt apt;
 
-        UPDRAFT_COMPARE(PackageManager::detect("auto", apt.dirs()), std::optional<Kind>(Kind::Apt));
-        UPDRAFT_COMPARE(PackageManager::detect("dnf", apt.dirs()), std::optional<Kind>()); // named, but not installed
+        REQUIRE(PackageManagers::detect("auto", apt.dirs()) == PackageManagers::named("apt"));
+        REQUIRE(!PackageManagers::detect("dnf", apt.dirs())); // named, but not installed
         apt.tool("dnf", "exit 0\n");
-        UPDRAFT_COMPARE(PackageManager::detect("dnf", apt.dirs()), std::optional<Kind>(Kind::Dnf));
-        UPDRAFT_COMPARE(PackageManager::detect("auto", apt.dirs()), std::optional<Kind>(Kind::Apt)); // apt comes first
+        REQUIRE(PackageManagers::detect("dnf", apt.dirs()) == PackageManagers::named("dnf"));
+        REQUIRE(PackageManagers::detect("auto", apt.dirs()) == PackageManagers::named("apt")); // apt comes first
 
         const test::TempDir empty;
 
-        UPDRAFT_COMPARE(PackageManager::detect("auto", { empty.path() }), std::optional<Kind>());
+        REQUIRE(!PackageManagers::detect("auto", { empty.path() }));
     }
 
     // The result is what is installed afterwards: already there counts, a "success" that installed nothing does not.
@@ -345,15 +344,15 @@ public:
             "\tlibcurl(aarch-64) >= 7.52.0 is needed by (installed) librepo-1.21.2-2.fc45.aarch64\n"
             "\tlibcurl.so.4()(64bit) is needed by (installed) dnf5-plugins-5.4.6.0-3.fc45.aarch64\n";
 
-        const auto also = [](Kind k, const std::string& text, const std::vector<std::string>& named)
+        const auto also = [](const PackageManager& k, const std::string& text, const std::vector<std::string>& named)
         {
-            return RemovalPreview::alongside(k, text, text, named);
+            return k.goesAlong(text, text, named);
         };
 
-        REQUIRE(also(Kind::Apt, apt, { "libcurl4t64" }) == Names{ "curl" });
-        REQUIRE(also(Kind::Apt, apt, { "libcurl4t64", "curl" }) == Names{});
-        REQUIRE(also(Kind::Dnf, rpm, { "libcurl" }) == Names{ "librepo", "dnf5-plugins" });
-        REQUIRE(also(Kind::Zypper, "", { "tree" }) == Names{});
+        REQUIRE(also(Apt(), apt, { "libcurl4t64" }) == Names{ "curl" });
+        REQUIRE(also(Apt(), apt, { "libcurl4t64", "curl" }) == Names{});
+        REQUIRE(also(Dnf(), rpm, { "libcurl" }) == Names{ "librepo", "dnf5-plugins" });
+        REQUIRE(also(Zypper(), "", { "tree" }) == Names{});
 
         for (const std::string& odd :
              {
@@ -361,18 +360,17 @@ public:
                  std::string("0 upgraded, 0 newly installed, x to remove and 0 not upgraded.\n")
              })
         {
-            REQUIRE_MESSAGE(!also(Kind::Apt, odd, { "libcurl4t64" }), odd);
+            REQUIRE_MESSAGE(!also(Apt(), odd, { "libcurl4t64" }), odd);
         }
 
         for (const char* odd :
              { "error: package nosuch is not installed", "\tx is needed by (installed) odd", "warning: rpmdb" })
         {
-            REQUIRE_MESSAGE(!also(Kind::Dnf, odd, { "x" }), odd);
+            REQUIRE_MESSAGE(!also(Dnf(), odd, { "x" }), odd);
         }
 
-        REQUIRE(RemovalPreview::ask(Kind::Winget, { "x" }).empty());
-        REQUIRE((RemovalPreview::answered(Kind::Dnf, 1) && !RemovalPreview::answered(Kind::Apt, 1) &&
-                 !RemovalPreview::answered(Kind::Dnf, 2)));
+        REQUIRE(Winget().removalPreview({ "x" }).empty());
+        REQUIRE((Dnf().previewed(1) && !Apt().previewed(1) && !Dnf().previewed(2)));
     }
 
     // Nothing goes that nobody named.
@@ -394,7 +392,7 @@ public:
         UPDRAFT_COMPARE(result.result.code, std::string("takes-along"));
         UPDRAFT_COMPARE(result.result.detail, std::string("curl"));
         REQUIRE(!base::Text::contains(apt.log(), "-y -q"));
-        UPDRAFT_COMPARE(PackageJob::installed(Kind::Apt, "libcurl", apt.dirs()), std::optional<std::string>("8-1"));
+        UPDRAFT_COMPARE(asked("apt", apt.dirs()).installed("libcurl"), std::optional<std::string>("8-1"));
 
         apt.set("mode", "odd");
         UPDRAFT_COMPARE(runJob(apt, { Packages::Op::Remove, { { "libcurl", "" } } }).result.code,
@@ -483,7 +481,7 @@ public:
         apt.tool("winget", "echo \"$@\" >> " + apt.path("log") + "\ncase \"$*\" in *Bad.One*) exit 5;; esac\n");
 
         PackageJob::Options options;
-        options.kind = Kind::Winget;
+        options.manager = PackageManagers::named("winget");
         options.dirs = apt.dirs();
         options.timeoutMs = 20000;
 
@@ -1067,10 +1065,10 @@ public:
         }
 
         PackageJob::Options options;
-        const auto kind = PackageManager::detect("auto");
+        const auto* kind = PackageManagers::detect("auto");
 
         REQUIRE(kind);
-        options.kind = *kind;
+        options.manager = kind;
         options.output.maxOutput = 1 << 22;
 
         std::string out;
@@ -1099,14 +1097,14 @@ public:
         }
 
         PackageJob::Options options;
-        const auto kind = PackageManager::detect("auto");
+        const auto* kind = PackageManagers::detect("auto");
 
         REQUIRE(kind);
-        options.kind = *kind;
+        options.manager = kind;
 
         const auto version = [&](const std::string& name)
         {
-            return PackageJob::installed(options.kind, name, {}).value_or("?");
+            return PackageQuery(*options.manager).installed(name).value_or("?");
         };
 
         const std::string before = version(names[0]);
@@ -1150,16 +1148,16 @@ public:
         UPDRAFT_COMPARE(result.result.code, std::string("timeout"));
 
         PackageJob::Options options;
-        options.kind = Kind::Dnf; // not in the folder
+        options.manager = PackageManagers::named("dnf"); // not in the folder
         options.dirs = apt.dirs();
 
         UPDRAFT_COMPARE(PackageJob::run(install({ { "htop", "" } }), options).code, std::string("start"));
-        UPDRAFT_COMPARE(PackageJob::older(Kind::Apt, "1.0", "1.1", apt.dirs()), std::optional<bool>(true));
-        UPDRAFT_COMPARE(PackageJob::older(Kind::Apt, "1.1", "1.0", apt.dirs()), std::optional<bool>(false));
-        UPDRAFT_COMPARE(PackageJob::older(Kind::Apt, "1.1", "1.1", apt.dirs()), std::optional<bool>(false));
-        UPDRAFT_COMPARE(PackageJob::older(Kind::Brew, "1.1", "1.10", apt.dirs()),
+        UPDRAFT_COMPARE(asked("apt", apt.dirs()).older("1.0", "1.1"), std::optional<bool>(true));
+        UPDRAFT_COMPARE(asked("apt", apt.dirs()).older("1.1", "1.0"), std::optional<bool>(false));
+        UPDRAFT_COMPARE(asked("apt", apt.dirs()).older("1.1", "1.1"), std::optional<bool>(false));
+        UPDRAFT_COMPARE(asked("brew", apt.dirs()).older("1.1", "1.10"),
                         std::optional<bool>(true)); // brew has no tool for it, but these are numbers
-        UPDRAFT_COMPARE(PackageJob::older(Kind::Brew, "1.1", "1.2_1", apt.dirs()), std::optional<bool>());
+        UPDRAFT_COMPARE(asked("brew", apt.dirs()).older("1.1", "1.2_1"), std::optional<bool>());
     }
 
     // The owner's gate: nothing it has not allowed, removal only with its own yes, root only for the system tools.
@@ -1359,8 +1357,7 @@ public:
         std::string log = rig.apt.log();
 
         REQUIRE(log.find(" update\n") < log.find("install open-vm-tools\n"));
-        UPDRAFT_COMPARE(PackageJob::installed(Kind::Apt, "open-vm-tools", rig.apt.dirs()),
-                        std::optional<std::string>("9.9-1"));
+        UPDRAFT_COMPARE(asked("apt", rig.apt.dirs()).installed("open-vm-tools"), std::optional<std::string>("9.9-1"));
         products.apply(policy("latest"), ctx,
                        { "", now + std::chrono::minutes(10), 240 }); // refreshed at most every 240 minutes
         REQUIRE(!rig.runner->holdsLabel("vm-tools"));
@@ -1384,8 +1381,7 @@ public:
         products.apply(policy("9.0-1"), ctx, { "", now, 240 }); // older: downgrades allowed
         settle();
         REQUIRE(base::Text::contains(rig.apt.log(), "--allow-downgrades install open-vm-tools=9.0-1\n"));
-        UPDRAFT_COMPARE(PackageJob::installed(Kind::Apt, "open-vm-tools", rig.apt.dirs()),
-                        std::optional<std::string>("9.0-1"));
+        UPDRAFT_COMPARE(asked("apt", rig.apt.dirs()).installed("open-vm-tools"), std::optional<std::string>("9.0-1"));
         log = rig.apt.log();
         products.apply(policy("9.0-1"), ctx,
                        { "", now + std::chrono::hours(10), 240 }); // already there: at most a hold
@@ -1459,8 +1455,7 @@ public:
         REQUIRE(rig.runner->waits("vm-tools"));
         rig.apt.set("mode", "");
         UPDRAFT_TRY(rig.runner->idle(), 20000);
-        UPDRAFT_COMPARE(PackageJob::installed(Kind::Apt, "open-vm-tools", rig.apt.dirs()),
-                        std::optional<std::string>("2.0-1"));
+        UPDRAFT_COMPARE(asked("apt", rig.apt.dirs()).installed("open-vm-tools"), std::optional<std::string>("2.0-1"));
         REQUIRE(base::Text::contains(base::Text::join(logs, "\n"), "goes-back"));
         UPDRAFT_COMPARE(settings[PackageProducts::hadKey("vm-tools")], std::string("2.0-1"));
     }
@@ -1479,18 +1474,18 @@ public:
             "\n# | Name | Type    | Repository | Comment\n--+------+---------+------------+--------\n"
             "1 | curl | package | (any)      | \n2 | vim* | package | (any)      | \n";
 
-        REQUIRE(PackageHolds::read(Kind::Apt, "curl\nhtop\n") == Names{ "curl", "htop" });
-        REQUIRE(PackageHolds::read(Kind::Dnf, dnf5) == Names{ "curl" });
-        REQUIRE(PackageHolds::read(Kind::Dnf, dnf4) == Names{ "curl-minimal" });
-        REQUIRE(PackageHolds::read(Kind::Zypper, zypper) == Names{ "curl" });
-        REQUIRE(PackageHolds::read(Kind::Zypper, "There are no package locks defined.\n") == Names{});
-        REQUIRE((!PackageHolds::read(Kind::Winget, "x") && !PackageHolds::can(Kind::Pkgman)));
+        REQUIRE(Apt().heldFrom("curl\nhtop\n") == Names{ "curl", "htop" });
+        REQUIRE(Dnf().heldFrom(dnf5) == Names{ "curl" });
+        REQUIRE(Dnf().heldFrom(dnf4) == Names{ "curl-minimal" });
+        REQUIRE(Zypper().heldFrom(zypper) == Names{ "curl" });
+        REQUIRE(Zypper().heldFrom("There are no package locks defined.\n") == Names{});
+        REQUIRE((!Winget().heldFrom("x") && !Pkgman().canHold()));
 
         // the exact version: with a name alone dnf 4 locks every version it finds
-        UPDRAFT_COMPARE(PackageHolds::hold(Kind::Dnf, { "curl", "7.76.1-43.el9" }),
+        UPDRAFT_COMPARE(Dnf().hold({ "curl", "7.76.1-43.el9" }),
                         (V{ "dnf", "-y", "versionlock", "add", "curl-7.76.1-43.el9" }));
-        UPDRAFT_COMPARE(PackageHolds::hold(Kind::Apt, { "curl", "8.14.1-2" }), (V{ "apt-mark", "hold", "curl" }));
-        UPDRAFT_COMPARE(PackageHolds::letGo(Kind::Zypper, "curl"), (V{ "zypper", "-n", "removelock", "curl" }));
+        UPDRAFT_COMPARE(Apt().hold({ "curl", "8.14.1-2" }), (V{ "apt-mark", "hold", "curl" }));
+        UPDRAFT_COMPARE(Zypper().letGo("curl"), (V{ "zypper", "-n", "removelock", "curl" }));
         REQUIRE(PackageRunner::readPins(R"(["curl","-x",1])") == Names{ "curl" });
         REQUIRE((PackageRunner::readPins("").empty() && PackageRunner::readPins("{").empty()));
     }
@@ -1557,7 +1552,7 @@ public:
         UPDRAFT_COMPARE(rig.runner->refusal({ Packages::Op::Remove, { { "htop", "" } } }), std::string("pinned"));
 
         follow("2.0-1"); // the hold gives way to the policy, and comes back
-        UPDRAFT_COMPARE(PackageJob::installed(Kind::Apt, "htop", rig.apt.dirs()), std::optional<std::string>("2.0-1"));
+        UPDRAFT_COMPARE(asked("apt", rig.apt.dirs()).installed("htop"), std::optional<std::string>("2.0-1"));
         UPDRAFT_COMPARE(rig.apt.held(), std::string("htop\n"));
 
         rig.apt.set("held", ""); // somebody lifted it: the policy still decides
@@ -1573,7 +1568,7 @@ public:
         UPDRAFT_COMPARE(rig.apt.held(), std::string("htop\n"));
         UPDRAFT_COMPARE(rig.pins, std::string());
         REQUIRE(base::Text::contains(base::Text::join(logs, "\n"), "held-here"));
-        UPDRAFT_COMPARE(PackageJob::installed(Kind::Apt, "htop", rig.apt.dirs()), std::optional<std::string>("9.9-1"));
+        UPDRAFT_COMPARE(asked("apt", rig.apt.dirs()).installed("htop"), std::optional<std::string>("9.9-1"));
 
         rig.apt.set("held", "");
         follow("9.9-1"); // already there: only the hold is set
@@ -1612,7 +1607,7 @@ public:
         apt.set("here.oniguruma", "");
 
         PackageJob::Options options;
-        options.kind = Kind::Pkgman;
+        options.manager = PackageManagers::named("pkgman");
         options.dirs = apt.dirs();
         options.timeoutMs = 20000;
 
@@ -1655,7 +1650,7 @@ public:
 
         const auto also = [](const std::string& text)
         {
-            return RemovalPreview::alongside(Kind::Pkgman, text, "", { "oniguruma" });
+            return Pkgman().goesAlong(text, "", { "oniguruma" });
         };
 
         REQUIRE(also(both) == Names{ "jq" });
@@ -1673,10 +1668,10 @@ public:
             REQUIRE_MESSAGE(!also(odd), odd);
         }
 
-        REQUIRE(RemovalPreview::ask(Kind::Pkgman, { "jq" }) == PackageManager::Argv{ "pkgman", "uninstall", "jq" });
-        REQUIRE(RemovalPreview::answer(Kind::Pkgman).starts_with("no\n"));
-        REQUIRE(RemovalPreview::answer(Kind::Apt).empty());
-        REQUIRE((RemovalPreview::answered(Kind::Pkgman, 1) && !RemovalPreview::answered(Kind::Pkgman, 0)));
+        REQUIRE(Pkgman().removalPreview({ "jq" }) == PackageManager::Argv{ "pkgman", "uninstall", "jq" });
+        REQUIRE(Pkgman().previewAnswer().starts_with("no\n"));
+        REQUIRE(Apt().previewAnswer().empty());
+        REQUIRE((Pkgman().previewed(1) && !Pkgman().previewed(0)));
     }
 
     // A removal that comes to nothing leaves the hold; one that succeeds leaves none.
@@ -1693,7 +1688,7 @@ public:
         apt.set("state.htop", "1.0-1\n");
 
         PackageJob::Options options;
-        options.kind = Kind::Apt;
+        options.manager = PackageManagers::named("apt");
         options.dirs = apt.dirs();
         options.timeoutMs = 20000;
 
@@ -1724,24 +1719,23 @@ public:
     {
         const auto lacks = [](const char* a, const char* b)
         {
-            return PackageManager::lacksEpoch(Kind::Dnf, a, b);
+            return Dnf().lacksEpoch(a, b);
         };
 
         const auto epochs = [](const char* a, const char* b)
         {
-            return PackageManager::compareEpochs(Kind::Dnf, a, b);
+            return Dnf().compareEpochs(a, b);
         };
 
         REQUIRE((lacks("23.0.6-1", "3:24.0.7-1") && !lacks("3:23.0.6-1", "3:24.0.7-1") && !lacks("3:1.0-1", "2.0-1") &&
                  !lacks("1.0-1", "0:2.0-1")));
-        REQUIRE((!PackageManager::lacksEpoch(Kind::Apt, "1.0-1", "1:1.0-1") &&
-                 !PackageManager::compareEpochs(Kind::Apt, "1:1", "2:1")));
+        REQUIRE((!Apt().lacksEpoch("1.0-1", "1:1.0-1") && !Apt().compareEpochs("1:1", "2:1")));
         REQUIRE((epochs("10:1.0-1", "9:2.0-1") > 0 && epochs("3:1.0-1", "3:2.0-1") == 0 &&
                  epochs("1.0-1", "2.0-1") == 0 && epochs("1:1.0-1", "2.0-1") > 0 && !epochs("x:1", "1:1")));
-        UPDRAFT_COMPARE(PackageManager::afterEpoch(Kind::Dnf, "3:24.0.7-1"), std::string("24.0.7-1"));
-        UPDRAFT_COMPARE(PackageManager::afterEpoch(Kind::Apt, "3:24.0.7-1"), std::string("3:24.0.7-1"));
-        UPDRAFT_COMPARE(PackageJob::older(Kind::Dnf, "23.0.6-1", "3:24.0.7-1", { "/nowhere" }), std::optional<bool>());
-        UPDRAFT_COMPARE(PackageJob::older(Kind::Dnf, "2:9.0-1", "3:1.0-1", { "/nowhere" }), std::optional<bool>(true));
+        UPDRAFT_COMPARE(Dnf().afterEpoch("3:24.0.7-1"), std::string("24.0.7-1"));
+        UPDRAFT_COMPARE(Apt().afterEpoch("3:24.0.7-1"), std::string("3:24.0.7-1"));
+        UPDRAFT_COMPARE(asked("dnf", { "/nowhere" }).older("23.0.6-1", "3:24.0.7-1"), std::optional<bool>());
+        UPDRAFT_COMPARE(asked("dnf", { "/nowhere" }).older("2:9.0-1", "3:1.0-1"), std::optional<bool>(true));
     }
 
     // A failed health check goes back to the version before and is not tried again; a version the repositories no
@@ -1800,8 +1794,7 @@ public:
         products.apply(policy, ctx, { "", now, 240 });
         UPDRAFT_TRY(base::Text::contains(base::Text::join(logs, "\n"), "rolled back open-vm-tools to 1.0-1"), 20000);
         REQUIRE(base::Text::contains(rig.apt.log(), "--allow-downgrades install open-vm-tools=1.0-1\n"));
-        UPDRAFT_COMPARE(PackageJob::installed(Kind::Apt, "open-vm-tools", rig.apt.dirs()),
-                        std::optional<std::string>("1.0-1"));
+        UPDRAFT_COMPARE(asked("apt", rig.apt.dirs()).installed("open-vm-tools"), std::optional<std::string>("1.0-1"));
         UPDRAFT_COMPARE(settings[PackageProducts::badKey("vm-tools")], std::string("2.0-1"));
 
         const std::string log = rig.apt.log();
@@ -1820,8 +1813,7 @@ public:
         UPDRAFT_TRY(
             base::Text::contains(base::Text::join(logs, "\n"), "error: rollback-unavailable: open-vm-tools 1.0-1"),
             20000);
-        UPDRAFT_COMPARE(PackageJob::installed(Kind::Apt, "open-vm-tools", rig.apt.dirs()),
-                        std::optional<std::string>("3.0-1"));
+        UPDRAFT_COMPARE(asked("apt", rig.apt.dirs()).installed("open-vm-tools"), std::optional<std::string>("3.0-1"));
     }
 
     // After a restart: what was waiting runs, the one that was running is failed (interrupted), a bad entry is refused.
@@ -1858,14 +1850,11 @@ public:
     // SYSTEM has no winget alias: the newest App Installer folder that holds winget.exe is used
     void wingetIsFoundInTheAppInstallerFolder()
     {
-        UPDRAFT_COMPARE(
-            PackageManager::appInstallerVersion("Microsoft.DesktopAppInstaller_1.25.390.0_arm64__8wekyb3d8bbwe"),
-            (std::vector<int>{ 1, 25, 390, 0 }));
-        REQUIRE(
-            PackageManager::appInstallerVersion("Microsoft.DesktopAppInstaller_1.x.0_arm64__8wekyb3d8bbwe").empty());
-        REQUIRE(PackageManager::appInstallerVersion("Contoso.DesktopAppInstaller_1.2.0_arm64__8wekyb3d8bbwe").empty());
-        REQUIRE(
-            PackageManager::appInstallerVersion("Microsoft.DesktopAppInstaller_1.2.0_arm64__otherpublisher").empty());
+        UPDRAFT_COMPARE(Winget::appInstallerVersion("Microsoft.DesktopAppInstaller_1.25.390.0_arm64__8wekyb3d8bbwe"),
+                        (std::vector<int>{ 1, 25, 390, 0 }));
+        REQUIRE(Winget::appInstallerVersion("Microsoft.DesktopAppInstaller_1.x.0_arm64__8wekyb3d8bbwe").empty());
+        REQUIRE(Winget::appInstallerVersion("Contoso.DesktopAppInstaller_1.2.0_arm64__8wekyb3d8bbwe").empty());
+        REQUIRE(Winget::appInstallerVersion("Microsoft.DesktopAppInstaller_1.2.0_arm64__otherpublisher").empty());
 
         const base::ScratchDir dir;
         const std::string apps = dir.path();
@@ -1876,9 +1865,9 @@ public:
             apps + "/Microsoft.DesktopAppInstaller_1.25.390.0_arm64__8wekyb3d8bbwe/winget.exe", "new"));
         REQUIRE(::updraft::test::Dir().mkpath(
             apps + "/Microsoft.DesktopAppInstaller_1.30.0.0_arm64__8wekyb3d8bbwe")); // no winget.exe
-        REQUIRE(PackageManager::appInstallerDir(apps).ends_with(
-            "Microsoft.DesktopAppInstaller_1.25.390.0_arm64__8wekyb3d8bbwe"));
-        UPDRAFT_COMPARE(PackageManager::appInstallerDir(apps + "/absent"), std::string());
+        REQUIRE(
+            Winget::appInstallerDir(apps).ends_with("Microsoft.DesktopAppInstaller_1.25.390.0_arm64__8wekyb3d8bbwe"));
+        UPDRAFT_COMPARE(Winget::appInstallerDir(apps + "/absent"), std::string());
     }
 };
 

@@ -2,13 +2,14 @@
 // | File:        Text.h                                                                              |
 // | Description: UTF-8 text helpers shared by every layer.                                           |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Export.h"
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -63,6 +64,10 @@ public:
 
     static std::string join(const std::vector<std::string>& parts, std::string_view sep);
     static std::vector<std::string> split(std::string_view s, char sep); // keeps empty parts
+    static std::vector<std::string> words(std::string_view s);           // what stands between spaces and tabs
+    // The number between `before` and `after` in `s`; nothing when either isn't there, or it is negative.
+    static std::optional<std::int64_t> numberBetween(std::string_view s, std::string_view before,
+                                                     std::string_view after);
     static std::string replaceAll(std::string_view s, std::string_view from, std::string_view to);
     // UTF-8 <-> UTF-16. Invalid UTF-8 becomes U+FFFD per bad byte; unpaired surrogates become U+FFFD.
     static std::u16string toUtf16(std::string_view utf8);

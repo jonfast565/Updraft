@@ -2,7 +2,7 @@
 // | File:        UfwRule.h                                                                           |
 // | Description: One line of `ufw show added`, as far as it says who may come in.                    |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include <cstddef>
@@ -16,8 +16,6 @@ namespace updraft::agent
 // One line of `ufw show added`, as far as it says who may come in.
 struct UfwRule
 {
-    static std::vector<std::string> wordsOf(std::string_view line);
-
     bool in = false;
     bool allow = false;
     bool bound = false; // only for the computer itself

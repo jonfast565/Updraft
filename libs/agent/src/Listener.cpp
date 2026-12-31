@@ -107,7 +107,7 @@ std::vector<Listener> Listener::fromSs(std::string_view text)
 
     for (const std::string& line : Text::split(text, '\n'))
     {
-        const auto words = UfwRule::wordsOf(line);
+        const auto words = base::Text::words(line);
 
         if (words.size() < 6 || (words[0] != "tcp" && words[0] != "udp"))
         {

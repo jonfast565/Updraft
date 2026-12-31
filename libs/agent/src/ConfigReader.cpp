@@ -30,6 +30,7 @@
 #include "updraft/manage/Limits.h"
 #include "updraft/model/EnrolCode.h"
 #include "updraft/model/SettingsKeeper.h"
+#include "updraft/os_packages/PackageManagers.h"
 #include "Urls.h"
 #include "Value.h"
 
@@ -441,12 +442,7 @@ bool ConfigReader::osPackages()
     packages.remove = Value::flag(osPackages["remove"], true);
     packages.upgrade = Value::flag(osPackages["upgrade"], false);
 
-    static const std::vector<std::string> managers =
-    {
-        "auto", "apt", "dnf", "yum", "zypper", "brew", "winget", "pkgman"
-    };
-
-    if (std::ranges::find(managers, packages.manager) == managers.end())
+    if (packages.manager != "auto" && !os_packages::PackageManagers::named(packages.manager))
     {
         return fail("os_packages.manager must be auto, apt, dnf, yum, zypper, brew, winget or pkgman");
     }

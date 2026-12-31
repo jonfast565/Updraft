@@ -3,11 +3,12 @@
 // | Description: Strictly reads what system tools and files say about protection settings; anything  |
 // |              unclear is unknown.                                                                 |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/Export.h"
 #include "updraft/agent/PostureFact.h"
+#include "updraft/os_packages/WaitingUpdates.h"
 
 #include <cstdint>
 #include <optional>
@@ -56,9 +57,7 @@ public:
 
 private:
     static std::vector<std::string> linesOf(std::string_view text);
-    static std::vector<std::string> words(std::string_view line);
-    static std::optional<std::int64_t> numberBetween(std::string_view s, std::string_view before,
-                                                     std::string_view after);
+    static PostureFact counted(const os_packages::WaitingUpdates& updates);
 
     static PostureFact inputChain(std::string_view header, std::string_view rules);
 };

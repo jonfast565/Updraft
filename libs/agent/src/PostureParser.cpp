@@ -3,6 +3,8 @@
 #include "updraft/agent/PostureFact.h"
 
 #include "updraft/base/Text.h"
+#include "updraft/os_packages/Apt.h"
+#include "updraft/os_packages/Dnf.h"
 
 #include <algorithm>
 #include <vector>
@@ -33,44 +35,6 @@ std::vector<std::string> PostureParser::linesOf(std::string_view text)
     }
 
     return out;
-}
-
-std::vector<std::string> PostureParser::words(std::string_view line)
-{
-    std::vector<std::string> out;
-
-    for (const std::string& w : Text::split(Text::replaceAll(line, "\t", " "), ' '))
-    {
-        if (!w.empty())
-        {
-            out.push_back(w);
-        }
-    }
-
-    return out;
-}
-
-// The number between `before` and `after` in `s`; the text around it must be there too.
-std::optional<std::int64_t> PostureParser::numberBetween(std::string_view s, std::string_view before,
-                                                         std::string_view after)
-{
-    const std::size_t found = s.find(before);
-
-    if (found == std::string_view::npos)
-    {
-        return std::nullopt;
-    }
-
-    const std::string_view rest = s.substr(found + before.size());
-    const std::size_t otherFound = rest.find(after);
-    std::int64_t n = 0;
-
-    if (otherFound == std::string_view::npos || !Text::toInt64(rest.substr(0, otherFound), &n) || n < 0)
-    {
-        return std::nullopt;
-    }
-
-    return n;
 }
 
 // The state line, then possibly progress or deferral lines. While it still encrypts the disk is not protected yet: off,
@@ -126,7 +90,7 @@ PostureFact PostureParser::macFirewall(std::string_view text)
         return kUnreadable;
     }
 
-    const auto state = numberBetween(lines[0], "(State = ", ")");
+    const auto state = Text::numberBetween(lines[0], "(State = ", ")");
 
     if (!state || *state > 2)
     {
@@ -212,7 +176,7 @@ std::optional<PostureParser::Mount> PostureParser::rootMount(std::string_view mo
 
     for (const std::string& line : linesOf(mountinfo))
     {
-        const std::vector<std::string> list = words(line);
+        const std::vector<std::string> list = Text::words(line);
         const auto dash = std::ranges::find(list, "-");
 
         if (list.size() < 7 || list[4] != "/" || dash - list.begin() < 6 || list.end() - dash < 3)
@@ -275,7 +239,7 @@ PostureFact PostureParser::inputChain(std::string_view header, std::string_view 
 
     for (const std::string& line : lines)
     {
-        std::vector<std::string> list = words(line);
+        std::vector<std::string> list = Text::words(line);
 
         if (list.size() > 5 && list[0] == "counter" && list[1] == "packets" && list[3] == "bytes")
         {
@@ -323,7 +287,7 @@ PostureFact PostureParser::nftRuleset(std::string_view text)
 
         if (before == 0)
         {
-            family = words(line)[1];
+            family = Text::words(line)[1];
             continue;
         }
 
@@ -377,69 +341,6 @@ PostureFact PostureParser::needsRestarting(int exitCode, std::string_view text)
     }
 
     return kUnreadable;
-}
-
-// "3 upgraded, 1 newly installed, 0 to remove and 2 not upgraded.", then one "Inst" line per package; the two must
-// agree, which a cut-off output does not. What is held back waits too, so it counts.
-PostureFact PostureParser::aptSimulation(std::string_view text)
-{
-    std::optional<std::int64_t> upgraded;
-    std::optional<std::int64_t> added;
-    std::optional<std::int64_t> held;
-    std::int64_t steps = 0;
-
-    for (const std::string& line : linesOf(text))
-    {
-        steps += line.starts_with("Inst ");
-
-        if (!Text::contains(line, " upgraded, ") || !Text::contains(line, " newly installed, "))
-        {
-            continue;
-        }
-
-        upgraded = numberBetween(line, "", " upgraded, ");
-        added = numberBetween(line, " upgraded, ", " newly installed, ");
-        held = numberBetween(line, " to remove and ", " not upgraded.");
-    }
-
-    if (!upgraded || !added || !held || steps < *upgraded || steps - *upgraded != *added)
-    {
-        return kUnreadable;
-    }
-
-    return PostureFact::of(double(*upgraded + *held));
-}
-
-// Exit 0: nothing to update; 100: "name.arch  version  repository" lines, up to the obsoleted packages. A long line is
-// wrapped onto indented ones.
-PostureFact PostureParser::dnfCheckUpdate(int exitCode, std::string_view text)
-{
-    std::int64_t n = 0;
-
-    for (const std::string& line : Text::split(text, '\n'))
-    {
-        if (Text::contains(line, "ache-only") || line.starts_with("Error") || line.starts_with("Ignoring repo"))
-        {
-            return PostureFact::unknown("stale");
-        }
-
-        if (line.starts_with("Obsoleting "))
-        {
-            break;
-        }
-
-        const std::vector<std::string> list = words(line);
-        const bool wrapped = line.starts_with(" ") || line.starts_with("\t");
-
-        n += !wrapped && (list.size() == 3 || list.size() == 1) && Text::contains(list[0], ".");
-    }
-
-    if ((exitCode != 0 && exitCode != 100) || (exitCode == 100) != (n > 0))
-    {
-        return kUnreadable;
-    }
-
-    return PostureFact::of(double(n));
 }
 
 std::optional<std::int64_t> PostureParser::bootSeconds(std::string_view procStat)
@@ -515,6 +416,21 @@ PostureFact PostureParser::windowsSecureBoot(std::optional<std::int64_t> enabled
     }
 
     return *enabled == 0 || *enabled == 1 ? PostureFact::onOff(*enabled == 1) : kUnreadable;
+}
+
+PostureFact PostureParser::counted(const os_packages::WaitingUpdates& updates)
+{
+    return updates.count ? PostureFact::of(double(*updates.count)) : PostureFact::unknown(updates.why);
+}
+
+PostureFact PostureParser::aptSimulation(std::string_view text)
+{
+    return counted(os_packages::Apt().waitingFrom(std::string(text), 0));
+}
+
+PostureFact PostureParser::dnfCheckUpdate(int exitCode, std::string_view text)
+{
+    return counted(os_packages::Dnf().waitingFrom(std::string(text), exitCode));
 }
 
 } // namespace updraft::agent
