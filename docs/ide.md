@@ -71,4 +71,4 @@ is an `.upkg`. The window shows how far it is, **Stop** ends it and leaves nothi
 - drop it on the [packager](packager.md) for an approved release.
 
 ## Not verified
-It has run on macOS only. The Windows installer of the console is set up to carry it, but has not been built since.
+It was used on macOS only; its tests pass on Windows and Linux. The installers of the console carry it.

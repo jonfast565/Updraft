@@ -132,8 +132,10 @@ telemetry and compliance and pushes signed commands through `updraftfleetd`.
   QML holds layout only: what may be done, why not, and every text that depends on something is a property of a C++ model, tested without a window.
 - **Text from outside is never markup**: every text goes through `UText`, `USelectable` or `UNotes`. The QML engine (`quick_style::Engine`) loads only what is
   compiled in. `tests/qml_lint.cmake` checks both, and that `qmllint` has no warning. No `QtQuick.Controls`: installed apps carry no QML folders.
-- Text has one of five sizes, each with its job: `Theme.display`, `title`, `body`, `small`, `fine` (`quick_style/Theme.h`). Only a title is bold, whatever else stands out is semi-bold. `tests/qml_lint.cmake` checks it.
+- Text has one of five sizes, each with its job: `Theme.display`, `title`, `body`, `small`, `fine` (`quick_style/Theme.h`). Only a title is bold, whatever else stands out is semi-bold, and **no heading is smaller than the rows or text under it**. `tests/qml_lint.cmake` checks it.
 - Windows must work without a GPU (Qt's software renderer): no effect carries meaning. A desktop app's `main()` starts with `quick_style::Graphics`.
+- The name over a list or a page is a `UHeader`. A message is a `UBanner` where it belongs to a page, else a `UToast`: framed, floating at the top right, above every row of buttons. Good news goes by itself, a problem stays.
+- Lines: each part ends with one, none begins with one, and it goes from edge to edge.
 - One main action per view. What cannot be undone asks first, names its verb on the button, and has Cancel as default.
 - Every list has four states: loading, empty, no match, failed.
 - Nothing wide or lossy on one click: no target is preselected, and an action says how many machines it reaches.
@@ -141,7 +143,7 @@ telemetry and compliance and pushes signed commands through `updraftfleetd`.
 
 ## Privacy and security rules
 - Reports are privacy-preserving by default (hashed machine id; no host/user names, IPs, paths). New data is opt-in per agent
-  config (`report.telemetry`, `report.identify`, `report.commands`, `report.software`, `report.requests`) and documented in the README.
+  config (`report.telemetry`, `report.identify`, `report.commands`, `report.software`, `report.requests`) and documented in `docs/reports.md`.
   `report.identify` is on from the start for a machine that joins a fleet (decided by the owner, so that the console shows names); the machine's owner can switch it off.
   `report.details` (serial number, addresses, who is signed in: `ComputerDetails`) follows `report.identify` unless it is set itself.
   One exception, decided by the owner: `trust` (which root and which trust file a machine has) goes with `report.state`, because a revoked account is gone only once every machine has the new file.
@@ -189,4 +191,7 @@ QT_QPA_PLATFORM=offscreen UPDRAFT_SCREENSHOTS=/tmp/shots build/mac-debug/tests/t
   A new program calls `updraft_program_version()`, takes `--version` and gets a place in the test `programs_say_version`.
 
 ## Docs
-`README.md` (layout, config keys, fleet reports), `docs/fleet-console.md`, `docs/SECURITY-AUDIT.md`, `docs/uds-grammar.md`.
+`README.md` stays short (150 lines) and links every guide in `docs/`; `tests/docs_lint.py` checks that, and that links lead somewhere. A fact stands in one guide.
+- A new agent setting gets a line in `docs/agent-settings.md` (a test checks), what a machine sends a section in `docs/reports.md`, a command one in `docs/commands.md`, a server option one in `docs/fleet-server.md`.
+  What works on which system is in `docs/platforms.md`: a new feature, a new system, or one that was tried now changes its cell there, in the same piece of work.
+- `docs/architecture.md` is the map of the libraries. What nobody tried is a line in `docs/not-tried.md` or in its guide; what was thought of and not built, one in `docs/ideas.md`. A plan that is built is deleted.

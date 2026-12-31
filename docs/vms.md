@@ -112,7 +112,7 @@ pveum user token add agent@pve updraft -privsep 0
 
 ### Setting up a Proxmox VE server
 
-With the agent's [package](../README.md) installed on the server and its config in `/etc/updraft/agent.json` (`root_certificate`, source, report),
+With the agent's [package](../README.md#install) installed on the server and its config in `/etc/updraft/agent.json` (`root_certificate`, source, report),
 run as root:
 
 ```

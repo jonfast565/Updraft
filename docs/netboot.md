@@ -108,6 +108,9 @@ Every machine on that network that boots from the network gets iPXE from here, a
 The boot server and the machine must be on the same network, and the router must not hand out boot information of its own. Give
 the boot server a fixed address. Turn Secure Boot off on the machine: iPXE is not signed for it.
 
+**When it refuses or fails,** the answer is one word: `netboot-off` (the owner's switch), `needs-system` (it needs root, or the [helper](#an-agent-that-is-not-root-the-boot-helper)), `boot-helper`,
+`interface`, `dnsmasq`, `port` or `file`: that part is missing, taken or can't be read. The command's output says more.
+
 ## A machine to install
 
 1. Fetch the boot files to the boot server with approved `fetch` commands. You can push them all at once, because they
@@ -130,7 +133,7 @@ the boot server a fixed address. Turn Secure Boot off on the machine: iPXE is no
 
    To install the Updraft agent too, add `"agent": {"name": "updraft-agent_0.1.0_arm64.deb", "sha256": "..."}` to the profile
    and `agent_config` to the owner's settings; `{{agent_install}}` in the answer file then installs both. The package has to be in the
-   downloads folder like the other files. [How to build it](../README.md).
+   downloads folder like the other files. [How to build it](building.md).
 3. Send the profiles to the boot server:
    ```
    updraftctl fleet push ... --action netboot --profiles lab01/profiles.json --machine BOOT_SERVER_ID

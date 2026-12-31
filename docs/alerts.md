@@ -21,7 +21,7 @@ The fleet server can tell people when something is wrong, without an open consol
 ## Who is told
 
 - **By mail**, through the mail server you enter, for up to 20 addresses. STARTTLS or TLS with a certificate the server trusts; without encryption only to a mail server on the fleet server's own computer. A server that offers no encryption gets neither the password nor the mail.
-- **A webhook**: `POST` with JSON to an https address, signed like the [server's record](../README.md) (`X-Updraft-Signature`, HMAC-SHA256 of the exact body):
+- **A webhook**: `POST` with JSON to an https address, signed like the [server's record](fleet-server.md#its-record) (`X-Updraft-Signature`, HMAC-SHA256 of the exact body):
 
 ```
 {"type":"alerts","sent":"...","open":3,

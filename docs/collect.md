@@ -41,7 +41,7 @@ updraftctl fleet files --server URL --command ID --machine VM_HOST_ID --out lab0
 In the console: select the VM on the Machines page and choose **Picture**, or tick VMs under **Collect files**. **Show pictures** opens them
 once the approval key is chosen.
 
-- Only VMs this agent made, while they run, on VMware Fusion, libvirt or VirtualBox. A libvirt VM made before this version has no screen to picture.
+- Only VMs this agent made, while they run, on VMware Fusion, libvirt, VirtualBox or QEMU. A libvirt VM made before this version has no screen to picture.
 - The archive holds them as `vm-screens/<vm>.png` (or `.ppm`), whole; a list of files cannot have that name in the same command. A VM that
   gives no picture is named in the output, and the others are still sent.
 - One command names at most 16 lists and VMs together. An agent from before this refuses a command that names VMs.

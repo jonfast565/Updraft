@@ -1,6 +1,6 @@
 # Plan: finding each other, and coming back together
 
-Not built yet. This is for deciding.
+Not built yet, except that the console finds a server on its own computer ([fleet-console.md](fleet-console.md#running-it-by-hand)). This is for deciding.
 
 **The aim:** nobody types a server's address, and a connection that breaks comes back by itself. **The rule:** whoever answers first counts for nothing; only a proof does.
 
@@ -8,7 +8,7 @@ Not built yet. This is for deciding.
 
 | Connection | When it breaks | What is missing |
 |---|---|---|
-| App ↔ daemon, on one computer | The app tries again every 3 seconds, and looks for the machine's daemon and the user's own. The system restarts a daemon that crashed. | The daemon could not open the app. **Written now, tried in tests only.** |
+| App ↔ daemon, on one computer | The app tries again every 3 seconds, and looks for the machine's daemon and the user's own. The system restarts a daemon that crashed. | Nothing |
 | Agent → fleet server | The live line tries again after 2 seconds, then later and later, up to 5 minutes. Reports are kept until the server is back. | A server with a new address is never found again. After sleep or a change of network it may wait the full 5 minutes. |
 | Fleet app → server | It goes on asking, and the live line comes back the same way. | The address has to be typed the first time, and again when it changes. |
 | New machine → fleet | | It needs the server's address, the root certificate and a code. |

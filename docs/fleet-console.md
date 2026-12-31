@@ -38,7 +38,7 @@ else can write counts. A server on port 0, one with plain HTTP on another addres
 Plain `http` is accepted only for `localhost`. The server address is kept in the app's settings, the sign-in in the system's
 secret store (macOS Keychain, Windows Credential Manager, Secret Service on Linux), or in memory where there is none.
 Agents must opt in to what they share (`report.telemetry`,
-`report.commands`; off by default). A machine added with a code sends its name (`report.identify`), others do so only when it is turned on; see the README's "Fleet reports".
+`report.commands`; off by default). A machine added with a code sends its name (`report.identify`), others do so only when it is turned on; see [what leaves a machine](reports.md).
 
 The window, the page, the filters and sorting of Machines, and the name you signed in with are as you left them. While a filter
 hides machines, the page says how many of how many are shown, and each filter has its own button that clears it.
@@ -529,7 +529,7 @@ updraftctl fleet push ... --machine ID --action vm --op suspend --vm lab01
 updraftctl fleet push ... --machine ID --action vm --op revert --vm lab01 --snapshot before-2-1-0   # asks for the name
 ```
 
-See the README's table of what each kind of work supports on each platform.
+[What each kind of work supports](commands.md#stopping-and-pausing).
 
 ## Machines that join, and their settings
 
@@ -750,7 +750,7 @@ before. Files such as the approval key have **Choose…** and the last five used
 * **New…** on the Rollouts page stages versions and scripts without checks; **Stage as rollout…** in the script editor keeps a
   script's checks and arguments. Use `updraftctl fleet rollout create` for OS packages. Downloads, network boot and VMs can't be staged.
 * There is no QR code for setting up an authenticator app: type the key or copy the link.
-* Verified on macOS only; other platforms follow the repository's "not verified" convention.
+* What nobody tried yet is in [not-tried.md](not-tried.md).
 
 ## Past scripts
 
@@ -780,14 +780,14 @@ The server keeps the list and the text for the commands it still stores (at most
 
 ## Security
 
-With `"report": {"posture": true}` (its own opt-in, see the README's "Security posture") a machine's **Summary** lists its
+With `"report": {"posture": true}` (its own opt-in, see [reports.md](reports.md#security-posture)) a machine's **Summary** lists its
 protection settings in words: *On*, *Off*, *3 waiting*, *Unknown (no permission)*, or *Not reported* for a fact the
 agent did not send. SIP and Gatekeeper are listed for Macs only. The section shows facts without judging them; compliance rules
 do that, and [examples/rules/security.rules](../examples/rules/security.rules) has some to start from. `updraftctl fleet compliance`
 prints the same facts as the evidence of a failing rule.
 
 **What is no longer there.** When the server's owner limits how long it keeps data (`--keep-output-days` and the others, see
-the README's "What the fleet server keeps"), the page says so: the output reads
+[what the server keeps](fleet-server.md#what-it-keeps)), the page says so: the output reads
 *The output was removed after 30 days*, and the list says how long finished jobs are listed. The Rollouts page
 and a machine's recent installs do the same. Ages for reports and commands are at least 30 days, because staged rollouts are
 judged from them; for a rollout that takes longer, the server's owner sets a longer age.
@@ -802,7 +802,7 @@ It is **the server's own record**, and the line at the top says so: the console 
 whoever runs it can change or lose entries. It names who acted by their account. *Not checked here*
 means the server was not started with the fleet's root certificate (`--root`); agents check every approval
 themselves either way. The view holds the newest 500 entries; `updraftctl fleet audit --after N` reads older ones, and the server can also
-send each entry to a webhook or syslog (README, "Sending the record on").
+send each entry to a webhook or syslog ([how](fleet-server.md#sending-the-record-on)).
 
 ![Server record](screenshots/activity-2-record-light.png)
 

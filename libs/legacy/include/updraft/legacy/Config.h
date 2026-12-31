@@ -1,7 +1,7 @@
 // +--------------------------------------------------------------------------------------------------+
 // | File:        Config.h                                                                            |
-// | Description: The machine owner's settings: the agent's own key names (README), as many as this   |
-// |              client can honour.                                                                  |
+// | Description: The machine owner's settings: the agent's own key names (docs/agent-settings.md),   |
+// |              as many as this client can honour.                                                  |
 // | Author:      Jonathan Fast                                                                       |
 // | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
@@ -26,8 +26,8 @@
 namespace updraft::legacy
 {
 
-// The machine owner's settings: the agent's own key names (README), as many as this client can honour. Any other key is
-// an error, so nobody believes in a setting that does nothing here.
+// The machine owner's settings: the agent's own key names (docs/agent-settings.md), as many as this client can honour.
+// Any other key is an error, so nobody believes in a setting that does nothing here.
 struct UPDRAFT_LEGACY_EXPORT Config
 {
     static constexpr std::size_t kMaxBytes = 256 * 1024;

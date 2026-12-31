@@ -70,6 +70,6 @@ when a terminal is opened and when it ends. Nobody is asked first.
 ## How it is protected
 
 The session is encrypted between the console and the agent, and the fleet server passes on only sealed messages: see
-[Security audit](SECURITY-AUDIT.md#terminals-design-review-not-an-audit-of-the-code). The console treats what the machine prints as
+[Security audit](SECURITY-AUDIT.md#terminals-design-review). The console treats what the machine prints as
 untrusted: it can change what the terminal shows and its title, and nothing else. It cannot read or set the clipboard, and
 overlong sequences are dropped before the terminal emulation (libvterm) sees them.

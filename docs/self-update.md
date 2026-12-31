@@ -62,12 +62,24 @@ The installer with [Updraft Fleet as a tick box](screenshots/setup-parts-light.p
 
 | | |
 |---|---|
-| The new agent isn't up within 3 minutes | the helper puts the one before back. How this works: README, "Self-update" |
+| The new agent isn't up within 3 minutes | the helper puts the one before back. [How](#a-self-product) |
 | A packaged server doesn't stay up for 30 seconds | the agent puts the version before back |
 | A server set up in the console doesn't answer within 3 minutes, or doesn't stay | the console puts the version before back, and says so |
 | A package was changed, or isn't approved | nothing is replaced |
 
 A version that failed isn't tried again until the policy changes or somebody asks. Every other way to an older version needs a person, as always.
+
+## A self product
+
+How the agent replaces itself. The part `updraft` works this way, and so does a product of your own with `"self": true` in `agent.json`.
+
+1. The agent copies its helper `updraft-swap` into `<state_dir>/swap/`, writes a plan beside it, starts it and ends.
+2. The helper installs the new version, with everything needed to undo it, and starts the agent: `self_restart_command`, or `launchctl kickstart -k`, `systemctl restart updraftd`, `sc start UpdraftAgent`.
+3. The new agent runs for `self_confirm_ms` (30 seconds) and confirms. Then the old version is let go.
+4. Without that within `self_swap_timeout_ms` (3 minutes) the helper stops the agent (`self_stop_command`), puts the old version back and starts it. The new one isn't tried again until somebody asks.
+
+- Each step is on the disk before it is done. If the computer goes off in between, the next start of the agent goes on from there; by hand it is `updraft-swap --dir <state_dir>/swap`.
+- The helper has to outlive the agent. The service files of `updraftd install-service` see to that (`KillMode=process`, `AbandonProcessGroup`); your own needs it, too.
 
 ## An agent from its .deb
 

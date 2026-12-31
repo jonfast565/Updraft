@@ -8,13 +8,13 @@ An agent can install, update and remove the machine's own OS packages, through i
 Both touch only packages that a person let in with a [grant](software-portal.md#grants) (`updraftctl catalog grant NAME --system apt=NAME`), and the machine's owner can turn them off. The operating system's own
 updates are a third thing, with a yes of their own (`os_updates`, [below](#the-operating-systems-own-updates)).
 
-| To push | Linux | macOS | Windows |
-|---|---|---|---|
-| `--update NAME`: named software | apt, dnf, yum, zypper | brew | winget |
-| `--upgrade`: all software | the same | brew | winget |
-| `--system-update`: the system itself | the same as `--upgrade` | `softwareupdate` | Windows Update |
-| `--force-update KB`: named updates, now | no | no | Windows Update |
-| `--hold-updates`, `--hold-update KB`: not before a day | no | no | Windows Update |
+| To push | Linux | macOS | Windows | Haiku |
+|---|---|---|---|---|
+| `--update NAME`: named software | apt, dnf, yum, zypper | brew | winget | pkgman |
+| `--upgrade`: all software | the same | brew | winget | pkgman |
+| `--system-update`: the system itself | the same as `--upgrade` | `softwareupdate` | Windows Update | the same as `--upgrade`, not tried |
+| `--force-update KB`: named updates, now | no | no | Windows Update | no |
+| `--hold-updates`, `--hold-update KB`: not before a day | no | no | Windows Update | no |
 
 ## Who decides what
 
@@ -112,6 +112,17 @@ Before a removal the agent asks what would go along: `apt-get -s remove`, `rpm -
 
 Installs keep configuration files that somebody changed, as upgrades do.
 
+**When a machine refuses,** its answer names the reason:
+
+| | |
+|---|---|
+| `packages-off`, `os-updates-off` | its owner's switch is off |
+| `remove-off`, `upgrade-off` | the owner allows neither removing nor updating everything |
+| `not-granted` | nobody [granted](software-portal.md) this package |
+| `pinned` | the policy decides this package |
+| `no-manager` | the package manager isn't there |
+| `needs-system` | `apt`, `dnf` and `zypper` need an agent that runs as root |
+
 ## Files of a package
 
 An `.upkg` runs as root, so it could write anywhere. Before it changes a file, the agent asks whose it is: `dpkg-query -S`, `rpm -qf`, and on Haiku the path says it.
@@ -143,7 +154,7 @@ Systems without `dpkg` and `rpm` (Arch, Alpine) aren't checked: there nobody is 
   running, `restart-needed` that Windows has to restart first. Where updates come from (Microsoft or a WSUS server) stays the
   machine's own setting.
 
-`os.updates_pending` ([README](../README.md)) says how many are waiting, so a rule can find the machines and carry this as its fix.
+`os.updates_pending` ([reports.md](reports.md)) says how many are waiting, so a rule can find the machines and carry this as its fix.
 
 Not verified: no update was really installed with it on macOS or Windows. The Mac's list was read for real, and Windows' own
 count of waiting updates; installing is tested against stand-ins for the tools.
@@ -183,7 +194,7 @@ chosen machine reported.
 | `managed` | somebody else's policy already decides |
 | `not-offered` | Windows Update does not offer it to this machine |
 
-`os.updates_waiting`, `os.updates_held` and `os.updates_on_hold` ([README](../README.md)) show it to rules and to the console.
+`os.updates_waiting`, `os.updates_held` and `os.updates_on_hold` ([reports.md](reports.md)) show it to rules and to the console.
 
 Not verified: nothing was really hidden, paused or force-installed on Windows. The scripts are read by PowerShell's own parser there, and the
 pause is written and removed in a test key of the registry.

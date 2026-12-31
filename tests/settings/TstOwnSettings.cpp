@@ -1,6 +1,8 @@
 // The settings of one machine as a person changes them: the names, the fields, and the one way its own file is written.
 #include "Applied.h"
+#include "support/File.h"
 #include "support/Test.h"
+#include "updraft/base/Text.h"
 #include "updraft/settings/LocalSettings.h"
 #include "updraft/settings/OwnSettings.h"
 #include "updraft/settings/SettingCheck.h"
@@ -99,6 +101,31 @@ public:
         for (const std::string& path : SettingShape::paths())
         {
             CHECK_MESSAGE(LocalSettings::any(path), path);
+        }
+    }
+
+    // docs/agent-settings.md is where people look them up: one that isn't there exists for nobody.
+    void everySettingIsInTheGuide()
+    {
+        ::updraft::test::File file(std::string(SETTINGS_DOC_PATH));
+
+        REQUIRE_MESSAGE(file.open(::updraft::test::File::ReadOnly), "docs/agent-settings.md is missing");
+
+        const std::string guide = std::string(file.readAll());
+
+        const auto stands = [&](const std::string& path)
+        {
+            CHECK_MESSAGE(base::Text::contains(guide, '`' + path + '`'), ("not in docs/agent-settings.md: " + path));
+        };
+
+        for (const auto* entry : LocalSettings::all())
+        {
+            stands(entry->path);
+        }
+
+        for (const auto& hidden : LocalSettings::hidden())
+        {
+            stands(hidden.path);
         }
     }
 
@@ -406,6 +433,7 @@ public:
 };
 
 UPDRAFT_CASE(TstOwnSettings, everySettingHasANameAndAKnownSection)
+UPDRAFT_CASE(TstOwnSettings, everySettingIsInTheGuide)
 UPDRAFT_CASE(TstOwnSettings, aChangeLeavesTheRestAlone)
 UPDRAFT_CASE(TstOwnSettings, anOldEditIsRefused)
 UPDRAFT_CASE(TstOwnSettings, theFleetsSettingIsKeptAndGivenBack)

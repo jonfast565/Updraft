@@ -13,7 +13,6 @@ Their windows have a fixed layout with tabs, so there is no sidebar to fold and 
 | System 6.0.4 to Mac OS 8.1 (68K) | the same source, built for 68K | `macos9-m68k` | the same; on System 6 no `.applescript` and no `.bin` | tested on Mac OS 9.2, which runs 68K programs, also as a member of a fleet. **Never run on a 68K Mac, System 6 or System 7** |
 | Mac OS X 10.9 and later (Intel) | `updraft-client`, window `Updraft.app` (`apps/updraft-macosx`) | `macosx-x86` | Updraft packages, `.pkg`, applications in `.sit` and `.dmg`, `.sh`, `.applescript` | tested **only under Rosetta** on a new Mac |
 | Mac OS X 10.4 to 10.8 (PowerPC, Intel) | the same | `macosx-ppc`, `macosx-x86` | the same | written, **not built yet**: needs Apple's old SDK |
-
 | RISC OS 5 (32-bit ARM) | `!Updraft` (`apps/updraft-riscos`). [How](#risc-os) | `riscos-arm` | Updraft packages | tested on 5.30 in QEMU. **Never run on a real Raspberry Pi** |
 
 RISC OS 5 isn't old, but it has no Qt, no users and no preemptive multitasking for programs with windows, so it belongs here and not with the agent.
@@ -34,7 +33,6 @@ Nothing older works: Windows 1 and 2 and System 1 to 5 have neither the memory n
 | NT 3.1, 3.5 | nothing more, but the window needs the `COMCTL32.DLL` of NT 3.51. Without it there are the client's commands and its service |
 | System 7 on 68K | any processor, 4 MB of memory for Updraft (2 MB at least). [A 68000 with 8 MHz is slow](#slow-computers), and too slow to show its screen |
 | System 6 | 6.0.4 or later, any processor, the same memory, MacTCP for updates from a network |
-
 | RISC OS 5 | a processor with VFPv3: Raspberry Pi 2 and later, BeagleBoard, PandaBoard, not the first Pi or the Zero; 24 MB of memory for Updraft; the modules SharedUnixLibrary and ARMEABISupport, which PackMan has |
 
 These numbers come from how the programs are built, not from such computers.
@@ -148,7 +146,7 @@ An install is refused before anything changes when its script needs what the cli
   other people's links are treated as in the newer agents. On Mac OS X the client looks at a path and then uses it, so somebody who swaps a folder at
   just that moment is not noticed; the newer agents hold the folder open instead.
 - on Windows: `Symlink`. On old Macs: `MacApplication`, `Symlink`, `Chmod`, the registry, environment variables, and arguments for scripts and programs.
-- on RISC OS: the same as on old Macs, and shortcuts.
+- on RISC OS: the same as on old Macs and shortcuts, but environment variables work.
 - a file name the system cannot have (31 characters on Mac OS 9).
 
 `CreateShortcut` does nothing on Windows 3.1, NT 3.x and System 6, which have no shortcuts: the program is installed without one.
@@ -269,7 +267,7 @@ It gets them with the answer to a report, so **at its next check**, and only whi
 - One command after the other. A computer that went off in the middle reports `interrupted`.
 - Collected files are not compressed, so less of a long log fits than with the agent.
 - An install of the client itself is reported by the client that comes after it.
-- **What the computer is**: name and system everywhere. Also the processor on Windows from 98 and NT on; who is signed in on Windows 95 to Me and Mac OS X, the owner's name on Mac OS 9; the model on Mac OS X. No serial number, no addresses: the server's *Last seen from* is all there is.
+- **What the computer is**: name and system everywhere. Also the processor on Windows from 98 and NT on; who is signed in on Windows 95 to Me and Mac OS X, the owner's name on Mac OS 9; maker, model and processor on Mac OS X. No serial number, no addresses: the server's *Last seen from* is all there is.
 - Messages, schedules and these details are built for all of them but not tried on any old system.
 - The rest was **tried** on Windows 95 and Mac OS 9.2 in emulators and on this Mac with the Mac OS X client. Not tried on Windows 3.1, on NT or on a 68K Mac.
 
@@ -412,11 +410,11 @@ What [people can do at their own computer](self-service.md), with the same setti
   On all of them also `https://server/updates`, `http://server:8080/updates` and `gopher://server/1/updates` (the 1 is gopher's sign for a folder), with a name or an IPv4 address.
 - `report`: `url` (`http://server:8081`), `state` (on), `telemetry` (off), `disks` (off: each fixed volume with its space; Mac OS 9 leaves out volumes over 2 GB, whose size it does not tell), `identify` (off), `details` (as `identify`: README, "What the computer is") and `commands` (off; the console's settings file for old clients turns it on). `enroll_code`: used once. `locks`: settings that the fleet can't change here.
 - [`self_service`](#self-service): `health` and `programs` (on), `help` (off), `services` (NT only).
-- `scripts`, `collect` and [`desktop`](#seeing-and-controlling-the-screen): as the agent's (README), off until they are turned on. `desktop.macros` does not exist here.
+- `scripts`, `collect` and [`desktop`](#seeing-and-controlling-the-screen): as the agent's ([agent-settings.md](agent-settings.md)), off until they are turned on. `desktop.macros` does not exist here.
 - [`system`](#the-operating-systems-settings): what is to be kept of the system itself.
 - `install_mode`: `ask` (the default) waits for a person, `auto` installs at the next check, once per version. For all products, or in one.
 - `undo_window_hours`: 72 if not given, 0 = [going back](#commands) is off.
-- `install_schedule`, for all or in a product, and `maintenance_window`: as the agent's (README). They hold back what installs by itself.
+- `install_schedule`, for all or in a product, and `maintenance_window`: as the agent's ([agent-settings.md](agent-settings.md)). They hold back what installs by itself.
 - `health_check`, in a product: a program and its arguments, or a script, that has to end with 0; `health_check_timeout_ms` (60 seconds if not given). When it fails, a package is put back; a vendor's installer cannot be, so it only counts as failed.
 - `self`, in a product: this client.
 - `external_installers.enabled` and `portal.enabled`: on. Vendors' installers, the servers they may come from (HTTPS only) and their licences are allowed by [grants](software-portal.md#grants), not here. `external_installers.without_grant` (off): the products in `products` need [no grant](external-installers.md#without-a-grant).
