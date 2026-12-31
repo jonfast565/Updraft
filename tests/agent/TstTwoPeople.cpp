@@ -163,7 +163,7 @@ public:
         liar.poll(600);
         UPDRAFT_COMPARE(liar.ran(), std::string()); // nobody has said whose key that is
         liar.start();                               // refusals are remembered until then
-        liar.f.fleet.certify(liar.alex.id(), 90 * test::TestFleet::kDay, next.pair);
+        liar.f.fleet.certify(liar.alex.id(), 3000 * test::TestFleet::kDay, next.pair);
         ++liar.f.fleet.file.serial;
         liar.handOver();
 

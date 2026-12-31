@@ -2,7 +2,7 @@
 // | File:        Site.h                                                                              |
 // | Description: A site of a fleet whose server gives machines their certificates.                   |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "../fuzz/FuzzSupport.h"
@@ -34,7 +34,7 @@ struct Site
     }
 
     certs::Certificate certificate(const std::string& id, const base::Crypto::KeyPair& key,
-                                   std::chrono::hours days = 60 * test::TestFleet::kDay)
+                                   std::chrono::hours days = 3000 * test::TestFleet::kDay)
     {
         return f.fleet.machine("server-1", server, id, key.publicKey, days);
     }
