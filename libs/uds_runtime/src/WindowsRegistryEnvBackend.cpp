@@ -70,12 +70,7 @@ bool WindowsRegistryEnvBackend::changePath(OpEnv& env, const std::string& how, c
         parts.insert(how == "prepend" ? parts.begin() : parts.end(), dir);
     }
 
-    const RegValue value
-    {
-        had ? current.type : std::string("expand"),
-        base::Text::join(parts, ";")
-    };
-
+    const RegValue value{ had ? current.type : std::string("expand"), base::Text::join(parts, ";") };
     if (!write(env, reg, key, "Path", had ? &current : nullptr, value, "EnvPath" + how, err))
     {
         return false;

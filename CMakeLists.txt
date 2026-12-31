@@ -196,7 +196,6 @@ if(APPLE)
   include(UpdraftHelpBook)
 endif()
 if(TARGET Qt6::Core)   # the Qt adapters
-  add_subdirectory(libs/db_qt)
   add_subdirectory(libs/qt_convert)
   add_subdirectory(libs/io_qt)
   add_subdirectory(libs/httpserver_qt)

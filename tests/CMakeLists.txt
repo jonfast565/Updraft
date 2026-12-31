@@ -1,5 +1,5 @@
 # Backend suites run on doctest (tests/support/Test.h) and link no Qt. The suites that use Qt (tests/gui: windows and Qt
-# adapters; tests/parity: std code against its former Qt twin) are in QtSuites.cmake, built only when Qt is found.
+# adapters) are in QtSuites.cmake, built only when Qt is found.
 find_package(doctest REQUIRED)
 add_library(updraft_doctest STATIC support/Doctest.cpp support/Compare.cpp support/Current.cpp support/Main.cpp support/Rows.cpp support/Skip.cpp support/Teardowns.cpp support/Wait.cpp support/Compare.h support/Current.h support/Main.h support/Rows.h support/Skip.h support/Suite.h support/Teardowns.h support/Test.h support/Wait.h support/CrashTrace.cpp support/Tracer.cpp support/CrashTrace.h)
 target_include_directories(updraft_doctest PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
@@ -36,25 +36,16 @@ function(updraft_test_parts name)
   endif()
 endfunction()
 
-# updraft_add_test(name [QT] [QT_APP] [OWN_MAIN] SOURCES ... LIBS ...): a doctest suite, linking base for the std
-# helpers in tests/support. QT links Qt Core and Test (suites still using Qt types), QT_APP runs it under a
-# QCoreApplication, OWN_MAIN means it defines main().
+# updraft_add_test(name [OWN_MAIN] SOURCES ... LIBS ...): a doctest suite, linking base for the std helpers in
+# tests/support. OWN_MAIN means it defines main().
 # PARTS 9 12: its cases run side by side as 1-9, 10-12 and 13 to the last, for a suite that takes long. Each case is in exactly one part.
 function(updraft_add_test name)
-  cmake_parse_arguments(T "QT;QT_APP;OWN_MAIN;STATIC_BASE" "" "SOURCES;LIBS;PARTS" ${ARGN})
+  cmake_parse_arguments(T "OWN_MAIN;STATIC_BASE" "" "SOURCES;LIBS;PARTS" ${ARGN})
   add_executable(${name} ${T_SOURCES})
   if(T_OWN_MAIN)
     target_link_libraries(${name} PRIVATE updraft_doctest)
-  elseif(T_QT_APP)
-    target_link_libraries(${name} PRIVATE updraft_doctest_qtmain)
   else()
     target_link_libraries(${name} PRIVATE updraft_doctest_main)
-  endif()
-  if(T_QT OR T_QT_APP)
-    target_link_libraries(${name} PRIVATE Qt6::Core Qt6::Test)
-    target_include_directories(${name} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/gui/support)
-    target_compile_definitions(${name} PRIVATE UPDRAFT_QT_TEST)
-    updraft_qt_printers(${name})
   endif()
   target_link_libraries(${name} PRIVATE ${T_LIBS})
   if(NOT T_STATIC_BASE)   # STATIC_BASE: base comes static with LIBS, and MSVC refuses both copies
@@ -569,7 +560,6 @@ if(TARGET Updraft::help_book)   # made on a Mac only
   target_compile_definitions(tst_help_pages PRIVATE UPDRAFT_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 endif()
 updraft_add_test(tst_notify_gate SOURCES notify/TstNotifyGate.cpp LIBS Updraft::notify)
-updraft_add_test(tst_notify_gate_qt SOURCES parity/notify/TstNotifyGate.cpp LIBS Updraft::notify)
 updraft_add_test(tst_fleet_summary SOURCES agent/TstFleetSummary.cpp LIBS updraft_fleet_server)
 target_compile_definitions(tst_fleet_summary PRIVATE FLEET_SUMMARY_ANSWERS="${CMAKE_CURRENT_SOURCE_DIR}/agent/fleet-summary.txt")
 updraft_add_test(tst_fleet PARTS 18 29 30 SOURCES agent/CommandRig.cpp agent/TstFleet.cpp LIBS Updraft::sealed_script Updraft::io_curl Updraft::agent Updraft::package Updraft::uds_lang updraft_fleet_server updraft_testsupport)

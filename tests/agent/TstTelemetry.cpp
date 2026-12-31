@@ -540,7 +540,10 @@ public:
             120,
             3,
             "00ff",
-            "1.2.0"
+            "1.2.0",
+            -1,
+            {},
+            {}
         };
 
         const base::Json collected = TelemetryCollector::collect(config, in);

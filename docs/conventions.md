@@ -79,4 +79,4 @@ the first sentence of the comment above the class; where there is none, write on
     `setVisible(true)`.
 26. A function returns its result instead of filling in a pointer such as `std::string *why`.
 
-Not touched: `libs/legacy/cross/zlib`, `libs/legacy/cross/m68k`, `tests/parity/uds/reference`.
+Not touched: `libs/legacy/cross/zlib` and `libs/legacy/cross/m68k`.

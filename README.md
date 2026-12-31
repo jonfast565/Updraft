@@ -141,7 +141,7 @@ still untested (see "Not verified" below).
 | `examples/integrated-app` | a "Desktop integration" page (menu entry, desktop shortcut, default app, settings) whose answers drive the install on all three OSes |
 | `tests/native` | opt-in tests against the real OS: shortcuts and associations on Windows, `xdg-mime` on Linux, LaunchServices on macOS (`UPDRAFT_NATIVE_TESTS=1`) |
 | `tests/support` | std helpers: `FakeGitHub`, a plain-HTTP server on `TestHttpServer` (`io::EventLoop`) with fault injection (5xx, dropped/stalled bodies, throttling, rate limit); `StaticHost`: a folder served like a CDN (ETag/304, Range, 503, redirects) |
-| `tests/` | doctest suites, one per area (`ctest`), linking no Qt; `tests/gui` (windows, Qt adapters; `updraft_add_qt_test`) and `tests/parity` (std code checked against its former Qt twin) run under a Qt application |
+| `tests/` | doctest suites, one per area (`ctest`), linking no Qt; `tests/gui` (windows, Qt adapters; `updraft_add_qt_test`) runs under a Qt application; long tables of answers are text files beside their suite (`UPDRAFT_ANSWERS_PACK=1` writes them anew after a change on purpose) |
 | `examples/policy` | sample `channels.json` |
 
 ## Architecture rules
@@ -178,7 +178,7 @@ cmake --preset mac-debug && cmake --build --preset mac-debug && ctest --preset m
 With [ccache](https://ccache.dev) installed, the build uses it, and a new worktree takes what another one compiled. `-DUPDRAFT_COMPILER_CACHE=OFF` does without.
 Without Qt (or with `-DCMAKE_DISABLE_FIND_PACKAGE_Qt6=ON`) the configure builds the backend only: the daemon, `updraftctl`,
 the servers, the swap helper, the static setup stub and the std test suites. The GUI, the Qt adapters (`io_qt`,
-`qt_convert`, `db_qt`, `httpserver_qt`) and the suites in `tests/gui` and `tests/parity` are left out.
+`qt_convert`, `httpserver_qt`) and the suites in `tests/gui` are left out.
 CI (`.github/workflows/ci.yml`) uses `install-qt-action` for Qt and vcpkg for libsodium, zstd, sqlite3, OpenSSL 3, curl, pugixml (XML and property lists, linked statically), utf8proc (Unicode case mapping), PCRE2 (script field patterns), libidn2 (international host names; not on Windows, which does that itself), libpng (icons of the software catalogue), libvterm (the console's terminal, from the overlay port in `cmake/ports`) and Boost.Beast (HTTP request parsing, header-only) (`ci` preset).
 
 ## Key rules

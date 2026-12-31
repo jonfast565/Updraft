@@ -39,11 +39,7 @@ std::optional<RegValue> WinRegistry::read(const std::string& path, const std::st
         return std::nullopt;
     }
 
-    RegValue value
-    {
-        type,
-        std::string(size, '\0')
-    };
+    RegValue value{ type, std::string(size, '\0') };
 
     if (size > 0 && Api::get().query(key, name.c_str(), nullptr, &type, reinterpret_cast<BYTE*>(value.bytes.data()),
                                      &size) != ERROR_SUCCESS)

@@ -2,7 +2,7 @@
 // | File:        BlockReader.h                                                                       |
 // | Description: Reads the blocks of StuffIt's Arsenic method one after another.                     |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "ArithmeticDecoder.h"
@@ -50,62 +50,17 @@ private:
     }
 
     ArithmeticDecoder m_decoder;
-    Model m_plain
-    {
-        2,
-        1,
-        256
-    };
-    Model m_kind
-    {
-        11,
-        8,
-        1024
-    };
+    Model m_plain{ 2, 1, 256 };
+    Model m_kind{ 11, 8, 1024 };
     std::array<Model, 7> m_groups
     {
-        Model
-        {
-            2,
-            8,
-            1024
-        },
-        Model
-        {
-            4,
-            4,
-            1024
-        },
-        Model
-        {
-            8,
-            4,
-            1024
-        },
-        Model
-        {
-            16,
-            4,
-            1024
-        },
-        Model
-        {
-            32,
-            2,
-            1024
-        },
-        Model
-        {
-            64,
-            2,
-            1024
-        },
-        Model
-        {
-            128,
-            1,
-            1024
-        }
+        Model{ 2, 8, 1024 },
+        Model{ 4, 4, 1024 },
+        Model{ 8, 4, 1024 },
+        Model{ 16, 4, 1024 },
+        Model{ 32, 2, 1024 },
+        Model{ 64, 2, 1024 },
+        Model{ 128, 1, 1024 }
     };
     std::array<unsigned char, 256> m_recent{};
     int m_sizeBits = 0;

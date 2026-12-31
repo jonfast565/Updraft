@@ -230,8 +230,7 @@ tools/windows-build/vm.sh build                                    # build and t
 - **Tests on Windows arm64:** all 120 suites pass (`ctest -E native`, std and Qt; Qt 6.8.3). Cases that need what
   Windows refuses by design are skipped there, and check the refusal first: the network boot server (it runs on macOS
   and Linux), symlinks and macOS menu entries, `sh` scripts as fake `apt-get` and `dpkg`, and Linux maintainer scripts.
-  Two Qt parity checks leave out inputs where Qt differs on Windows only (a backslash in a wildcard or a name, and
-  names Windows cannot hold), and Qt's Schannel backend does not serve an EC key, as Secure Transport does not on macOS.
+  Qt's Schannel backend does not serve an EC key, as Secure Transport does not on macOS.
 - **The Qt Quick app** (QEMU, Windows 11 24H2 arm64, 2026-12-25): installed as a service with the tray app; it joined a fleet with a code, was
   vouched for and controlled from the console (`docs/desktop.md`). Found and mended on the way: `windeployqt` sees only the
   program and not our libraries, so it gets them all from `cmake/DeployQt.cmake`; and Windows did not start the tray app at logon
