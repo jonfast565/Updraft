@@ -94,13 +94,22 @@ Item {
             onClicked: pane.desk.showCommands()
         }
     }
+    // Every part of this page ends with a line, so none begins with one.
+    Rectangle {
+        id: under
+        anchors.top: tiles.bottom
+        width: parent.width
+        height: 1
+        color: Theme.line
+    }
     Item {
         id: ending
-        anchors.top: tiles.bottom
+        anchors.top: under.bottom
         width: parent.width
         height: note.visible ? note.height + 14 : 0
         Rectangle {
             visible: note.visible
+            anchors.bottom: parent.bottom
             width: parent.width
             height: 1
             color: Theme.line
@@ -122,6 +131,7 @@ Item {
         height: visible ? lines.height + 14 : 0
         visible: pane.desk.savedRoot.text !== ""
         Rectangle {
+            anchors.bottom: parent.bottom
             width: parent.width
             height: 1
             color: Theme.line
@@ -141,6 +151,7 @@ Item {
         height: news.visible ? news.height + 14 : 0
         Rectangle {
             visible: news.visible
+            anchors.bottom: parent.bottom
             width: parent.width
             height: 1
             color: Theme.line
@@ -213,6 +224,7 @@ Item {
         height: visible ? steps.y + steps.height : 0
         visible: pane.desk.steps.shown
         Rectangle {
+            anchors.bottom: parent.bottom
             width: parent.width
             height: 1
             color: Theme.line
@@ -274,12 +286,9 @@ Item {
             }
         }
     }
-    Rectangle {
+    Item {
         id: rule
         anchors.top: begin.bottom
-        width: parent.width
-        height: 1
-        color: Theme.line
     }
     Item {
         id: attention
@@ -328,7 +337,6 @@ Item {
         UText {
             x: Theme.pad
             anchors.top: heading.bottom
-            anchors.topMargin: 4
             visible: pane.facts.needing === 0
             text: pane.facts.total > 0 ? qsTr("Nothing needs you.") : qsTr("No machines yet.")
             color: Theme.muted

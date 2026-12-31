@@ -132,8 +132,9 @@ Item {
             }
             Item {
                 id: table
-                readonly property real first: width - 4 * 66
-                width: parent.width
+                readonly property real first: width - 4 * 66 - Theme.pad
+                x: -Theme.pad
+                width: parent.width + 2 * Theme.pad
                 height: rows.height
                 Column {
                     id: rows
@@ -149,7 +150,7 @@ Item {
                             Cell {
                                 required property string modelData
                                 text: modelData
-                                font.pixelSize: Theme.small
+                                font.weight: Font.DemiBold
                                 color: Theme.muted
                             }
                         }
@@ -180,8 +181,9 @@ Item {
                             Accessible.name: qsTr("%1, %2. Healthy %3, failed %4, refused %5, waiting %6").arg(name).arg(stands).arg(healthy).arg(failed).arg(refused).arg(waiting)
                             Column {
                                 id: said
+                                x: Theme.pad
                                 y: 6
-                                width: table.first - 8
+                                width: table.first - 8 - x
                                 UText {
                                     width: parent.width
                                     text: ring.name

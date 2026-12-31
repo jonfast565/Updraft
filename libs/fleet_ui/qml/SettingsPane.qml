@@ -27,29 +27,17 @@ Item {
             flick.contentY = Math.max(0, Math.min(end - flick.height, flick.contentHeight - flick.height));
         }
     }
-    UText {
+    UHeader {
         id: header
-        objectName: "settingsTitle"
-        x: Theme.pad
-        height: Theme.header
-        verticalAlignment: Text.AlignVCenter
+        calledAs: "settingsTitle"
         text: pane.settings.title
-        font.pixelSize: Theme.title
-        font.weight: Font.Bold
-        Accessible.role: Accessible.Heading
-        Accessible.name: text
-    }
-    Rectangle {
-        y: Theme.header
-        width: parent.width
-        height: 1
-        color: Theme.line
+        lined: true
     }
     Flickable {
         id: flick
         anchors {
             fill: parent
-            topMargin: Theme.header + 1
+            topMargin: Theme.header
         }
         contentHeight: all.height
         clip: true

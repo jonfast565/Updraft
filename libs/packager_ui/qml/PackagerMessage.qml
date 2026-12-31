@@ -8,6 +8,10 @@ Rectangle {
     visible: desk.message !== ""
     height: Math.max(words.height, 28) + 8
     color: Theme.tints[desk.messageTone]
+    border {
+        width: 1
+        color: Theme.tones[desk.messageTone]
+    }
     Accessible.role: Accessible.AlertMessage
     Accessible.name: desk.message
     UIcon {

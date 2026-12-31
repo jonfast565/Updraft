@@ -24,40 +24,14 @@ Item {
         width: parent.width - 2 * x
         topPadding: 10
         spacing: 8
-        Item {
+        UText {
+            objectName: "ruleName"
             width: parent.width
-            height: Math.max(called.height, tools.height)
-            UText {
-                id: called
-                objectName: "ruleName"
-                width: parent.width - tools.width - 12
-                anchors.verticalCenter: parent.verticalCenter
-                text: pane.desk.name
-                font.pixelSize: Theme.title
-                font.weight: Font.Bold
-                Accessible.role: Accessible.Heading
-                Accessible.name: text
-            }
-            Row {
-                id: tools
-                anchors.right: parent.right
-                spacing: 6
-                UButton {
-                    objectName: "editRule"
-                    text: qsTr("Edit…")
-                    Accessible.name: qsTr("Edit this rule")
-                    enabled: pane.desk.whyNot === ""
-                    why: pane.desk.whyNot
-                    onClicked: pane.desk.edit()
-                }
-                UButton {
-                    objectName: "deleteRule"
-                    text: qsTr("Delete rule…")
-                    enabled: pane.desk.whyNot === ""
-                    why: pane.desk.whyNot
-                    onClicked: pane.desk.remove()
-                }
-            }
+            text: pane.desk.name
+            font.pixelSize: Theme.title
+            font.weight: Font.Bold
+            Accessible.role: Accessible.Heading
+            Accessible.name: text
         }
         USelectable {
             objectName: "condition"
@@ -88,6 +62,24 @@ Item {
                 about: qsTr("these figures")
                 article: "compliance-rules"
                 words: qsTr("Unknown: the machine has not reported what the rule checks. Excepted: it fails, but is allowed to until a set day. Both count as not passing.")
+            }
+        }
+        Row {
+            spacing: 8
+            UButton {
+                objectName: "editRule"
+                text: qsTr("Edit…")
+                Accessible.name: qsTr("Edit this rule")
+                enabled: pane.desk.whyNot === ""
+                why: pane.desk.whyNot
+                onClicked: pane.desk.edit()
+            }
+            UButton {
+                objectName: "deleteRule"
+                text: qsTr("Delete rule…")
+                enabled: pane.desk.whyNot === ""
+                why: pane.desk.whyNot
+                onClicked: pane.desk.remove()
             }
         }
         UChoice {

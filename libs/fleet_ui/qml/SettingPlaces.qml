@@ -6,39 +6,22 @@ import Updraft.Style
 Item {
     id: side
     required property MachineSettingsDesk desk
-    Item {
+    UHeader {
         id: header
-        width: parent.width
-        height: Theme.header
-        UText {
-            x: Theme.pad
-            anchors.verticalCenter: parent.verticalCenter
-            text: qsTr("Machines")
-            font.pixelSize: Theme.title
-            font.weight: Font.Bold
-            Accessible.role: Accessible.Heading
-            Accessible.name: text
-        }
-        Row {
-            anchors {
-                right: parent.right
-                rightMargin: 6
-                verticalCenter: parent.verticalCenter
-            }
+        text: qsTr("Machines")
+        beside: UInfo {
             visible: list.visible
-            UInfo {
-                anchors.verticalCenter: parent.verticalCenter
-                objectName: "aboutLayers"
-                about: qsTr("layers")
-                article: "machine-settings"
-                words: qsTr("A category overrides all machines, a group overrides a category, a later group overrides an earlier one, and a single machine overrides them all. Settings not set here come from the machine's own file, where its owner can also lock settings.")
-            }
-            UButton {
-                objectName: "addPlace"
-                text: qsTr("For…")
-                Accessible.name: qsTr("Settings for a category, a group or a machine")
-                onClicked: side.desk.offer()
-            }
+            objectName: "aboutLayers"
+            about: qsTr("layers")
+            article: "machine-settings"
+            words: qsTr("A category overrides all machines, a group overrides a category, a later group overrides an earlier one, and a single machine overrides them all. Settings not set here come from the machine's own file, where its owner can also lock settings.")
+        }
+        UButton {
+            visible: list.visible
+            objectName: "addPlace"
+            text: qsTr("For…")
+            Accessible.name: qsTr("Settings for a category, a group or a machine")
+            onClicked: side.desk.offer()
         }
     }
     UButton {

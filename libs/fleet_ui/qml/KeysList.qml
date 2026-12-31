@@ -12,26 +12,10 @@ Item {
         seek.selectAll();
         return true;
     }
-    Item {
+    UHeader {
         id: header
-        width: parent.width
-        height: Theme.header
-        UText {
-            id: heading
-            x: Theme.pad
-            anchors.verticalCenter: parent.verticalCenter
-            text: qsTr("Keys")
-            font.pixelSize: Theme.title
-            font.weight: Font.Bold
-            Accessible.role: Accessible.Heading
-            Accessible.name: text
-        }
-        UInfo {
-            anchors {
-                left: heading.right
-                leftMargin: 4
-                verticalCenter: parent.verticalCenter
-            }
+        text: qsTr("Keys")
+        beside: UInfo {
             about: qsTr("keys")
             article: "keys"
             words: qsTr("The main key decides who may approve. Approval keys approve what machines do. Access keys let programs use this server.")
@@ -39,11 +23,6 @@ Item {
         UButton {
             objectName: "newKey"
             kind: "main"
-            anchors {
-                right: parent.right
-                rightMargin: 6
-                verticalCenter: parent.verticalCenter
-            }
             text: qsTr("New key…")
             onClicked: side.desk.fresh.begin()
         }
@@ -51,10 +30,7 @@ Item {
     UField {
         id: seek
         objectName: "keySearch"
-        anchors {
-            top: header.bottom
-            topMargin: 4
-        }
+        anchors.top: header.bottom
         x: Theme.pad
         width: parent.width - 2 * x
         placeholderText: qsTr("Search")

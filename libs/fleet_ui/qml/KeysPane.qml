@@ -26,32 +26,19 @@ Item {
         action: failed ? qsTr("Try again") : ""
         onTriggered: pane.desk.approvers.retry()
     }
-    UText {
+    UHeader {
         id: header
-        objectName: "keyTitle"
+        calledAs: "keyTitle"
         visible: !pane.approving
-        x: Theme.pad
-        height: Theme.header
-        verticalAlignment: Text.AlignVCenter
         text: pane.desk.title
-        font.pixelSize: Theme.title
-        font.weight: Font.Bold
-        Accessible.role: Accessible.Heading
-        Accessible.name: text
-    }
-    Rectangle {
-        visible: header.visible
-        y: Theme.header
-        width: parent.width
-        height: 1
-        color: Theme.line
+        lined: true
     }
     Flickable {
         id: flick
         visible: header.visible
         anchors {
             fill: parent
-            topMargin: Theme.header + 1
+            topMargin: Theme.header
         }
         contentHeight: all.height
         clip: true

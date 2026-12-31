@@ -32,7 +32,7 @@ Item {
         id: narrow
         objectName: "machineViewsNarrow"
         x: Theme.pad
-        width: views.width - x - 6
+        width: views.width - 2 * x
         visible: !views.tabs
         model: views.places
         currentIndex: views.desk.machinesView

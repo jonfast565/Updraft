@@ -103,10 +103,7 @@ T.ApplicationWindow {
             },
             MachinesTable {
                 id: table
-                anchors {
-                    fill: parent
-                    bottomMargin: message.visible ? message.height : 0
-                }
+                anchors.fill: parent
                 visible: win.onMachines && !win.onJoining && !win.onMachineSettings
                 switchRoom: win.desk.configured ? Theme.control + 6 : 0
                 some: win.desk.machines.total > 0
@@ -117,43 +114,30 @@ T.ApplicationWindow {
                 anchors {
                     fill: parent
                     topMargin: Theme.header + Theme.control
-                    bottomMargin: message.visible ? message.height : 0
                 }
                 visible: table.visible && !table.some
                 desk: win.desk
             },
             JoiningList {
                 id: joining
-                anchors {
-                    fill: parent
-                    bottomMargin: message.visible ? message.height : 0
-                }
+                anchors.fill: parent
                 visible: win.onJoining
                 desk: win.desk.joining
             },
             SettingPlaces {
-                anchors {
-                    fill: parent
-                    bottomMargin: message.visible ? message.height : 0
-                }
+                anchors.fill: parent
                 visible: win.onMachineSettings
                 desk: win.desk.machineSettings
             },
             RolloutList {
                 id: rollouts
-                anchors {
-                    fill: parent
-                    bottomMargin: message.visible ? message.height : 0
-                }
+                anchors.fill: parent
                 visible: win.onRollouts
                 desk: win.desk.rollouts
             },
             SoftwareList {
                 id: software
-                anchors {
-                    fill: parent
-                    bottomMargin: message.visible ? message.height : 0
-                }
+                anchors.fill: parent
                 visible: win.onSoftware
                 desk: win.desk.software
                 configured: win.desk.configured
@@ -162,55 +146,37 @@ T.ApplicationWindow {
                 onIdeAsked: win.desk.openIde()
             },
             SettingsList {
-                anchors {
-                    fill: parent
-                    bottomMargin: message.visible ? message.height : 0
-                }
+                anchors.fill: parent
                 visible: win.onSettings
                 desk: win.desk.settings
             },
             RuleList {
                 id: rules
-                anchors {
-                    fill: parent
-                    bottomMargin: message.visible ? message.height : 0
-                }
+                anchors.fill: parent
                 visible: win.onCompliance
                 desk: win.desk.compliance
             },
             ScriptsList {
                 id: scripts
-                anchors {
-                    fill: parent
-                    bottomMargin: message.visible ? message.height : 0
-                }
+                anchors.fill: parent
                 visible: win.onScripts
                 desk: win.desk.scripts
             },
             AccountsList {
                 id: accounts
-                anchors {
-                    fill: parent
-                    bottomMargin: message.visible ? message.height : 0
-                }
+                anchors.fill: parent
                 visible: win.onAccounts
                 desk: win.desk.accounts
             },
             KeysList {
                 id: keys
-                anchors {
-                    fill: parent
-                    bottomMargin: message.visible ? message.height : 0
-                }
+                anchors.fill: parent
                 visible: win.onKeys
                 desk: win.desk.keys
             }
         ]
         detail: Item {
-            anchors {
-                fill: parent
-                bottomMargin: message.visible ? message.height : 0
-            }
+            anchors.fill: parent
             OverviewPane {
                 anchors.fill: parent
                 visible: win.desk.place === ConsoleDesk.Overview && win.desk.configured && !win.unseen
@@ -312,38 +278,22 @@ T.ApplicationWindow {
             Item {
                 anchors.fill: parent
                 visible: win.desk.adding
-                UText {
-                    objectName: "addTitle"
-                    x: Theme.pad
-                    height: Theme.header
-                    verticalAlignment: Text.AlignVCenter
+                UHeader {
+                    calledAs: "addTitle"
                     text: qsTr("Add software")
-                    font.pixelSize: Theme.title
-                    font.weight: Font.Bold
-                    Accessible.role: Accessible.Heading
-                    Accessible.name: text
-                }
-                UIconButton {
-                    objectName: "addClose"
-                    anchors {
-                        right: parent.right
-                        rightMargin: 6
+                    lined: true
+                    edge: 6
+                    UIconButton {
+                        objectName: "addClose"
+                        glyph: UIcon.Cancel
+                        text: qsTr("Close")
+                        onClicked: win.desk.adding = false
                     }
-                    y: (Theme.header - height) / 2
-                    glyph: UIcon.Cancel
-                    text: qsTr("Close")
-                    onClicked: win.desk.adding = false
-                }
-                Rectangle {
-                    y: Theme.header
-                    width: parent.width
-                    height: 1
-                    color: Theme.line
                 }
                 PackagerPane {
                     anchors {
                         fill: parent
-                        topMargin: Theme.header + 1
+                        topMargin: Theme.header
                     }
                     desk: win.desk.packager
                 }
@@ -355,12 +305,8 @@ T.ApplicationWindow {
             }
         }
     }
-    UBanner {
-        id: message
+    UToast {
         objectName: "message"
-        x: space.width - space.room
-        anchors.bottom: parent.bottom                   // what is above it stays where it is
-        width: parent.width - x
         text: win.desk.message
         tone: win.desk.messageTone
         action: win.desk.messageAction

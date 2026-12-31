@@ -89,6 +89,11 @@ Item {
             Column {
                 x: -Theme.pad
                 width: parent.width + 2 * Theme.pad
+                Rectangle {
+                    width: parent.width
+                    height: 1
+                    color: Theme.line
+                }
                 Repeater {
                     model: pane.desk.facts
                     UFact {

@@ -16,7 +16,7 @@ Item {
         keptAs: "command-facts"
         about: qsTr("Height of the facts")
         at: scroller.height
-        standard: head.height + 10
+        standard: head.height
         least: 60
         most: Math.max(least, Math.min(standard, pane.height - 100))
     }
@@ -115,6 +115,11 @@ Item {
             Column {
                 x: -Theme.pad
                 width: parent.width + 2 * Theme.pad
+                Rectangle {
+                    width: parent.width
+                    height: 1
+                    color: Theme.line
+                }
                 Repeater {
                     model: pane.desk.facts
                     UFact {
@@ -133,6 +138,7 @@ Item {
             left: parent.left
             right: parent.right
             top: scroller.bottom
+            topMargin: -1       // its line is that of the last fact
             bottom: parent.bottom
         }
         results: pane.desk.output

@@ -22,7 +22,7 @@ Item {
         objectName: "filter"
         anchors {
             left: parent.left
-            right: parent.right
+            leftMargin: Theme.pad - 8
             top: header.bottom
         }
         name: qsTr("Show")

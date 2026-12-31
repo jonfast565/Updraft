@@ -14,10 +14,18 @@ Item {
         id: head
         text: list.board.title
     }
+    Rectangle {
+        z: 1
+        anchors.bottom: parent.bottom
+        width: parent.width
+        height: 1
+        color: Theme.line
+    }
     Column {
         id: body
         anchors.top: head.bottom
         width: parent.width
+        bottomPadding: asked.visible ? 0 : 7
         ToneNote {
             objectName: "helpNote"
             x: Theme.pad
@@ -26,6 +34,7 @@ Item {
             tone: 5
         }
         UList {
+            id: asked
             objectName: "helpRequests"
             visible: count > 0
             bottomMargin: 0

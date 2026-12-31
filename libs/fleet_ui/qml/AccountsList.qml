@@ -15,37 +15,16 @@ Item {
         seek.selectAll();
         return true;
     }
-    Item {
+    UHeader {
         id: header
-        width: parent.width
-        height: Theme.header
-        UText {
-            id: heading
-            x: Theme.pad
-            anchors.verticalCenter: parent.verticalCenter
-            text: qsTr("Accounts")
-            font.pixelSize: Theme.title
-            font.weight: Font.Bold
-            Accessible.role: Accessible.Heading
-            Accessible.name: text
-        }
-        UInfo {
-            anchors {
-                left: heading.right
-                leftMargin: 4
-                verticalCenter: parent.verticalCenter
-            }
+        text: qsTr("Accounts")
+        beside: UInfo {
             about: qsTr("accounts")
             article: "accounts-and-roles"
             words: qsTr("Who may sign in to the fleet server. Who may approve is under Keys.")
         }
         UButton {
             objectName: "addAccount"
-            anchors {
-                right: parent.right
-                rightMargin: 6
-                verticalCenter: parent.verticalCenter
-            }
             text: qsTr("Add…")
             Accessible.name: qsTr("Add an account")
             enabled: side.desk.state !== AccountsDesk.Loading && side.desk.state !== AccountsDesk.Failed
@@ -56,10 +35,7 @@ Item {
     UField {
         id: seek
         objectName: "accountSearch"
-        anchors {
-            top: header.bottom
-            topMargin: 4
-        }
+        anchors.top: header.bottom
         x: Theme.pad
         width: parent.width - 2 * x
         placeholderText: qsTr("Search")

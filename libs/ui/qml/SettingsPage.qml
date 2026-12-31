@@ -28,8 +28,8 @@ FocusScope {
         Flow {
             x: Theme.pad
             width: parent.width - 2 * x
-            topPadding: 8
-            bottomPadding: 4
+            topPadding: 6
+            bottomPadding: 6
             spacing: 8
             UText {
                 height: Theme.control
@@ -76,8 +76,7 @@ FocusScope {
         UChoice {
             objectName: "settingsFilter"
             visible: page.there
-            x: Theme.pad
-            width: parent.width - 2 * x
+            x: Theme.pad - 8
             part: "filter"
             name: qsTr("Show")
             options: [qsTr("All"), qsTr("Set here"), qsTr("From the fleet"), qsTr("Kept here")]

@@ -17,26 +17,11 @@ Item {
     }
     readonly property bool onSchedules: desk.view === RolloutsDesk.Schedules
     readonly property int waiting: desk.commands.waiting.count
-    Item {
+    UHeader {
         id: header
-        width: parent.width
-        height: Theme.header
-        UText {
-            x: Theme.pad
-            anchors.verticalCenter: parent.verticalCenter
-            text: qsTr("Rollouts")
-            font.pixelSize: Theme.title
-            font.weight: Font.Bold
-            Accessible.role: Accessible.Heading
-            Accessible.name: text
-        }
+        text: qsTr("Rollouts")
         UButton {
             objectName: "newRollout"
-            anchors {
-                right: parent.right
-                rightMargin: 6
-                verticalCenter: parent.verticalCenter
-            }
             text: qsTr("New…")
             Accessible.name: qsTr("New staged rollout")
             why: side.desk.staged.whyNot

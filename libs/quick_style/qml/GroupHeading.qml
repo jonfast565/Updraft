@@ -6,7 +6,7 @@ UText {
     leftPadding: Theme.pad
     topPadding: 8
     bottomPadding: 3
-    font.pixelSize: Theme.small
+    font.pixelSize: Theme.body
     font.weight: Font.DemiBold
     color: Theme.muted
     Accessible.role: Accessible.Heading

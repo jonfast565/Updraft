@@ -60,7 +60,6 @@ Item {
                     Accessible.description: sorted ? table.down ? qsTr("Sorted, largest first") : qsTr("Sorted, smallest first") : ""
                     contentItem: UText {
                         text: heading.text + (heading.sorted ? table.down ? " ↓" : " ↑" : "")
-                        font.pixelSize: Theme.small
                         font.weight: Font.DemiBold
                         color: heading.sorted ? Theme.ink : Theme.muted
                         verticalAlignment: Text.AlignVCenter

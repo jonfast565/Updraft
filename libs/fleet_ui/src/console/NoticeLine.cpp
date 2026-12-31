@@ -12,20 +12,8 @@ using ui_style::Tone;
 
 NoticeLine::NoticeLine(ConsoleDesk& desk)
     : m_desk(desk),
-      m_core(desk.core()),
-      m_goodNews(&desk)
-{
-    m_goodNews.setObjectName(QStringLiteral("goodNews"));
-    m_goodNews.setSingleShot(true);
-    m_goodNews.setInterval(15000);
-
-    const auto close = [this]
-    {
-        say({});
-    };
-
-    QObject::connect(&m_goodNews, &QTimer::timeout, &m_desk, close);
-}
+      m_core(desk.core())
+{}
 
 void NoticeLine::say(const Message& m)
 {
@@ -37,15 +25,6 @@ void NoticeLine::say(const Message& m)
     }
 
     m_message = m.text.isEmpty() ? Message() : m;
-
-    if (m_message.tone == Tone::Success)
-    {
-        m_goodNews.start();
-    }
-    else
-    {
-        m_goodNews.stop();
-    }
 
     emit m_desk.messageChanged();
 }

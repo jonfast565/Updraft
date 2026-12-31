@@ -14,41 +14,24 @@ Item {
         search.selectAll();
         return true;
     }
-    Item {
+    UHeader {
         id: header
-        width: parent.width
-        height: Theme.header
-        UText {
-            x: Theme.pad
-            anchors.verticalCenter: parent.verticalCenter
-            text: qsTr("Compliance")
-            font.pixelSize: Theme.title
-            font.weight: Font.Bold
-            Accessible.role: Accessible.Heading
-            Accessible.name: text
+        text: qsTr("Compliance")
+        edge: 6
+        UButton {
+            objectName: "addRule"
+            text: qsTr("Add…")
+            Accessible.name: qsTr("Add a rule")
+            enabled: side.desk.whyNot === ""
+            why: side.desk.whyNot
+            onClicked: side.desk.add()
         }
-        Row {
-            anchors {
-                right: parent.right
-                rightMargin: 6
-                verticalCenter: parent.verticalCenter
-            }
-            spacing: 2
-            UButton {
-                objectName: "addRule"
-                text: qsTr("Add…")
-                Accessible.name: qsTr("Add a rule")
-                enabled: side.desk.whyNot === ""
-                why: side.desk.whyNot
-                onClicked: side.desk.add()
-            }
-            UIconButton {
-                id: more
-                objectName: "moreRules"
-                text: qsTr("More about the rules")
-                glyph: UIcon.More
-                onClicked: menu.popup(more, 0, more.height)
-            }
+        UIconButton {
+            id: more
+            objectName: "moreRules"
+            text: qsTr("More about the rules")
+            glyph: UIcon.More
+            onClicked: menu.popup(more, 0, more.height)
         }
         UMenu {
             id: menu

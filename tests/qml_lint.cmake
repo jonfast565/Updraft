@@ -40,6 +40,10 @@ foreach(f IN LISTS files)
   if(text MATCHES "Font\\.Bold")
     message(SEND_ERROR "${f}: only a title is bold, the rest that stands out is Font.DemiBold")
   endif()
+  # Small type is for what goes with a text. What stands out in it is a mark or a state, never the heading of rows.
+  if(NOT name MATCHES "^(UBadge|NavItem|UCalendar|FleetSidebar|AgentSidebar)\\.qml$" AND text MATCHES "Theme\\.(small|fine)[^{}]*(Font\\.DemiBold|Accessible\\.(Heading|ColumnHeader))|(Font\\.DemiBold|Accessible\\.(Heading|ColumnHeader))[^{}]*Theme\\.(small|fine)")
+    message(SEND_ERROR "${f}: a heading is not smaller than what it is over: Theme.body or larger")
+  endif()
   # An id wins over a property of the same name, and a binding then reads the item without a word from qmllint.
   file(READ "${f}" text)
   string(REGEX REPLACE "//[^\n]*" "" text "${text}")

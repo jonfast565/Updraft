@@ -88,15 +88,12 @@ FocusScope {
             FindBar {
                 id: finder
                 width: parent.width
-                anchors.bottom: said.top
+                anchors.bottom: status.top
                 pad: script
             }
-            UBanner {
-                id: said
+            UToast {
                 objectName: "editorSaid"
-                width: parent.width
-                height: visible ? implicitHeight : 0
-                anchors.bottom: status.top
+                anchors.topMargin: script.y + 8     // the toolbar stays free
                 text: view.desk.said
                 tone: view.desk.saidTone
                 onDismissed: view.desk.dismiss()

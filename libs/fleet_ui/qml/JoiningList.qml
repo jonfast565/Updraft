@@ -11,26 +11,11 @@ Item {
         seek.forceActiveFocus(Qt.ShortcutFocusReason);
         seek.selectAll();
     }
-    Item {
+    UHeader {
         id: header
-        width: parent.width
-        height: Theme.header
-        UText {
-            x: Theme.pad
-            anchors.verticalCenter: parent.verticalCenter
-            text: qsTr("Machines")
-            font.pixelSize: Theme.title
-            font.weight: Font.Bold
-            Accessible.role: Accessible.Heading
-            Accessible.name: text
-        }
+        text: qsTr("Machines")
         UButton {
             objectName: "newCode"
-            anchors {
-                right: parent.right
-                rightMargin: 6
-                verticalCenter: parent.verticalCenter
-            }
             text: qsTr("New code…")
             enabled: side.desk.whyNotCode === ""
             why: side.desk.whyNotCode

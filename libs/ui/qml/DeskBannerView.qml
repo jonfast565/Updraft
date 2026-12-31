@@ -52,6 +52,10 @@ Window {
     Rectangle {
         anchors.fill: parent
         color: "#b42318"
+        border {
+            width: 1
+            color: "#7a1a12"
+        }
         MouseArea {   // it can be moved off what it covers
             anchors.fill: parent
             onPressed: view.banner.grab()

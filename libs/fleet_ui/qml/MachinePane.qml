@@ -16,7 +16,7 @@ Item {
     Column {
         id: head
         x: Theme.pad
-        y: 9
+        y: 10
         width: parent.width - 2 * x
         spacing: 6
         Item {
@@ -240,7 +240,8 @@ Item {
             top: head.bottom
             topMargin: 6
         }
-        width: parent.width
+        x: Theme.pad - 8
+        width: parent.width - x
         name: qsTr("About this machine")
         readonly property var shown: [MachineDetail.Summary, MachineDetail.Software, MachineDetail.Compliance, ...(pane.one.accounts.told ? [MachineDetail.Accounts] : []), MachineDetail.History, ...(pane.one.vms.total > 0 ? [MachineDetail.Vms] : [])]
         options: shown.map(tab => [qsTr("Summary"), qsTr("Software"), pane.one.failing > 0 ? qsTr("Compliance (%1)").arg(pane.one.failing) : qsTr("Compliance"), qsTr("Accounts"), qsTr("History"), qsTr("Virtual machines")][tab])

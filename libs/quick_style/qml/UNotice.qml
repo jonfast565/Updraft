@@ -21,6 +21,16 @@ Window {
     maximumWidth: wide
     minimumHeight: tall
     maximumHeight: tall
+    // It comes up over other programs' windows, which can have the same colour.
+    Rectangle {
+        width: notice.wide
+        height: notice.tall
+        color: "transparent"
+        border {
+            width: 1
+            color: Theme.edge
+        }
+    }
     Item {
         id: body
         x: 16

@@ -103,7 +103,7 @@ Item {
         id: line
         anchors.top: source.bottom
         width: parent.width
-        height: 1
+        height: pane.record ? 1 : 0     // the tabs have one
         color: Theme.line
     }
     ListView {

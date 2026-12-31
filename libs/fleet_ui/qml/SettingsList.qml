@@ -6,16 +6,10 @@ import Updraft.Style
 Item {
     id: side
     required property SettingsDesk desk
-    UText {
+    UHeader {
         id: header
-        x: Theme.pad
-        height: Theme.header
-        verticalAlignment: Text.AlignVCenter
         text: qsTr("Settings")
-        font.pixelSize: Theme.title
-        font.weight: Font.Bold
-        Accessible.role: Accessible.Heading
-        Accessible.name: text
+        lined: true
     }
     UList {
         objectName: "sections"
@@ -35,11 +29,6 @@ Item {
             required tone
             objectName: "section-" + key
             selected: key === (ListView.view as UList)?.chosen
-        }
-        Rectangle {
-            width: parent.width
-            height: 1
-            color: Theme.line
         }
     }
 }

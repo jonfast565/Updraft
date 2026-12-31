@@ -241,7 +241,6 @@ Item {
                             id: said
                             anchors.verticalCenter: parent.verticalCenter
                             text: head.text
-                            font.pixelSize: Theme.small
                             font.weight: Font.DemiBold
                             color: head.sorts || head.hovered ? Theme.ink : Theme.muted
                             wrapMode: Text.NoWrap

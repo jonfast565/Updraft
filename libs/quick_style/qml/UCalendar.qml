@@ -94,6 +94,7 @@ FocusScope {
                             text: modelData
                             color: Theme.muted
                             font.pixelSize: Theme.small
+                            font.weight: Font.DemiBold
                             Accessible.ignored: true
                         }
                     }

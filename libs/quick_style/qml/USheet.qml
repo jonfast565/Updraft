@@ -70,7 +70,7 @@ T.Dialog {
     background: Rectangle {
         color: Theme.raised
         border.width: 1
-        border.color: Theme.line
+        border.color: Theme.edge
     }
     contentItem: Column {
         id: body

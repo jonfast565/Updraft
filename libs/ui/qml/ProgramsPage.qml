@@ -19,7 +19,7 @@ FocusScope {
     Row {
         id: head
         x: Theme.pad
-        y: 8
+        y: 6
         spacing: 8
         UText {
             height: Theme.control

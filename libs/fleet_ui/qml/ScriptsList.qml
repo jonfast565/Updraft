@@ -14,26 +14,11 @@ Item {
         search.selectAll();
         return true;
     }
-    Item {
+    UHeader {
         id: header
-        width: parent.width
-        height: Theme.header
-        UText {
-            x: Theme.pad
-            anchors.verticalCenter: parent.verticalCenter
-            text: qsTr("Scripts")
-            font.pixelSize: Theme.title
-            font.weight: Font.Bold
-            Accessible.role: Accessible.Heading
-            Accessible.name: text
-        }
+        text: qsTr("Scripts")
         UButton {
             objectName: "newScript"
-            anchors {
-                right: parent.right
-                rightMargin: 6
-                verticalCenter: parent.verticalCenter
-            }
             text: qsTr("New")
             Accessible.name: qsTr("New script")
             enabled: side.desk.whyNot === ""

@@ -6,11 +6,16 @@ Rectangle {
     property string text
     property int tone: 1
     property string action
+    property real air: 3     // over and under the text
     signal dismissed
     signal triggered
     visible: text !== ""
-    implicitHeight: row.implicitHeight + 4
+    implicitHeight: row.implicitHeight + 2 * air
     color: Theme.tints[tone]
+    border {
+        width: 1
+        color: Theme.tones[tone]
+    }
     Accessible.role: Accessible.AlertMessage
     Accessible.name: text
     Item {
@@ -26,7 +31,7 @@ Rectangle {
         UIcon {
             id: mark
             anchors.verticalCenter: parent.verticalCenter
-            name: banner.tone >= 4 ? UIcon.Alert : UIcon.Info
+            name: banner.tone >= 4 ? UIcon.Alert : banner.tone === 3 ? UIcon.Check : UIcon.Info
             color: Theme.tones[banner.tone]
         }
         USelectable {

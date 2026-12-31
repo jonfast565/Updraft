@@ -28,6 +28,11 @@ Column {
         Accessible.role: Accessible.StaticText
         Accessible.name: text
     }
+    Rectangle {
+        width: parent.width
+        height: 1
+        color: Theme.line
+    }
     Repeater {
         model: page.desk.kinds
         Column {
@@ -37,13 +42,8 @@ Column {
             required property string hint
             required property bool wanted
             width: page.width
-            bottomPadding: 4
+            topPadding: 4
             spacing: 4
-            Rectangle {
-                width: parent.width
-                height: 1
-                color: Theme.line
-            }
             USwitch {
                 objectName: "notify:" + kind.key
                 x: Theme.pad
@@ -54,6 +54,11 @@ Column {
                 checked: kind.wanted
                 Keys.onReturnPressed: click()
                 onToggled: page.desk.set(kind.key, checked)
+            }
+            Rectangle {
+                width: parent.width
+                height: 1
+                color: Theme.line
             }
         }
     }

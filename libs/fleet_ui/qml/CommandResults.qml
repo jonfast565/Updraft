@@ -21,7 +21,6 @@ Item {
         width: list.width - 2 * x
         text: view.results.heading
         color: Theme.muted
-        font.pixelSize: Theme.small
         font.weight: Font.DemiBold
     }
     UList {

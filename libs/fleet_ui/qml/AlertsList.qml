@@ -36,10 +36,18 @@ Item {
             onClicked: list.desk.acknowledgeAll()
         }
     }
+    Rectangle {
+        z: 1
+        anchors.bottom: parent.bottom
+        width: parent.width
+        height: 1
+        color: Theme.line
+    }
     Column {
         id: body
         anchors.top: head.bottom
         width: parent.width
+        bottomPadding: open.visible ? 0 : 7
         ToneNote {
             objectName: "alertsNote"
             x: Theme.pad

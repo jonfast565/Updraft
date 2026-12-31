@@ -1,7 +1,7 @@
 // +--------------------------------------------------------------------------------------------------+
 // | File:        NoticeLine.h                                                                        |
-// | Description: The one message at a time over the pages: what went well goes by itself, what went  |
-// |              wrong stays until it is closed.                                                     |
+// | Description: The one message at a time over the pages: what went well goes by itself (UToast),   |
+// |              what went wrong stays until it is closed.                                           |
 // | Author:      Jonathan Fast                                                                       |
 // | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
@@ -9,7 +9,6 @@
 #include "updraft/ui_style/Theme.h"
 
 #include <QString>
-#include <QTimer>
 
 namespace updraft::fleet_ui
 {
@@ -17,7 +16,8 @@ namespace updraft::fleet_ui
 class ConsoleCore;
 class ConsoleDesk;
 
-// The one message at a time over the pages: what went well goes by itself, what went wrong stays until it is closed.
+// The one message at a time over the pages: what went well goes by itself (UToast), what went wrong stays until it is
+// closed.
 class NoticeLine
 {
 public:
@@ -52,7 +52,6 @@ private:
     ConsoleDesk& m_desk;
     ConsoleCore* m_core;
     Message m_message;
-    QTimer m_goodNews; // takes a success away again
 };
 
 } // namespace updraft::fleet_ui

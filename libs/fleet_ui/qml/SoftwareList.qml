@@ -20,38 +20,18 @@ Item {
             (side.desk.view === SoftwareDesk.Installed ? installed : catalogue).find();
         }
     }
-    Item {
+    UHeader {
         id: header
-        width: parent.width
-        height: Theme.header
-        UText {
-            x: Theme.pad
-            anchors.verticalCenter: parent.verticalCenter
-            text: qsTr("Software")
-            font.pixelSize: Theme.title
-            font.weight: Font.Bold
-            Accessible.role: Accessible.Heading
-            Accessible.name: text
-        }
+        text: qsTr("Software")
         UButton {
             objectName: "openIde"
             kind: "quiet"
-            anchors {
-                right: add.left
-                rightMargin: 2
-                verticalCenter: parent.verticalCenter
-            }
             text: qsTr("Script IDE")
             onClicked: side.ideAsked()
         }
         UButton {
             id: add
             objectName: "addSoftware"
-            anchors {
-                right: parent.right
-                rightMargin: 6
-                verticalCenter: parent.verticalCenter
-            }
             text: qsTr("Add…")
             Accessible.name: qsTr("Add software")
             enabled: !side.adding
@@ -76,7 +56,7 @@ Item {
         objectName: "viewsNarrow"
         anchors.top: header.bottom
         x: Theme.pad
-        width: side.width - x - (fresh.visible ? fresh.width + 8 : 0) - 6
+        width: side.width - x - (fresh.visible ? fresh.width + 14 : x)
         visible: !side.tabs
         model: side.places
         currentIndex: side.desk.view

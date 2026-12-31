@@ -2,7 +2,7 @@
 // | File:        Theme.h                                                                             |
 // | Description: The colours, sizes and speeds every Qt Quick window is drawn with.                  |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/quick_style/Palette.h"
@@ -52,8 +52,8 @@ class UPDRAFT_QUICK_STYLE_EXPORT Theme : public QObject
     // The sizes of text, and there are no others. Titles are bold, whatever else stands out is semi-bold.
     Q_PROPERTY(int fine READ fine CONSTANT FINAL) // fine print under a sidebar: version, server, time
     Q_PROPERTY(
-        int small READ small CONSTANT FINAL)      // what goes with a text: second lines, group headings, hints, badges
-    Q_PROPERTY(int body READ body CONSTANT FINAL) // text, controls, names in lists, headings within a page
+        int small READ small CONSTANT FINAL)      // what goes with a text: second lines, hints, badges; never a heading
+    Q_PROPERTY(int body READ body CONSTANT FINAL) // text, controls, names in lists, headings of groups and columns
     Q_PROPERTY(int title READ title CONSTANT FINAL)       // the name of a page or a sheet
     Q_PROPERTY(int display READ display CONSTANT FINAL)   // the figures of the overview
     Q_PROPERTY(int control READ control CONSTANT FINAL)   // the height of a button or a field

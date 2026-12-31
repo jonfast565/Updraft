@@ -272,7 +272,7 @@ CommandLine FleetCommand::options()
         .add({ "limit", "n", "audit: at most this many entries (1 to 500)", "" })
         .add({ "two-people", "", "push: leave the command waiting until a second person has approved it", "" })
         .add({ "yes", "", "approve, deny: do not ask", "" })
-        .positionals(1, 2, "status|machines|compliance|push|pending|cosign|decline|output|runs|installs|audit");
+        .positionals(1, 2, "status|machines|compliance|push|pending|approve|deny|output|runs|installs|audit");
     TimesOption::add(&line);
     MessageOption::add(&line);
     TrustOption::add(&line);

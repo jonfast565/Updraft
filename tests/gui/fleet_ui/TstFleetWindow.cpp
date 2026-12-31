@@ -277,6 +277,8 @@ public:
 
         const int all = desk->rows()->count();
 
+        world.desk()->dismiss(); // it floats over the switch
+        QuickLook::settle();
         REQUIRE(QuickLook::click(window, "problemsOnly"));
         REQUIRE((desk->rows()->count() > 0 && desk->rows()->count() < all));
         world.type("activitySearch", "nothing like it");
@@ -404,8 +406,8 @@ public:
         UPDRAFT_COMPARE(world.machines()->list()->chosen(), QStringList{ FleetWindowWorld::kSilent });
     }
 
-    // With a machine open beside the list, a message covers neither.
-    void aMessageCoversNoRow()
+    // It floats in the top right corner: nothing moves under the pointer, and no row is under it.
+    void aMessageFloatsAtTheTop()
     {
         FleetWindowWorld world;
 
@@ -414,25 +416,27 @@ public:
         QuickLook::settle();
         world.clickRow(FleetWindowWorld::kLow);
 
-        const double before = QuickLook::item(world.w(), "search")->mapToScene(QPointF()).y();
+        const auto place = [&world](const char* name)
+        {
+            const QQuickItem* item = QuickLook::item(world.w(), name);
+
+            REQUIRE(item);
+
+            return item->mapRectToScene(QRectF(0, 0, item->width(), item->height()));
+        };
+
+        const QRectF search = place("search");
+        const QRectF list = place("machines");
 
         world.core.showNotice("Something happened.", ui_style::Tone::Success);
         QuickLook::settle();
 
-        const QQuickItem* said = QuickLook::item(world.w(), "message");
-        const QQuickItem* search = QuickLook::item(world.w(), "search");
-        const QQuickItem* name = QuickLook::item(world.w(), "machineName");
+        const QRectF said = place("message");
 
-        REQUIRE((said && search && name && said->height() > 0));
-
-        const double over = said->mapToScene(QPointF()).y();
-
-        REQUIRE((search->mapToScene(QPointF()).y() == before &&
-                 over > name->mapToScene(QPointF()).y())); // nothing moved under the pointer
-
-        const QQuickItem* list = QuickLook::item(world.w(), "machines");
-
-        REQUIRE((list && list->mapToScene(QPointF(0, list->height())).y() <= over));
+        REQUIRE((place("search") == search && place("machines") == list));
+        REQUIRE((said.height() > 0 && said.bottom() <= list.top()));
+        REQUIRE((said.right() < world.w()->width() && said.right() > world.w()->width() - 20));
+        QuickLook::snapBoth(world.w(), "message-floats");
     }
 
     void goodNewsGoesAndBadNewsStays()
@@ -440,16 +444,25 @@ public:
         FleetWindowWorld world;
 
         world.enter("oscar");
-
-        auto* timer = world.desk()->findChild<QTimer*>("goodNews");
-
         world.core.showNotice("Something happened.", ui_style::Tone::Success);
-        REQUIRE((timer && timer->isActive() && timer->interval() >= 10000)); // long enough to read
-        world.core.showNotice("The server said no.", ui_style::Tone::Danger);
-        REQUIRE(!timer->isActive());
-        world.core.showNotice("Something happened.", ui_style::Tone::Success);
-        timer->start(1);
+        QuickLook::settle();
+
+        QQuickItem* said = QuickLook::item(world.w(), "message");
+
+        REQUIRE((said && said->property("lasts").toInt() >= 10000)); // long enough to read
+
+        const QPoint on = said->mapToScene(QPointF(said->width() / 2, said->height() / 2)).toPoint();
+
+        QTest::mouseMove(world.w(), on);
+        QuickLook::settle();
+        said->setProperty("lasts", 1);
+        test::Wait::wait(200);
+        REQUIRE(!world.desk()->message().isEmpty()); // somebody reads it
+        QTest::mouseMove(world.w(), QPoint(20, on.y() + 300));
         UPDRAFT_TRY(world.desk()->message().isEmpty(), 5000);
+        world.core.showNotice("The server said no.", ui_style::Tone::Danger);
+        test::Wait::wait(200);
+        REQUIRE(!world.desk()->message().isEmpty());
     }
 
     void aNewFleetSaysWhatToDoFirst()
@@ -1890,7 +1903,7 @@ UPDRAFT_CASE(TstFleetWindow, theServerIsToldWhomToTell)
 UPDRAFT_CASE(TstFleetWindow, whatHappenedHereAndOnTheServer)
 UPDRAFT_CASE(TstFleetWindow, theOverviewLeadsToTheMachines)
 UPDRAFT_CASE(TstFleetWindow, severalAreChosenAndStayChosen)
-UPDRAFT_CASE(TstFleetWindow, aMessageCoversNoRow)
+UPDRAFT_CASE(TstFleetWindow, aMessageFloatsAtTheTop)
 UPDRAFT_CASE(TstFleetWindow, goodNewsGoesAndBadNewsStays)
 UPDRAFT_CASE(TstFleetWindow, aNewFleetSaysWhatToDoFirst)
 UPDRAFT_CASE(TstFleetWindow, anAdminSeesWhatIsLeft)
