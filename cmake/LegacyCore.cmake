@@ -88,7 +88,7 @@ target_include_directories(legacy_zlib PUBLIC "${UPDRAFT_ROOT}/libs/legacy/cross
 target_compile_definitions(legacy_zlib PUBLIC Z_SOLO)   # no memory functions or files of its own
 
 set(_core "")
-foreach(_f IN ITEMS Decimal Json Parser Writer Grammar Version VersionRange BuildVersion Text CaseMap TextCase Base32 Base64Url BitDigits BitReader Time CTime LocalDateTime LocalTime Zone Chars Reference Url Redirect Crypto Sha256 Sha256File ClassicMacPaths PathBuilder PosixPaths RiscOsPaths WindowsPaths)
+foreach(_f IN ITEMS Decimal Json Parser Writer Grammar Version VersionRange BuildVersion Text CaseMap TextCase Base32 Base64Url BitDigits BitReader Time CTime LocalDateTime LocalTime Zone Chars Reference Url RegistryKey Redirect Crypto Sha256 Sha256File ClassicMacPaths PathBuilder PosixPaths RiscOsPaths WindowsPaths)
   list(APPEND _core "${UPDRAFT_ROOT}/libs/base/src/${_f}.cpp")
 endforeach()
 foreach(_f IN ITEMS AcceptedSerials AccountReport AssignedRecord AssignedSoftware Catalog CatalogReader CatalogText Grant GrantNumbers CatalogKeeper EnrolCode InstallGate InstallPermit Clock InstallSchedule MaintenanceWindow MachineKey MachineProof MachineName ComputerDetails DiskReport FleetAdvice HelpRequest HelpState SettingsFile SettingsKeeper Check InstallerSpec Manifest PackageParser PackagePolicy Policy ProductParser ResolveContext PolicyTarget Rollout RootChain SealedLetter SealedFiles SealedOutput SealedPost SettingsSchema KeyFingerprint Signature Signatures ApproverLabel SoftwareIcon SoftwareOffer GoingBack StepBack Trust Account AccountCertificate Right TrustFile TrustFileReader UndoRule SystemItem SystemItems SystemRecord SystemState SystemKeeper ReportTables SystemReport SystemWords)

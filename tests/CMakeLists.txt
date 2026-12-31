@@ -233,6 +233,9 @@ add_test(NAME widget_lint COMMAND ${CMAKE_COMMAND} -DSRC=${PROJECT_SOURCE_DIR} -
 add_test(NAME qt_free_lint COMMAND ${CMAKE_COMMAND} -DSRC=${PROJECT_SOURCE_DIR} -P ${CMAKE_CURRENT_SOURCE_DIR}/qt_free_lint.cmake)
 find_package(Python3 COMPONENTS Interpreter)
 if(Python3_Interpreter_FOUND)
+  if(NOT WIN32)
+    add_test(NAME legacy_core_lint COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/legacy_core_lint.py ${PROJECT_SOURCE_DIR} ${CMAKE_BINARY_DIR} ${CMAKE_NM})
+  endif()
   add_test(NAME msvc_lint COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/msvc_lint.py ${PROJECT_SOURCE_DIR})
   add_test(NAME release_check COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/release_check_test.py)
   if(NOT WIN32 AND TARGET updraftctl)   # the scripts of tools/release run on a Mac
