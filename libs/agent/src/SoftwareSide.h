@@ -6,6 +6,7 @@
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "fleet/FleetLink.h"
+#include "InstallOrders.h"
 #include "software/SoftwareHost.h"
 #include "updraft/agent/AgentEngine.h"
 
@@ -27,7 +28,7 @@ public:
 
     bool install(Chosen::By by, const std::string& product, const std::string& version, std::string* err) override
     {
-        return m_engine.installFor(by, product, version, err);
+        return m_engine.m_orders->take(by, product, version, err);
     }
 
     bool enqueue(const InstallSpec& spec, std::string* err) override { return m_engine.enqueue(spec, err); }

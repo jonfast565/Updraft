@@ -1,5 +1,7 @@
 #include "updraft/agent/AgentEngine.h"
 
+#include "updraft/agent/ReportOutbox.h"
+
 #include "updraft/agent/BundleRunner.h"
 #include "updraft/agent/Catalogue.h"
 #include "updraft/agent/CentralSettings.h"
@@ -38,10 +40,11 @@
 #include "fleet/SettingsRounds.h"
 #include "fleet/SystemDesk.h"
 #include "InstallGrants.h"
+#include "InstallOrders.h"
 #include "InstallSide.h"
-#include "Lookup.h"
 #include "PolicySide.h"
 #include "ReleaseSide.h"
+#include "SelfUpdateSide.h"
 #include "software/AssignedKeeper.h"
 #include "software/OwnWindow.h"
 #include "software/ProductList.h"
@@ -65,73 +68,35 @@
 #include "start/TaskStart.h"
 #include "start/TelemetryStart.h"
 #include "start/VmStart.h"
-#include "StateDbReportStore.h"
 #include "updraft/agent/AgentIo.h"
-#include "updraft/agent/Enrollment.h"
 #include "updraft/agent/GeneralCommands.h"
 #include "updraft/agent/InstallCommands.h"
 #include "updraft/agent/JobCommand.h"
 #include "updraft/agent/MachineCopy.h"
-#include "updraft/agent/NearbyPass.h"
-#include "updraft/agent/ReportFacts.h"
 #include "updraft/agent/ScriptThread.h"
 #include "updraft/agent/SessionCommands.h"
 #include "updraft/agent/SoftwareIcons.h"
-#include "updraft/agent/SoftwareOffers.h"
 #include "updraft/agent/SoftwarePortal.h"
-#include "updraft/agent/SystemLimits.h"
 #include "updraft/agent_config/AgentConfig.h"
 #include "updraft/agent_config/ProductConfig.h"
-#include "updraft/agent_install/CachedFile.h"
-#include "updraft/agent_install/HoldRule.h"
 #include "updraft/agent_install/InstallDesk.h"
 #include "updraft/agent_install/InstallJob.h"
 #include "updraft/agent_install/InstallSpec.h"
-#include "updraft/agent_install/OwnUpdate.h"
 #include "updraft/agent_install/PendingRelease.h"
 #include "updraft/agent_install/SelfUpdate.h"
 #include "updraft/agent_run/CommandReports.h"
-#include "updraft/agent_run/ExternalInstaller.h"
-#include "updraft/agent_run/ExternalResult.h"
 #include "updraft/agent_run/OpenPrograms.h"
 #include "updraft/agent_sessions/LiveSessions.h"
 #include "updraft/agent_work/NetbootDesk.h"
 #include "updraft/agent_work/PackageDesk.h"
 #include "updraft/agent_work/VmDesk.h"
-#include "updraft/base/Crypto.h"
-#include "updraft/base/Error.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Json.h"
-#include "updraft/base/LocalTime.h"
-#include "updraft/base/Os.h"
 #include "updraft/base/Platform.h"
-#include "updraft/base/Result.h"
-#include "updraft/base/Text.h"
 #include "updraft/base/Time.h"
 #include "updraft/base/TrustedPath.h"
-#include "updraft/base/Url.h"
-#include "updraft/fleet/CommandCodec.h"
-#include "updraft/fleet/VerifiedCommand.h"
 #include "updraft/github/ReleaseSource.h"
-#include "updraft/machine_care/FilePart.h"
-#include "updraft/machine_care/ManagedSystem.h"
-#include "updraft/machine_care/ServicePart.h"
-#include "updraft/machine_care/StoredValues.h"
-#include "updraft/machine_care/SystemParts.h"
-#include "updraft/machine_care/SystemServices.h"
-#include "updraft/machine_facts/ComputerProbe.h"
-#include "updraft/machine_facts/TelemetryCollector.h"
-#include "updraft/model/Artifact.h"
-#include "updraft/model/InstallGate.h"
-#include "updraft/model/InstallPermit.h"
 #include "updraft/model/Policy.h"
-#include "updraft/model/PolicyTarget.h"
-#include "updraft/model/RootChain.h"
-#include "updraft/os_packages/PackageManagers.h"
-#include "updraft/settings/OwnSettings.h"
-#include "updraft/terminal/Pty.h"
-#include "updraft/uds/Journal.h"
-#include "updraft/uds/StateJournalSink.h"
 #include "work/CollectWork.h"
 #include "work/FetchWork.h"
 #include "work/InstallJobWork.h"
@@ -166,7 +131,8 @@ AgentEngine::AgentEngine(AgentConfig config, AgentIo io)
       m_client(m_config.github, *m_http),
       m_voice(m_config, m_db),
       m_timer(*m_scheduler),
-      m_selfUpdate(std::make_unique<SelfUpdate>(m_config, m_db, *m_scheduler, static_cast<SelfUpdate::Host&>(*this))),
+      m_selfUpdateSide(std::make_unique<SelfUpdateSide>(*this)),
+      m_selfUpdate(std::make_unique<SelfUpdate>(m_config, m_db, *m_scheduler, *m_selfUpdateSide)),
       m_openTimer(*m_scheduler),
       m_metered(std::move(io.metered)),
       m_relay(std::move(io.relay)),
@@ -177,6 +143,16 @@ AgentEngine::AgentEngine(AgentConfig config, AgentIo io)
     makeSettings();
     makeSoftware();
     makeInbox();
+    m_orders = std::make_unique<InstallOrders>(InstallOrders::Around
+    {
+        m_config,
+        m_db,
+        m_software->products(),
+        m_software->choices(),
+        m_installs,
+        m_policy,
+        m_releases
+    });
     m_grants = std::make_unique<InstallGrants>(m_config, m_voice, m_catalogue, m_software->products());
     m_fetches = FetchStart::make(*m_context, *m_http);
     makeSource();
@@ -505,12 +481,12 @@ void AgentEngine::serverAnswered(const base::Json& answer)
         m_self->advised(answer);
     }
 
+    m_link->renew(answer["certificate"]);
+
     if (m_sessions)
     {
         m_sessions->take(answer["tickets"]);
     }
-
-    m_link->renew(answer["certificate"]);
 }
 
 // A check that began after the hint has found what it was about; one that is under way may have looked too early. Every
@@ -716,7 +692,7 @@ bool AgentEngine::start(std::string* err)
     StartRepair(m_config, m_db, m_voice).interruptedJobs();
     m_software->choices().dropUnfinished();
     m_started = true;
-    rememberBadVersions();
+    m_orders->rememberFailures();
     startParts();
     m_timer.start(std::chrono::milliseconds(m_config.startupDelayMs));
     m_releases->start();
@@ -785,18 +761,6 @@ bool AgentEngine::restoreAccepted(std::string* err)
     return true;
 }
 
-void AgentEngine::rememberBadVersions()
-{
-    for (const ProductConfig& configured : m_config.products)
-    {
-        const std::string bad = m_db.setting("self.bad." + configured.name);
-        if (configured.self && !bad.empty())
-        {
-            m_installs->noteFailure(configured.name, bad); // an automatic self-rollback is not retried on its own
-        }
-    }
-}
-
 void AgentEngine::startParts()
 {
     m_selfUpdate->resume();
@@ -862,48 +826,6 @@ void AgentEngine::requestRestart(const std::string& product)
     if (m_restartHook)
     {
         m_restartHook(product);
-    }
-}
-
-void AgentEngine::selfUpdateLog(const std::string& level, const std::string& product, const std::string& message)
-{
-    record(level, product, message);
-}
-
-void AgentEngine::selfUpdateEvent(const std::string& name, const base::Json& params)
-{
-    emitEvent(name, params);
-}
-
-void AgentEngine::selfUpdateBadVersion(const std::string& product, const std::string& version)
-{
-    if (version.empty())
-    {
-        m_installs->forgetFailure(product);
-    }
-    else
-    {
-        m_installs->noteFailure(product, version);
-    }
-}
-
-void AgentEngine::selfUpdateSettled()
-{
-    m_voice.changed();
-
-    if (m_software->window().due())
-    {
-        m_openTimer.start(m_software->window().checkEvery()); // it closed for the version that runs now
-    }
-
-    if (m_started)
-    {
-        m_installs->pump();
-    }
-
-    if (std::exchange(m_checkWhenSettled, false))
-    {
-        checkNow();
     }
 }
 
@@ -1050,76 +972,7 @@ void AgentEngine::applyPolicy(const Policy& policy)
 
 bool AgentEngine::install(const std::string& product, const std::string& version, std::string* err)
 {
-    return installFor(Chosen::By::Person, product, version, err);
-}
-
-bool AgentEngine::installFor(Chosen::By by, const std::string& product, const std::string& version, std::string* err,
-                             const std::string& command)
-{
-    const auto rec = m_db.product(product);
-    const auto target = Version::parse(version);
-
-    if (!target)
-    {
-        if (err)
-        {
-            *err = "'" + version + "' is not a valid version";
-        }
-
-        return false;
-    }
-
-    if (const std::string why = m_installs->check().recalled(product, *target); !why.empty())
-    {
-        if (err)
-        {
-            *err = why;
-        }
-
-        return false;
-    }
-
-    if (m_installs->removing(product))
-    {
-        if (err)
-        {
-            *err = product + " is being removed";
-        }
-
-        return false;
-    }
-
-    if (const std::string why =
-            m_software->products().find(product) ? std::string() : m_software->choices().choose(product, by);
-        !why.empty())
-    {
-        if (err)
-        {
-            *err = why == "no-product" ? "unknown product '" + product + "'" : product + " cannot be installed: " + why;
-        }
-
-        return false;
-    }
-
-    m_installs->forgetFailure(product); // an explicit request overrides the failure back-off
-    m_db.setSetting("self.bad." + product, {});
-
-    std::string kind = "install";
-
-    if (rec && !rec->installedVersion.empty())
-    {
-        const auto cur = Version::parse(rec->installedVersion);
-
-        kind = cur && *target < *cur ? "rollback" : "update";
-    }
-
-    InstallSpec spec;
-    spec.product = product;
-    spec.version = target->toString();
-    spec.kind = kind;
-    spec.logId = command;
-
-    return enqueue(spec, err);
+    return m_orders->take(Chosen::By::Person, product, version, err);
 }
 
 bool AgentEngine::rollback(const std::string& product, const std::string& version, std::string* err)
@@ -1223,29 +1076,6 @@ void AgentEngine::onHandedOff(const std::string& product)
     m_voice.changed();
     requestRestart(product);
     idleWhenDone();
-}
-
-bool AgentEngine::stillWanted(const InstallSpec& spec) const
-{
-    if (!spec.undoes.empty())
-    {
-        return m_software->products().installed(spec.product) == spec.undoes;
-    }
-
-    if (!spec.automatic || !spec.prestage.empty() || spec.kind == "uninstall")
-    {
-        return true; // what is fetched ahead isn't installed yet
-    }
-
-    const auto policy = m_policy->stored();
-    const ProductConfig* pc = m_software->products().find(spec.product);
-
-    if (!policy || !pc)
-    {
-        return false;
-    }
-
-    return !m_releases->kindNow(*policy, *pc, spec.version).empty();
 }
 
 std::string AgentEngine::machineHash() const

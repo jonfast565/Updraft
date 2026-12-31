@@ -5,6 +5,7 @@
 // | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "InstallOrders.h"
 #include "updraft/agent/AgentEngine.h"
 #include "updraft/agent_install/InstallHost.h"
 #include "updraft/model/InstallPermit.h"
@@ -75,7 +76,7 @@ public:
         return m_engine.m_releases->isTarget(product, version);
     }
 
-    bool stillWanted(const InstallSpec& spec) const override { return m_engine.stillWanted(spec); }
+    bool stillWanted(const InstallSpec& spec) const override { return m_engine.m_orders->stillWanted(spec); }
 
     std::string verifyRelease(const std::string& bytes, const std::string& signature) const override
     {

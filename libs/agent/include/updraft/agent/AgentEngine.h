@@ -84,6 +84,7 @@ class CommandInbox;
 class CommandResults;
 class FleetLink;
 class InstallGrants;
+class InstallOrders;
 class MachineState;
 class NearbyDesk;
 class SettingsRounds;
@@ -104,11 +105,11 @@ class VmRunner;
 //   resolve -> download -> verify -> preflight -> install -> health check -> commit  (or automatic rollback).
 // Hostable by the daemon (updraftd) or in-process by the tray app. Single-threaded apart from the install
 // phase, which runs the UDS interpreter on a worker thread with its own database connection.
-class UPDRAFT_AGENT_EXPORT AgentEngine : private SelfUpdate::Host
+class UPDRAFT_AGENT_EXPORT AgentEngine
 {
 public:
     AgentEngine(AgentConfig config, AgentIo io);
-    ~AgentEngine() override;
+    virtual ~AgentEngine(); // tests derive from it
     AgentEngine(const AgentEngine&) = delete;
     AgentEngine& operator=(const AgentEngine&) = delete;
 
@@ -268,14 +269,12 @@ public:
 private:
     class CommandSide;
     class InstallSide;
+    class SelfUpdateSide;
     class PolicySide;
     class ReleaseSide;
     class SoftwareSide;
 
     AgentAnswers answers() const;
-
-    bool installFor(Chosen::By by, const std::string& product, const std::string& version, std::string* err,
-                    const std::string& command = {}); // the signed one that asked
 
     std::string dbPath() const { return m_config.stateDir + "/updraft.db"; }
 
@@ -289,16 +288,12 @@ private:
     bool openState(std::string* err);
     void checkIdentity();
     bool restoreAccepted(std::string* err);
-    void rememberBadVersions();
     void startParts();
     static bool refused(std::string* err, const std::string& why); // always false, for the caller to return
 
     void scheduleNext();
     void applyPolicy(const Policy& policy);
 
-    // While a job waited, another may have installed something newer, or the policy changed: what nobody chose is asked
-    // again before it starts.
-    bool stillWanted(const InstallSpec& spec) const;
     bool enqueue(const InstallSpec& spec, std::string* err);
     // What follows once the InstallDesk is done with a job.
     void onJobEnded(const InstallHost::Ended& end);
@@ -336,10 +331,6 @@ private:
     PackageRunner* packageWork() const; // null while there is nothing for it to do
     VmRunner* vmWork() const;           // null while vms are off
     void requestRestart(const std::string& product);
-    void selfUpdateLog(const std::string& level, const std::string& product, const std::string& message) override;
-    void selfUpdateEvent(const std::string& name, const base::Json& params) override;
-    void selfUpdateBadVersion(const std::string& product, const std::string& version) override;
-    void selfUpdateSettled() override;
 
     AgentConfig m_config;
     io::HttpClient& m_sharedHttp; // the host's; the outbox gets a scoped view of its own
@@ -361,10 +352,12 @@ private:
     std::unique_ptr<SystemDesk> m_system;     // keeps the operating system as set
     std::unique_ptr<SettingsRounds> m_rounds; // new settings, until they count
     std::unique_ptr<InstallGrants> m_grants;
+    std::unique_ptr<InstallOrders> m_orders;
     std::unique_ptr<CentralSettings> m_settings; // what the fleet decided for this machine
     io::Timer m_timer;
     std::unique_ptr<SoftwareSide> m_softwareSide;
     std::unique_ptr<SoftwareDesk> m_software; // what this machine has and what the catalogue offers it
+    std::unique_ptr<SelfUpdateSide> m_selfUpdateSide;
     std::unique_ptr<SelfUpdate> m_selfUpdate; // after the db and scheduler it uses
     io::Timer m_openTimer;                    // runs while an update waits for its application to be closed
     bool m_paused = false;

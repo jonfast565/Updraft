@@ -6,6 +6,7 @@
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "fleet/CommandInbox.h"
+#include "InstallOrders.h"
 #include "software/ProductList.h"
 #include "software/SoftwareChoices.h"
 #include "updraft/agent/AgentEngine.h"
@@ -41,7 +42,7 @@ public:
     {
         std::string err;
 
-        return m_engine.installFor(Chosen::By::Fleet, product, version, &err, command);
+        return m_engine.m_orders->take(Chosen::By::Fleet, product, version, &err, command);
     }
 
     bool rollback(const std::string& product, const std::string& version, const std::string& command) override
