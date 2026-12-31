@@ -14,10 +14,14 @@
 
 #include <QObject>
 
+#include <memory>
+
 namespace updraft::fleet_ui
 {
 
+class ChosenApprover;
 class ConsoleCore;
+class ListCheck;
 
 // Who may approve: the people and services of the trust file, the requests that wait, and how much needs a person.
 // Every change is a new trust file, so each one asks for the main key. The server only passes all this on: what this
@@ -85,6 +89,7 @@ public:
     Q_ENUM(Kind)
     using Pick = std::function<QString(bool save)>; // a file for what goes to the root's computer and comes back
     explicit ApproversDesk(ConsoleCore* core, QObject* parent = nullptr);
+    ~ApproversDesk() override;
 
     void setPick(Pick pick) { m_pick = std::move(pick); }
 
@@ -96,7 +101,7 @@ public:
 
     RowsModel* list() { return &m_list; }
 
-    QString chosen() const { return m_chosen; }
+    QString chosen() const;
 
     void setChosen(const QString& key);
 
@@ -104,7 +109,7 @@ public:
 
     QString problem() const { return m_work.problem(); }
 
-    QString doubt() const { return m_doubt; }
+    QString doubt() const;
 
     QString whyNot() const;
 
@@ -114,7 +119,7 @@ public:
     QString whyNotRenew() const;
     int kind() const;
 
-    RowsModel* late() { return &m_late; }
+    RowsModel* late();
 
     QString moreLate() const;
     QString name() const;
@@ -122,7 +127,7 @@ public:
     int aboutTone() const;
     QString advice() const;
 
-    RowsModel* facts() { return &m_facts; }
+    RowsModel* facts();
 
     QString grantText() const;
     QString whyNotGrant() const;
@@ -211,42 +216,25 @@ private:
     QString listedKey(const QJsonObject& account) const;
     void show();
     void look(); // for what is chosen
-    QList<QVariantMap> fleetRows() const;
-    QList<QVariantMap> requestRows() const;
-    QList<QVariantMap> approverRows(Account::Kind kind) const;
-    static QVariantMap approverRow(const Account& account);
-    std::optional<certs::Renewal> chosenRequest() const;
-    std::optional<Account> chosenAccount() const;
-    void check();
 
     int present() const { return m_work.file() ? ApproverChange::modeOf(*m_work.file()) : -1; }
 
     void ask(ApproverChange change);
-    void put(const QList<QPair<QString, QString>>& facts);
-    void putRequest();
     void measure();
-    void putReach();
-    void putApprover();
-    certs::Renewal::State requestState() const;
-    static bool proven(certs::Renewal::State s);
-    QString waitsAs(certs::Renewal::State s) const;
+    void offerMachines();
+
     ConsoleCore* m_core;
     ApprovalsDesk m_work;
-    void offerMachines();
     RightsForm m_rights;
     RootKeyForm m_root;
     RowsModel m_list;
-    RowsModel m_facts;
-    RowsModel m_late;
     fleet::TrustReach m_reach;
+    std::unique_ptr<ListCheck> m_check;
+    std::unique_ptr<ChosenApprover> m_chosen;
     Pick m_pick;
-    QString m_chosen;
-    QString m_doubt;
     QString m_newName;
     bool m_forAutomation = false; // the new name
-    std::optional<certs::Renewal> m_request;
-    std::optional<Account> m_account;
-    std::optional<int> m_mode; // picked, and not approved yet
+    std::optional<int> m_mode;    // picked, and not approved yet
 };
 
 } // namespace updraft::fleet_ui
