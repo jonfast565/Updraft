@@ -3,10 +3,10 @@
 // | Description: Proxmox: keeps each VM's description and state, and answers a change with a task    |
 // |              that takes one look to end.                                                         |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/agent/ProxmoxHost.h"
+#include "updraft/vm_hosts/ProxmoxHost.h"
 
 #include <algorithm>
 #include <cstdlib>
@@ -15,14 +15,14 @@
 #include <vector>
 
 using namespace updraft;
-using namespace updraft::agent;
+using namespace updraft::vm_hosts;
 
 // Proxmox: keeps each VM's description and state, and answers a change with a task that takes one look to end.
 struct Proxmox
 {
     using Fields = std::map<std::string, std::string>;
 
-    static AgentConfig::Vms::Proxmox server()
+    static VmSettings::Proxmox server()
     {
         return { "https://pve.lab:8006", "pve", "local-lvm", "updraft", "", "agent@pve!updraft=0-secret" };
     }

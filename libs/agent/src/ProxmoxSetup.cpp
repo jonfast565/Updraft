@@ -2,13 +2,13 @@
 
 #include "Role.h"
 #include "updraft/agent/AgentConfig.h"
-#include "updraft/agent/ProxmoxApi.h"
-#include "updraft/agent/ProxmoxHost.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Sha256.h"
 #include "updraft/base/Text.h"
 #include "updraft/boot_net/Ipv4.h"
+#include "updraft/vm_hosts/ProxmoxApi.h"
+#include "updraft/vm_hosts/ProxmoxHost.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -74,7 +74,7 @@ std::optional<std::string> ProxmoxSetup::small(const std::string& file)
 
 bool ProxmoxSetup::isBridgeName(const std::string& s)
 {
-    return !s.empty() && s.size() <= 15 && !Text::contains(s, ":") && ProxmoxHost::validNetwork(s);
+    return !s.empty() && s.size() <= 15 && !Text::contains(s, ":") && vm_hosts::ProxmoxHost::validNetwork(s);
 }
 
 // The IPv4 name servers this server uses, for the machines behind it.
@@ -218,7 +218,7 @@ std::string ProxmoxSetup::checkOptions()
         return "--bridge must name a bridge, such as vmbr1";
     }
 
-    if (!ProxmoxApi::validId(m_opt.storage) || !ProxmoxApi::validId(m_opt.pool))
+    if (!vm_hosts::ProxmoxApi::validId(m_opt.storage) || !vm_hosts::ProxmoxApi::validId(m_opt.pool))
     {
         return "--storage and --pool must be names as Proxmox has them";
     }
@@ -252,7 +252,7 @@ std::string ProxmoxSetup::checkServer()
 
     m_node = Fs::utf8(fs::read_symlink(Fs::path(m_opt.pveDir + "/local"), ec).filename());
 
-    if (ec || !ProxmoxApi::validId(m_node))
+    if (ec || !vm_hosts::ProxmoxApi::validId(m_node))
     {
         return "this is not a Proxmox VE server (no " + m_opt.pveDir + "/local)";
     }
@@ -484,7 +484,7 @@ std::string ProxmoxSetup::checkToken()
     const std::string id = std::string(kUser) + "!" + kTokenName;
 
     const std::string held = m_config["vms"]["proxmox"]["token"].asString();
-    if (held.starts_with(id + "=") && ProxmoxApi::validToken(held))
+    if (held.starts_with(id + "=") && vm_hosts::ProxmoxApi::validToken(held))
     {
         m_token = held;
     }
@@ -690,7 +690,7 @@ std::string ProxmoxSetup::makeToken(std::string* token)
     const auto made = Json::parse(out);
     *token = made ? (*made)["full-tokenid"].asString() + "=" + (*made)["value"].asString() : "";
 
-    return ProxmoxApi::validToken(*token)
+    return vm_hosts::ProxmoxApi::validToken(*token)
                ? ""
                : "Proxmox made a token but did not show it as expected; run this again with --new-token";
 }

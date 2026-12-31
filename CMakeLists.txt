@@ -163,6 +163,7 @@ add_subdirectory(libs/gopher_server)
 add_subdirectory(libs/accounts)
 add_subdirectory(libs/mcp)
 add_subdirectory(libs/os_packages)   # apt, dnf, zypper, brew, winget, ...: a class for each
+add_subdirectory(libs/vm_hosts)   # Fusion, libvirt, Hyper-V, Proxmox, ...: a class for each
 add_subdirectory(libs/agent)
 add_subdirectory(libs/client)
 add_subdirectory(libs/fleet)

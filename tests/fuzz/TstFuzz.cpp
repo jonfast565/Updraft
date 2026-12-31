@@ -31,17 +31,12 @@
 #include "updraft/agent/AgentConfig.h"
 #include "updraft/agent/BootFiles.h"
 #include "updraft/agent/DiskCollector.h"
-#include "updraft/agent/DiskImage.h"
 #include "updraft/agent/FetchQueue.h"
-#include "updraft/agent/FusionHost.h"
 #include "updraft/agent/LinuxAccounts.h"
 #include "updraft/agent/OsUpdates.h"
 #include "updraft/agent/OwnedVm.h"
 #include "updraft/agent/PostureFact.h"
 #include "updraft/agent/PostureParser.h"
-#include "updraft/agent/ProxmoxHost.h"
-#include "updraft/agent/QemuHost.h"
-#include "updraft/agent/VirtualBoxHost.h"
 #include "updraft/agent/VmRunner.h"
 #include "updraft/base/Base64Url.h"
 #include "updraft/base/Crypto.h"
@@ -107,6 +102,11 @@
 #include "updraft/uds/Compiler.h"
 #include "updraft/uds/Program.h"
 #include "updraft/uds/Target.h"
+#include "updraft/vm_hosts/DiskImage.h"
+#include "updraft/vm_hosts/FusionHost.h"
+#include "updraft/vm_hosts/ProxmoxHost.h"
+#include "updraft/vm_hosts/QemuHost.h"
+#include "updraft/vm_hosts/VirtualBoxHost.h"
 
 #include <atomic>
 #include <cstddef>
@@ -1565,14 +1565,14 @@ public:
         const std::string whole =
             R"({"children":[{"name":"file","info":{"children":[],"filename":"/i/d.vmdk","format":"file"}}],"virtual-size":3221225472,"filename":"/i/d.vmdk","format":"vmdk",)"
             R"("actual-size":353030144,"format-specific":{"type":"vmdk","data":{"extents":[{"filename":"/i/d.vmdk"}]}}})";
-        agent::DiskImage::Size size;
+        vm_hosts::DiskImage::Size size;
 
-        REQUIRE(agent::DiskImage::read(whole, "/i/d.vmdk", "vmdk", &size).empty());
+        REQUIRE(vm_hosts::DiskImage::read(whole, "/i/d.vmdk", "vmdk", &size).empty());
 
         for (int i = 0; i < kTextIters; ++i)
         {
-            agent::DiskImage::Size got;
-            if (agent::DiskImage::read(mutate(rng, whole), "/i/d.vmdk", "vmdk", &got).empty())
+            vm_hosts::DiskImage::Size got;
+            if (vm_hosts::DiskImage::read(mutate(rng, whole), "/i/d.vmdk", "vmdk", &got).empty())
             {
                 REQUIRE((got.disk > 0 && got.file >= 0));
             }
@@ -1585,8 +1585,8 @@ public:
             deep = "[" + deep + "]";
         }
 
-        REQUIRE(!agent::DiskImage::read(R"({"virtual-size":1,"filename":"/i/d","format":"raw","x":)" + deep + "}",
-                                        "/i/d", "raw", &size)
+        REQUIRE(!vm_hosts::DiskImage::read(R"({"virtual-size":1,"filename":"/i/d","format":"raw","x":)" + deep + "}",
+                                           "/i/d", "raw", &size)
                      .empty());
     }
 
@@ -1694,21 +1694,21 @@ public:
             REQUIRE(fleet::CommandCodec::decode(std::string_view(fleet::CommandCodec::encode(*decoded))));
         }
 
-        const std::string description = agent::QemuHost::write(
+        const std::string description = vm_hosts::QemuHost::write(
             { "0c0c0c0c-1111-4222-8333-444444444444", "52:54:00:00:00:01", "arm64", "debian", 2, 2048, 20, true });
         const std::string status = R"({"return":{"status":"running","singlestep":false},"id":1})";
         const std::string refusal = R"({"error":{"class":"GenericError","desc":"no such device"}})";
         for (int i = 0; i < kTextIters; ++i)
         {
-            if (const auto vm = agent::QemuHost::read(mutate(rng, description)))
+            if (const auto vm = vm_hosts::QemuHost::read(mutate(rng, description)))
             {
                 REQUIRE((vm->uuid.size() == 36 && fleet::Vms::validMac("qemu", vm->mac) && vm->cpus > 0));
             }
 
-            agent::QmpClient::Answer out;
-            if (agent::QmpClient::read(mutate(rng, i % 2 ? status : refusal), &out))
+            vm_hosts::QmpClient::Answer out;
+            if (vm_hosts::QmpClient::read(mutate(rng, i % 2 ? status : refusal), &out))
             {
-                REQUIRE((out.state == agent::QmpClient::Answer::Said));
+                REQUIRE((out.state == vm_hosts::QmpClient::Answer::Said));
             }
         }
 
@@ -1726,7 +1726,8 @@ public:
                 REQUIRE(!v.id.empty());
                 REQUIRE((v.lastOp.empty() || agent::VmRunner::knownLastOp(v.lastOp)));
 
-                for (const agent::VmSnapshot& k : v.snapshots ? v.snapshots->taken : std::vector<agent::VmSnapshot>{})
+                for (const vm_hosts::VmSnapshot& k :
+                     v.snapshots ? v.snapshots->taken : std::vector<vm_hosts::VmSnapshot>{})
                 {
                     REQUIRE(fleet::Vms::validSnapshotName(k.name));
                     REQUIRE((k.bytes >= -1 && (k.time.empty() || base::Time::parseIso(k.time))));
@@ -1738,7 +1739,7 @@ public:
         for (int i = 0; i < kTextIters; ++i)
         {
             const std::string text = mutate(rng, printed);
-            const auto names = agent::FusionHost::countedLines(text, "Total snapshots");
+            const auto names = vm_hosts::FusionHost::countedLines(text, "Total snapshots");
 
             if (names)
             {
@@ -1750,43 +1751,43 @@ public:
                 REQUIRE(names->size() <= std::size_t(std::ranges::count(text, '\n')));
             }
 
-            (void)agent::FusionHost::isSnapshotFile("lab01", text);
-            (void)agent::FusionHost::vmxValue(text, "memsize");
+            (void)vm_hosts::FusionHost::isSnapshotFile("lab01", text);
+            (void)vm_hosts::FusionHost::vmxValue(text, "memsize");
         }
 
         const std::string shown =
             "name=\"lab01\"\nCfgFile=\"C:\\\\VMs\\\\lab01\\\\lab01.vbox\"\nVMState=\"poweroff\"\nmacaddress1=\"080027123456\"\n\"SATA-0-0\"=\"/v/lab01/disk.vdi\"\n";
         for (int i = 0; i < kTextIters; ++i)
         {
-            const auto info = agent::VirtualBoxHost::infoFrom(mutate(rng, shown));
+            const auto info = vm_hosts::VirtualBoxHost::infoFrom(mutate(rng, shown));
 
             for (const auto& [key, value] : info)
             {
                 REQUIRE(!key.empty());
 
-                const std::string mac = agent::VirtualBoxHost::macFrom(value);
+                const std::string mac = vm_hosts::VirtualBoxHost::macFrom(value);
 
                 REQUIRE((mac.empty() || fleet::Vms::validMac("virtualbox", mac)));
             }
 
-            (void)agent::VirtualBoxHost::foreignDisk(info, "/v/lab01");
+            (void)vm_hosts::VirtualBoxHost::foreignDisk(info, "/v/lab01");
         }
 
         const std::string answered =
             R"({"data":{"status":"stopped","lock":"suspended","smbios1":"uuid=0c0c0c0c-1111-2222-3333-444444444444","net0":"virtio=BC:24:11:00:00:01,bridge=vmbr0"},"message":"m","errors":{"a":"b"}})";
         for (int i = 0; i < kTextIters; ++i)
         {
-            const auto reply = agent::ProxmoxApi::read("x", { i % 2 ? 200 : 500, mutate(rng, answered), {} });
+            const auto reply = vm_hosts::ProxmoxApi::read("x", { i % 2 ? 200 : 500, mutate(rng, answered), {} });
 
             REQUIRE((i % 2 || !reply.ok()));
-            (void)agent::ProxmoxHost::powerFrom(reply.data);
+            (void)vm_hosts::ProxmoxHost::powerFrom(reply.data);
 
-            const std::string uuid = agent::ProxmoxHost::uuidFrom(reply.data["smbios1"].asString());
-            const std::string mac = agent::ProxmoxHost::macFrom(reply.data["net0"].asString());
+            const std::string uuid = vm_hosts::ProxmoxHost::uuidFrom(reply.data["smbios1"].asString());
+            const std::string mac = vm_hosts::ProxmoxHost::macFrom(reply.data["net0"].asString());
 
-            REQUIRE((uuid.empty() || agent::ProxmoxHost::idFrom(agent::ProxmoxHost::idText(105, uuid))));
+            REQUIRE((uuid.empty() || vm_hosts::ProxmoxHost::idFrom(vm_hosts::ProxmoxHost::idText(105, uuid))));
             REQUIRE((mac.empty() || fleet::Vms::validMac("proxmox", mac)));
-            (void)agent::ProxmoxHost::idFrom(mutate(rng, "105/0c0c0c0c-1111-2222-3333-444444444444"));
+            (void)vm_hosts::ProxmoxHost::idFrom(mutate(rng, "105/0c0c0c0c-1111-2222-3333-444444444444"));
         }
     }
 

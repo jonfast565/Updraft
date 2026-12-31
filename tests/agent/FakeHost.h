@@ -2,19 +2,20 @@
 // | File:        FakeHost.h                                                                          |
 // | Description: Records every call; a VM gets the MAC it asked for unless `mac` says otherwise.     |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/agent/VmCreate.h"
-#include "updraft/agent/VmCreated.h"
-#include "updraft/agent/VmHost.h"
-#include "updraft/agent/VmOther.h"
+#include "updraft/vm_hosts/ProxmoxHost.h"
+#include "updraft/vm_hosts/VmCreate.h"
+#include "updraft/vm_hosts/VmCreated.h"
+#include "updraft/vm_hosts/VmHost.h"
+#include "updraft/vm_hosts/VmOther.h"
 
 #include <string>
 #include <vector>
 
 using namespace updraft;
-using namespace updraft::agent;
+using namespace updraft::vm_hosts;
 
 // Records every call; a VM gets the MAC it asked for unless `mac` says otherwise.
 class FakeHost : public VmHost
@@ -30,10 +31,24 @@ public:
     std::vector<VmCreate> made;
     std::string format;
     std::vector<VmOther> there;
+    bool likeUtm = false; // a VM it saved to disk looks stopped
+    bool volumes = false; // its images are the ones of a Proxmox server
 
     std::optional<std::vector<VmOther>> others(std::string*) override { return there; }
 
     std::string diskFormat() const override { return format; }
+
+    bool savedLooksStopped() const override { return likeUtm; }
+
+    std::string imageRefusal(const VmSettings::Image& image) const override
+    {
+        return volumes ? ProxmoxHost({}, {}).imageRefusal(image) : VmHost::imageRefusal(image);
+    }
+
+    std::string imageOf(const VmSettings::Image& image) const override
+    {
+        return volumes ? ProxmoxHost({}, {}).imageOf(image) : VmHost::imageOf(image);
+    }
 
     VmCreated create(const VmCreate& c) override;
 

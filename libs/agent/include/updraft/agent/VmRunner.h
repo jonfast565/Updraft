@@ -3,7 +3,7 @@
 // | Description: Runs signed virtual machine commands one at a time, touching only machines the      |
 // |              agent created.                                                                      |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/AgentConfig.h"
@@ -11,12 +11,12 @@
 #include "updraft/agent/OutputChunker.h"
 #include "updraft/agent/OwnedVm.h"
 #include "updraft/agent/ScriptChunk.h"
-#include "updraft/agent/VmCreate.h"
-#include "updraft/agent/VmCreated.h"
-#include "updraft/agent/VmHost.h"
-#include "updraft/agent/VmPower.h"
-#include "updraft/agent/VmSource.h"
 #include "updraft/io/Scheduler.h"
+#include "updraft/vm_hosts/VmCreate.h"
+#include "updraft/vm_hosts/VmCreated.h"
+#include "updraft/vm_hosts/VmHost.h"
+#include "updraft/vm_hosts/VmPower.h"
+#include "updraft/vm_hosts/VmSource.h"
 
 #include <atomic>
 #include <functional>
@@ -58,8 +58,8 @@ public:
         std::string bootUrl;                        // http://<boot server>/boot.ipxe; "" = no ipxe-disk boot
         std::map<std::string, std::string> ipxeFor; // arch -> verified ipxe.efi path for its boot disk
         // hypervisor -> its host; empty = every known one through its tools
-        std::map<std::string, std::shared_ptr<VmHost>> hosts;
-        VmHost::Exec imageTool; // runs qemu-img; empty = the real one
+        std::map<std::string, std::shared_ptr<vm_hosts::VmHost>> hosts;
+        vm_hosts::VmHost::Exec imageTool; // runs qemu-img; empty = the real one
     };
 
     VmRunner(io::Scheduler& scheduler, Options options, Host host, const std::string& registryJson);
@@ -112,41 +112,44 @@ private:
         std::string detail;
     };
 
-    static std::string pictureOf(VmHost& host, const std::string& id, std::string* image);
+    static std::string pictureOf(vm_hosts::VmHost& host, const std::string& id, std::string* image);
     // Hypervisors on this machine run as a user, so only the per-user agent drives them.
     bool mayDrive(const std::string& hypervisor) const;
     static std::string archOf(const fleet::VmEntry& e);
     std::string imageRefusal(const fleet::VmEntry& e) const;
-    std::optional<Step> fromImage(const VmHost& host, const fleet::VmEntry& e, VmCreate* c) const;
+    std::optional<Step> fromImage(const vm_hosts::VmHost& host, const fleet::VmEntry& e, vm_hosts::VmCreate* c) const;
     std::string sourceRefusal(const fleet::VmEntry& e) const; // of the template or the VM to copy
-    std::optional<Step> copyProblem(VmPower power, const VmSource& size) const;
-    std::optional<Step> findOther(VmHost& host, const fleet::VmEntry& e, VmCreate* c) const;
-    std::optional<Step> copyProblem(VmHost& host, const OwnedVm& source) const; // looked at right before it is copied
-    void discard(VmHost& host, const std::string& id, Step* failed, const fleet::VmEntry& e); // a copy that failed
+    std::optional<Step> copyProblem(vm_hosts::VmPower power, const vm_hosts::VmSource& size) const;
+    std::optional<Step> findOther(vm_hosts::VmHost& host, const fleet::VmEntry& e, vm_hosts::VmCreate* c) const;
+    std::optional<Step> copyProblem(vm_hosts::VmHost& host,
+                                    const OwnedVm& source) const; // looked at right before it is copied
+    void discard(vm_hosts::VmHost& host, const std::string& id, Step* failed,
+                 const fleet::VmEntry& e);              // a copy that failed
     const OwnedVm* seen(const std::string& name) const; // on the worker, what a command may see
     std::string createRefusal(const fleet::VmEntry& e, int* creates) const;
     std::string ownedRefusal(const fleet::VmEntry& e) const;
     const OwnedVm* find(const std::string& name) const;
     Step runEntry(const fleet::VmEntry& e, OutputChunker& out);
-    static std::vector<std::string> othersOn(VmHost& host); // the names that may be reported
+    static std::vector<std::string> othersOn(vm_hosts::VmHost& host); // the names that may be reported
     // The worker's part of start(); `alive` is looked at on the engine's thread only.
     void runAll(const std::string& id, const fleet::Vms& vms, const std::shared_ptr<bool>& alive);
     void postChunk(const std::shared_ptr<bool>& alive, const std::string& id, const ScriptChunk& chunk);
     void onDone(const std::string& id, const Step& last);
     Step create(const fleet::VmEntry& entry, OutputChunker& out);
     // Steps of create(); what they return went wrong.
-    std::optional<Step> findSource(VmHost& host, const fleet::VmEntry& entry, VmCreate* order, bool* seeded) const;
-    std::optional<Step> writeBootDisk(const fleet::VmEntry& entry, bool seededCopy, VmCreate* order) const;
-    static Step judged(const fleet::VmEntry& entry, const VmCreated& made); // without a code when all is well
+    std::optional<Step> findSource(vm_hosts::VmHost& host, const fleet::VmEntry& entry, vm_hosts::VmCreate* order,
+                                   bool* seeded) const;
+    std::optional<Step> writeBootDisk(const fleet::VmEntry& entry, bool seededCopy, vm_hosts::VmCreate* order) const;
+    static Step judged(const fleet::VmEntry& entry, const vm_hosts::VmCreated& made); // without a code when all is well
     static std::string createdText(const fleet::VmEntry& entry, const OwnedVm& vm);
-    Step startNew(VmHost& host, OwnedVm vm, OutputChunker& out);
+    Step startNew(vm_hosts::VmHost& host, OwnedVm vm, OutputChunker& out);
     // Every snapshot entry looked at before the first entry runs, so a command that cannot be done whole changes
     // nothing.
     std::optional<Step> preflight(const std::vector<fleet::VmEntry>& entries, OutputChunker& out);
     Step snapshotOp(const fleet::VmEntry& e, OutputChunker& out);
     Step simpleOp(const fleet::VmEntry& e, OutputChunker& out);
     void record(OwnedVm vm, bool add); // posted to the engine's thread
-    VmHost* hostFor(const std::string& hypervisor) const;
+    vm_hosts::VmHost* hostFor(const std::string& hypervisor) const;
 
     io::Scheduler& m_scheduler;
     Options m_opt;

@@ -1995,19 +1995,13 @@ public:
         entry.name = "lab01";
         UPDRAFT_COMPARE(fields(Vms::check(entry)), std::string("snapshot"));
         entry.snapshot = "s1";
-        UPDRAFT_COMPARE(fields(Vms::check(Vms
-        {
-            { entry, entry }
-        }, 0)), std::string("name"));
+        UPDRAFT_COMPARE(fields(Vms::check(Vms{ { entry, entry } }, 0)), std::string("name"));
         UPDRAFT_COMPARE(Vms::ops().size(), std::size_t(9));
 
         Vms back;
         std::string why;
 
-        REQUIRE_MESSAGE(fleet::VmsFile::parse(fleet::VmsFile::text(Vms
-        {
-            { entry }
-        }), &back, &why), why);
+        REQUIRE_MESSAGE(fleet::VmsFile::parse(fleet::VmsFile::text(Vms{ { entry } }), &back, &why), why);
         UPDRAFT_COMPARE(back.vms[0].snapshot, std::string("s1"));
         REQUIRE(!fleet::VmsFile::parse("{", &back, &why));
         REQUIRE(!fleet::VmsFile::parse(R"({"vms":[]})", &back, &why));

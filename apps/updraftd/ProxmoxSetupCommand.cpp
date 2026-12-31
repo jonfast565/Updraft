@@ -109,7 +109,7 @@ int ProxmoxSetupCommand::run(const std::vector<std::string>& args)
         std::cout << line << "\n";
     };
 
-    ProxmoxSetup setup(from(commandLine), agent::VmHost::processExec(2 * 60 * 1000, {}, true), log);
+    ProxmoxSetup setup(from(commandLine), vm_hosts::VmHost::processExec(2 * 60 * 1000, {}, true), log);
     const auto made = setup.run(*text, &why);
 
     if (!made)

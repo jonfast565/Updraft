@@ -3,20 +3,20 @@
 // | Description: A host with snapshots, as a small model: what it lists, whether the VM runs, its    |
 // |              files, and what goes wrong.                                                         |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "FakeHost.h"
-#include "updraft/agent/VmHost.h"
-#include "updraft/agent/VmPower.h"
-#include "updraft/agent/VmSource.h"
-#include "updraft/agent/VmSpace.h"
+#include "updraft/vm_hosts/VmHost.h"
+#include "updraft/vm_hosts/VmPower.h"
+#include "updraft/vm_hosts/VmSource.h"
+#include "updraft/vm_hosts/VmSpace.h"
 
 #include <string>
 #include <vector>
 
 using namespace updraft;
-using namespace updraft::agent;
+using namespace updraft::vm_hosts;
 
 // A host with snapshots, as a small model: what it lists, whether the VM runs, its files, and what goes wrong.
 class SnapshotHost : public FakeHost

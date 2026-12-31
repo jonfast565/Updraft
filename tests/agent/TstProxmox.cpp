@@ -7,10 +7,10 @@
 #include "support/TestHttpServer.h"
 #include "support/TestLoop.h"
 #include "updraft/agent/OwnedVm.h"
-#include "updraft/agent/ProxmoxHost.h"
 #include "updraft/agent/VmRunner.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
+#include "updraft/vm_hosts/ProxmoxHost.h"
 
 #include <cstdlib>
 #include <string>
@@ -18,6 +18,7 @@
 
 using namespace updraft;
 using namespace updraft::agent;
+using namespace updraft::vm_hosts;
 using base::Json;
 using base::Text;
 
@@ -34,7 +35,7 @@ VmCreate request()
     order.entry.boot = "disk";
     order.entry.spec = fleet::VmSpec{};
     order.entry.spec->arch = "amd64";
-    order.network.proxmox = "vmbr0:20";
+    order.network.places["proxmox"] = "vmbr0:20";
 
     return order;
 }

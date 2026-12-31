@@ -283,7 +283,7 @@ P2b's WebSocket rung. Build A first; it is part of the same path.
 - **Value:** patch the OS itself, which is what most fleets need, inside the maintenance windows Updraft already has.
 - **Gap:** `packages` installs named packages; there is no "apply OS updates" and no reboot action. UDS already has a
   `RebootRequired` flag (`libs/uds_lang/src/OpTable.cpp`).
-- **Builds on:** `PackageManager.cpp` (apt/dnf `upgrade`), `softwareupdate` on macOS, the Windows Update Agent API;
+- **Builds on:** `libs/os_packages` (apt/dnf `upgrade`), `softwareupdate` on macOS, the Windows Update Agent API;
   `Schedule.cpp` for windows; the tray app for "Restart now / in 1 hour / tonight" through `notify::Notifier`.
   New owner gates: `os_updates.enabled` and `reboot.enabled`, with a maximum deferral.
 - **Security:** a leaked key can then restart machines, so keep reboots inside owner windows. A deadline comes from the

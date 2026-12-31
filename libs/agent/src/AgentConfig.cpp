@@ -1,12 +1,6 @@
 #include "updraft/agent/AgentConfig.h"
 
 #include "ConfigReader.h"
-#include "updraft/agent/DiskImage.h"
-#include "updraft/agent/HyperVHost.h"
-#include "updraft/agent/ProxmoxHost.h"
-#include "updraft/agent/QemuHost.h"
-#include "updraft/agent/TartHost.h"
-#include "updraft/agent/VirtualBoxHost.h"
 #include "updraft/agent/WakeLine.h"
 #include "updraft/base/Idn.h"
 #include "updraft/base/Json.h"
@@ -19,6 +13,12 @@
 #include "updraft/fleet/Wake.h"
 #include "updraft/github/ReleaseSource.h"
 #include "updraft/model/EnrolCode.h"
+#include "updraft/vm_hosts/DiskImage.h"
+#include "updraft/vm_hosts/HyperVHost.h"
+#include "updraft/vm_hosts/ProxmoxHost.h"
+#include "updraft/vm_hosts/QemuHost.h"
+#include "updraft/vm_hosts/TartHost.h"
+#include "updraft/vm_hosts/VirtualBoxHost.h"
 
 namespace updraft::agent
 {
@@ -52,48 +52,6 @@ std::vector<std::string> AgentConfig::audiences() const
 
     all.insert(all.end(), categories.begin(), categories.end());
     return all;
-}
-
-const std::string& AgentConfig::Vms::Network::on(const std::string& hypervisor) const
-{
-    static const std::string none;
-
-    if (hypervisor == "fusion")
-    {
-        return fusion;
-    }
-
-    if (hypervisor == "utm")
-    {
-        return utm;
-    }
-
-    if (hypervisor == "libvirt")
-    {
-        return libvirt;
-    }
-
-    if (hypervisor == "hyperv")
-    {
-        return hyperv;
-    }
-
-    if (hypervisor == "tart")
-    {
-        return tart;
-    }
-
-    if (hypervisor == "virtualbox")
-    {
-        return virtualbox;
-    }
-
-    if (hypervisor == "qemu")
-    {
-        return qemu;
-    }
-
-    return hypervisor == "proxmox" ? proxmox : none;
 }
 
 } // namespace updraft::agent

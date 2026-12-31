@@ -7,20 +7,20 @@
 #include "support/TestLoop.h"
 #include "updraft/agent/CommandExecutor.h"
 #include "updraft/agent/CommandTarget.h"
-#include "updraft/agent/FusionHost.h"
 #include "updraft/agent/OwnedVm.h"
-#include "updraft/agent/UtmHost.h"
-#include "updraft/agent/VmCreate.h"
-#include "updraft/agent/VmCreated.h"
-#include "updraft/agent/VmPower.h"
 #include "updraft/agent/VmRunner.h"
-#include "updraft/agent/VmSource.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Json.h"
 #include "updraft/base/Text.h"
 #include "updraft/fleet/Command.h"
 #include "updraft/fleet/CommandAction.h"
 #include "updraft/fleet/CommandCodec.h"
+#include "updraft/vm_hosts/FusionHost.h"
+#include "updraft/vm_hosts/UtmHost.h"
+#include "updraft/vm_hosts/VmCreate.h"
+#include "updraft/vm_hosts/VmCreated.h"
+#include "updraft/vm_hosts/VmPower.h"
+#include "updraft/vm_hosts/VmSource.h"
 #include "VmsRig.h"
 
 #include <algorithm>
@@ -31,6 +31,7 @@
 
 using namespace updraft;
 using namespace updraft::agent;
+using namespace updraft::vm_hosts;
 using fleet::VmEntry;
 using fleet::Vms;
 
@@ -410,7 +411,7 @@ public:
     {
         AgentConfig::Vms vms = VmsRig::gate();
         vms.hypervisors = { "fusion", "utm", "proxmox" };
-        vms.networks["lab"].proxmox = "vmbr1";
+        vms.networks["lab"].places["proxmox"] = "vmbr1";
         vms.pictures = true;
         VmsRig rig(vms, false, R"([{"name":"old","hypervisor":"fusion","id":"id-old"}])");
         const VmEntry good = createEntry("lab01", "proxmox", "bc:24:11:00:00:01");
@@ -541,7 +542,7 @@ public:
 
         vms.hypervisors.push_back("proxmox");
         vms.maxVms = 9;
-        vms.networks["lab"].proxmox = "vmbr0";
+        vms.networks["lab"].places["proxmox"] = "vmbr0";
 
         vms.images =
         {
@@ -963,8 +964,7 @@ public:
             {},
             {},
             {
-                "nat",
-                ""
+                .places = { { "fusion", "nat" } }
             }
         };
 
@@ -1037,8 +1037,7 @@ public:
             {},
             {},
             {
-                "",
-                "shared"
+                .places = { { "utm", "shared" } }
             }
         };
 
@@ -1096,6 +1095,8 @@ public:
         const auto host = std::make_shared<SnapshotHost>();
         host->state = VmPower::Stopped;
         test::TempDir dir;
+        host->likeUtm = true;
+
         VmRunner::Options options;
         options.config = VmsRig::gate();
         options.config.dir = dir.path();
@@ -1170,8 +1171,7 @@ public:
             {},
             boot,
             {
-                "vmnet1",
-                ""
+                .places = { { "fusion", "vmnet1" } }
             }
         };
 
@@ -1238,7 +1238,16 @@ public:
         entry.spec.reset();
         entry.templateName = "debian-base";
         calls.clear();
-        host.create({ entry, dir.path(), "/vms/base.vmx", {}, { "nat", "" } });
+        host.create(
+        {
+            entry,
+            dir.path(),
+            "/vms/base.vmx",
+            {},
+            {
+                .places = { { "fusion", "nat" } }
+            }
+        });
         UPDRAFT_COMPARE(calls[0], (V
         {
             "/f/vmrun", "-T", "fusion", "clone", "/vms/base.vmx", FusionHost::vmxPath(dir.path(), "lab02"), "full",
@@ -1251,7 +1260,17 @@ public:
         win.spec = fleet::VmSpec{ "arm64", 4, 4096, 64, "windows" };
         std::vector<std::string> winEntries;
 
-        for (const auto& [k, v] : FusionHost::entries({ win, dir.path(), {}, boot, { "vmnet8", "" } }, true))
+        for (const auto& [k, v] :
+             FusionHost::entries(
+             {
+                 win,
+                 dir.path(),
+                 {},
+                 boot,
+                 {
+                     .places = { { "fusion", "vmnet8" } }
+                 }
+             }, true))
         {
             winEntries.push_back(k + "=" + v);
         }
@@ -1281,7 +1300,17 @@ public:
         UtmHost host(exec);
         auto entry = createEntry("lab02", "utm", "52:54:00:00:00:02");
         entry.spec->memoryMib = 4096;
-        const VmCreated made = host.create({ entry, "/d", {}, "/d/lab02-boot.img", { "", "bridged:en0" } });
+        const VmCreated made =
+            host.create(
+            {
+                entry,
+                "/d",
+                {},
+                "/d/lab02-boot.img",
+                {
+                    .places = { { "utm", "bridged:en0" } }
+                }
+            });
 
         UPDRAFT_COMPARE(made.id, std::string("A1B2-C3"));
         UPDRAFT_COMPARE(made.mac, std::string("52:54:00:00:00:02"));
@@ -1309,7 +1338,16 @@ public:
         next.exitCode = 1;
         next.errorOutput = "execution error: Not authorized to send Apple events to UTM. (-1743)";
 
-        const VmCreated denied = host.create({ entry, "/d", {}, {}, { "", "shared" } });
+        const VmCreated denied = host.create(
+        {
+            entry,
+            "/d",
+            {},
+            {},
+            {
+                .places = { { "utm", "shared" } }
+            }
+        });
 
         UPDRAFT_COMPARE(denied.code, std::string("automation"));
         REQUIRE(!host.start("A1B2-C3").empty());
@@ -1326,7 +1364,11 @@ public:
         }));
         REQUIRE(host.resume("A1B2-C3").empty()); // UTM's start resumes a suspended VM
         REQUIRE(base::Text::contains(base::Text::join(args, "\n"), "to start virtual machine id (item 1 of argv)"));
-        UPDRAFT_COMPARE(UtmHost::networkValues({ "", "host" }), (std::pair<std::string, std::string>{ "host", "" }));
+        UPDRAFT_COMPARE(UtmHost::networkValues(
+        {
+            .places = { { "utm", "host" } }
+        }),
+                        (std::pair<std::string, std::string>{ "host", "" }));
     }
 
     static std::string owned(const std::string& snapshots = {})
@@ -1867,7 +1909,7 @@ public:
 
         REQUIRE_MESSAGE(cfg, err);
         UPDRAFT_COMPARE(cfg->vms.dir, std::string("/s/vms"));
-        UPDRAFT_COMPARE(cfg->vms.networks.at("lab").utm, std::string("bridged:en0"));
+        UPDRAFT_COMPARE(cfg->vms.networks.at("lab").on("utm"), std::string("bridged:en0"));
         UPDRAFT_COMPARE(cfg->vms.maxVms, 4);
         UPDRAFT_COMPARE(cfg->vms.maxSnapshots, 5);
         UPDRAFT_COMPARE(cfg->vms.maxSnapshotGib, 32);

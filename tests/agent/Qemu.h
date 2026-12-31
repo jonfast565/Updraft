@@ -2,13 +2,13 @@
 // | File:        Qemu.h                                                                              |
 // | Description: QEMU, its package and its socket: a VM runs from its launch until "quit".           |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "support/TempDir.h"
-#include "updraft/agent/QemuHost.h"
-#include "updraft/agent/VmFolder.h"
 #include "updraft/base/Json.h"
+#include "updraft/vm_hosts/QemuHost.h"
+#include "updraft/vm_hosts/VmFolder.h"
 
 #include <algorithm>
 #include <cstdlib>
@@ -17,7 +17,7 @@
 #include <vector>
 
 using namespace updraft;
-using namespace updraft::agent;
+using namespace updraft::vm_hosts;
 
 // QEMU, its package and its socket: a VM runs from its launch until "quit".
 struct Qemu

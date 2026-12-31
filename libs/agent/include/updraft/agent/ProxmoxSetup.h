@@ -3,7 +3,7 @@
 // | Description: Prepares a Proxmox VE server for the agent: pool, limited token, storage, network   |
 // |              and config.                                                                         |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 // `updraftd proxmox-setup`, run by root on a Proxmox VE server: a pool, a user whose token may only use that pool, one
@@ -11,8 +11,8 @@
 // looked at before anything is changed, and what is there already is kept, so it can be run again.
 
 #include "updraft/agent/Export.h"
-#include "updraft/agent/VmHost.h"
 #include "updraft/base/Json.h"
+#include "updraft/vm_hosts/VmHost.h"
 
 #include <cstdint>
 #include <functional>
@@ -49,7 +49,7 @@ public:
 
     using Log = std::function<void(const std::string& line)>;
 
-    ProxmoxSetup(Options options, VmHost::Exec exec, Log log)
+    ProxmoxSetup(Options options, vm_hosts::VmHost::Exec exec, Log log)
         : m_opt(std::move(options)),
           m_exec(std::move(exec)),
           m_log(std::move(log))
@@ -103,7 +103,7 @@ private:
     std::string change(const std::string& program, const std::vector<std::string>& args, std::string* output = nullptr);
 
     Options m_opt;
-    VmHost::Exec m_exec;
+    vm_hosts::VmHost::Exec m_exec;
     Log m_log;
     base::Json m_config;
     // m_token: the one the config holds

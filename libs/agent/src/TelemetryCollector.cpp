@@ -4,6 +4,7 @@
 #include "updraft/agent/PackageJob.h"
 #include "updraft/os_packages/PackageManagers.h"
 #include "updraft/os_packages/PackageQuery.h"
+#include "updraft/vm_hosts/VmHosts.h"
 
 #include "updraft/base/Fs.h"
 #include "updraft/base/OsVersion.h"
@@ -244,9 +245,9 @@ std::vector<std::string> TelemetryCollector::nameTexts(const std::vector<std::st
 }
 
 // "<time> <bytes> <with|without>", each "?" when not known.
-std::string TelemetryCollector::snapshotText(const VmSnapshot& s)
+std::string TelemetryCollector::snapshotText(const vm_hosts::VmSnapshot& s)
 {
-    using Memory = VmSnapshot::Memory;
+    using Memory = vm_hosts::VmSnapshot::Memory;
 
     return (s.time.empty() ? "?" : s.time) + " " + (s.bytes < 0 ? "?" : std::to_string(s.bytes)) + " " +
            (s.memory == Memory::With      ? "with"
@@ -264,8 +265,10 @@ void TelemetryCollector::snapshotFacts(const AgentConfig& config, const Inputs& 
     {
         const OwnedVm& one = in.vms[i];
 
-        f->set("vmsnaps." + one.name, one.hypervisor != "fusion" && one.hypervisor != "libvirt" ? "unsupported"
-                                      : config.vms.maxSnapshots == 0                            ? "off"
+        const auto host = vm_hosts::VmHosts::real(one.hypervisor, config.vms);
+
+        f->set("vmsnaps." + one.name, !host || !host->snapshotsUnsupported().empty() ? "unsupported"
+                                      : config.vms.maxSnapshots == 0                 ? "off"
                                       : one.snapshots ? std::to_string(one.snapshots->total)
                                                       : std::string("unknown"));
     }
@@ -277,7 +280,7 @@ void TelemetryCollector::snapshotFacts(const AgentConfig& config, const Inputs& 
             continue;
         }
 
-        const std::vector<VmSnapshot>& taken = in.vms[i].snapshots->taken;
+        const std::vector<vm_hosts::VmSnapshot>& taken = in.vms[i].snapshots->taken;
         for (auto s = taken.rbegin(); s != taken.rend() && listed < kMaxSnapshotFacts && f->size() < kServerMaxFacts;
              ++s, ++listed)
         {

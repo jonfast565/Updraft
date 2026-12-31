@@ -30,11 +30,15 @@ AgentConfig::Vms VmsRig::gate()
     {
         {
             "lab",
-            { "vmnet1", "host" }
+            {
+                .places = { { "fusion", "vmnet1" }, { "utm", "host" } }
+            }
         },
         {
             "fusion-only",
-            { "nat", "" }
+            {
+                .places = { { "fusion", "nat" } }
+            }
         }
     };
 
@@ -48,6 +52,8 @@ VmsRig::VmsRig(AgentConfig::Vms config, bool user, const std::string& saved, std
     {
         fusion = fusionHost;
     }
+
+    proxmox->volumes = true;
 
     VmRunner::Options options;
     options.config = std::move(config);

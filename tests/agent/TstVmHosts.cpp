@@ -7,20 +7,21 @@
 #include "support/Test.h"
 #include "support/TestLoop.h"
 #include "Tart.h"
-#include "updraft/agent/BootDisk.h"
-#include "updraft/agent/DiskImage.h"
-#include "updraft/agent/FusionHost.h"
-#include "updraft/agent/HyperVHost.h"
-#include "updraft/agent/LibvirtHost.h"
-#include "updraft/agent/LibvirtXml.h"
-#include "updraft/agent/QemuHost.h"
-#include "updraft/agent/TartHost.h"
-#include "updraft/agent/UtmHost.h"
-#include "updraft/agent/VirtualBoxHost.h"
-#include "updraft/agent/VmFolder.h"
 #include "updraft/agent/VmRunner.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
+#include "updraft/vm_hosts/BootDisk.h"
+#include "updraft/vm_hosts/DiskImage.h"
+#include "updraft/vm_hosts/FusionHost.h"
+#include "updraft/vm_hosts/HyperVHost.h"
+#include "updraft/vm_hosts/LibvirtHost.h"
+#include "updraft/vm_hosts/LibvirtXml.h"
+#include "updraft/vm_hosts/QemuHost.h"
+#include "updraft/vm_hosts/TartHost.h"
+#include "updraft/vm_hosts/UtmHost.h"
+#include "updraft/vm_hosts/VirtualBoxHost.h"
+#include "updraft/vm_hosts/VmFolder.h"
+#include "updraft/vm_hosts/VmHosts.h"
 #include "VirtualBox.h"
 
 #include <cstdlib>
@@ -34,6 +35,7 @@
 
 using namespace updraft;
 using namespace updraft::agent;
+using namespace updraft::vm_hosts;
 using base::Text;
 
 namespace
@@ -48,10 +50,10 @@ VmCreate request(const std::string& dir, const std::string& hypervisor)
     order.entry.network = "lab";
     order.entry.spec = fleet::VmSpec{};
     order.dir = dir;
-    order.network.libvirt = "bridge:virbr0";
-    order.network.hyperv = "Lab Switch";
-    order.network.tart = "shared";
-    order.network.virtualbox = "nat";
+    order.network.places["libvirt"] = "bridge:virbr0";
+    order.network.places["hyperv"] = "Lab Switch";
+    order.network.places["tart"] = "shared";
+    order.network.places["virtualbox"] = "nat";
 
     return order;
 }
@@ -61,6 +63,43 @@ VmCreate request(const std::string& dir, const std::string& hypervisor)
 class TstVmHosts
 {
 public:
+    // Commands and the console name the hypervisors in a library that knows none of the classes.
+    void everyNameHasItsClass()
+    {
+        std::vector<std::string> names;
+
+        for (const VmHostKind& kind : VmHosts::all())
+        {
+            names.emplace_back(kind.name);
+            REQUIRE(VmHosts::real(kind.name, {}));
+            REQUIRE_MESSAGE(!kind.validNetwork("a\nb"), kind.name);
+        }
+
+        REQUIRE(names == std::vector<std::string>(fleet::Vms::hypervisors().begin(), fleet::Vms::hypervisors().end()));
+        REQUIRE(!VmHosts::real("other", {}));
+    }
+
+    void networksOfAMac()
+    {
+        for (const char* good : { "nat", "hostonly", "bridged", "vmnet8", "vmnet123" })
+        {
+            REQUIRE_MESSAGE(FusionHost::validNetwork(good), good);
+        }
+
+        for (const char* bad : { "", "vmnet", "vmnet1234", "vmnetx", "shared" })
+        {
+            REQUIRE_MESSAGE(!FusionHost::validNetwork(bad), bad);
+        }
+
+        REQUIRE(
+            (UtmHost::validNetwork("shared") && UtmHost::validNetwork("host") && UtmHost::validNetwork("bridged:en0")));
+
+        for (const char* bad : { "", "bridged:", "bridged:a b", "bridged:abcdefghijklmnop", "nat", "en0" })
+        {
+            REQUIRE_MESSAGE(!UtmHost::validNetwork(bad), bad);
+        }
+    }
+
     void aFolderGoesOnlyWithItsMark()
     {
         test::TempDir dir;
@@ -249,7 +288,7 @@ public:
         VmCreate order = request("/d", "libvirt");
         order.entry.spec->arch = "amd64";
         order.entry.spec->guest = "windows";
-        order.network.libvirt = "user";
+        order.network.places["libvirt"] = "user";
         const std::string windows = LibvirtXml::domain(order, { "u", "/d/<&\"'.qcow2", {}, false });
 
         for (const char* part :
@@ -864,7 +903,7 @@ public:
         VmCreate order = request(dir.path(), "virtualbox");
         order.entry.mac = "08:00:27:12:34:ab";
         order.bootDisk = dir.path() + "/b.img";
-        order.network.virtualbox = "bridged:en0: Wi-Fi";
+        order.network.places["virtualbox"] = "bridged:en0: Wi-Fi";
         const VmCreated made = box.host.create(order);
 
         REQUIRE_MESSAGE(made.code.empty(), made.error);
@@ -1062,9 +1101,9 @@ public:
         AgentConfig::Vms config;
         config.enabled = true;
         config.hypervisors = { "libvirt", "hyperv" };
-        config.networks["lab"].libvirt = "user";
-        config.networks["both"].libvirt = "user";
-        config.networks["both"].hyperv = "Lab Switch";
+        config.networks["lab"].places["libvirt"] = "user";
+        config.networks["both"].places["libvirt"] = "user";
+        config.networks["both"].places["hyperv"] = "Lab Switch";
         VmRunner::Options options;
         options.config = config;
         VmRunner runner(
@@ -1237,7 +1276,7 @@ public:
         order.entry.spec->arch = VmRunner::nativeArch();
         order.entry.spec->memoryMib = 512;
         order.entry.spec->diskGib = 4;
-        order.network.fusion = "hostonly";
+        order.network.places["fusion"] = "hostonly";
         order.bootDisk = dir.path() + "/b.img";
 
         REQUIRE(base::Fs::writeFileAtomic(order.bootDisk, std::string(1 << 20, '\0')));
@@ -1453,7 +1492,7 @@ public:
         test::TempDir dir;
         UtmHost host(VmHost::processExec(120000));
         VmCreate order = request(dir.path(), "utm");
-        order.network.utm = "shared";
+        order.network.places["utm"] = "shared";
 
         aRealLife(host, order, dir.path(), true);
 
@@ -1558,16 +1597,28 @@ public:
         order.entry.spec->arch = VmRunner::nativeArch();
         order.entry.spec->diskGib = 6;
 
-        order.network =
+        order.network.places =
         {
-            "nat",
-            "shared",
-            "user",
-            {},
-            {},
-            "nat",
-            {},
-            "user"
+            {
+                "fusion",
+                "nat"
+            },
+            {
+                "utm",
+                "shared"
+            },
+            {
+                "libvirt",
+                "user"
+            },
+            {
+                "virtualbox",
+                "nat"
+            },
+            {
+                "qemu",
+                "user"
+            }
         };
 
         order.disk = dir.path() + "/image." + host->diskFormat();
@@ -1779,7 +1830,7 @@ runcmd:
         order.entry.spec->arch = VmRunner::nativeArch();
         order.entry.spec->memoryMib = 512;
         order.entry.spec->diskGib = 4;
-        order.network.libvirt = "user";
+        order.network.places["libvirt"] = "user";
         order.bootDisk = dir.path() + "/b.img";
 
         REQUIRE(base::Fs::writeFileAtomic(order.bootDisk, std::string(1 << 20, '\0')));
@@ -1853,6 +1904,8 @@ runcmd:
     }
 };
 
+UPDRAFT_CASE(TstVmHosts, everyNameHasItsClass)
+UPDRAFT_CASE(TstVmHosts, networksOfAMac)
 UPDRAFT_CASE(TstVmHosts, aFolderGoesOnlyWithItsMark)
 UPDRAFT_CASE(TstVmHosts, libvirtMakesAndDeletes)
 UPDRAFT_CASE(TstVmHosts, libvirtFailuresLeaveNothing)

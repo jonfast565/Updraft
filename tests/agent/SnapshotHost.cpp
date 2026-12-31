@@ -1,12 +1,12 @@
 #include "SnapshotHost.h"
 
-#include "updraft/agent/VmPower.h"
+#include "updraft/vm_hosts/VmPower.h"
 
 #include <string>
 #include <vector>
 
 using namespace updraft;
-using namespace updraft::agent;
+using namespace updraft::vm_hosts;
 
 std::optional<std::vector<std::string>> SnapshotHost::snapshots(const std::string&, std::string* why)
 {

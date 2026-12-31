@@ -6,7 +6,7 @@
 // |              and its compliance rules. report.posture adds the protection settings, or sends     |
 // |              them alone when telemetry is off.                                                   |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/AgentConfig.h"
@@ -76,7 +76,7 @@ private:
     // As many names in each text as fit; `told` counts those of all hypervisors.
     static std::vector<std::string> nameTexts(const std::vector<std::string>& names, std::size_t* told);
     static void setParts(const std::string& key, const std::vector<std::string>& texts, base::Json* f);
-    static std::string snapshotText(const VmSnapshot& s);
+    static std::string snapshotText(const vm_hosts::VmSnapshot& s);
 };
 
 } // namespace updraft::agent

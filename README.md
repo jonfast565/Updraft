@@ -114,6 +114,8 @@ still untested (see "Not verified" below).
 | `apps/updraftd` | the daemon, on `io::EventLoop` and libcurl (links no Qt); `install-service` / `uninstall-service` write a launchd plist, a systemd unit or a `launch_daemon` job (Haiku), or on Windows register the `UpdraftAgent` service (and the tray app, when it sits beside the agent) |
 | `apps/updraft-boot-helper`, `libs/boot_helper` | root's part of a [boot server](docs/netboot.md) whose agent runs as a user: dnsmasq on one network, and its setup (std C++, macOS and Linux) |
 | `libs/boot_net` | what agent and boot helper share: the network, dnsmasq's config, dnsmasq itself and which one root may run |
+| `libs/os_packages` | the package managers behind one interface (`PackageManager`): apt, dnf, yum, zypper, brew, winget and pkgman, a class each |
+| `libs/vm_hosts` | what runs virtual machines behind one interface (`VmHost`): Fusion, UTM, libvirt, Hyper-V, Tart, VirtualBox, Proxmox and QEMU, a class each |
 | `apps/updraft-swap`, `libs/swap` | self-update helper: installs the agent's own package after it exits, confirms or rolls back, resumable |
 | `apps/updraft` | tray / menu-bar app + main window |
 | `libs/fleet` (rules) | compliance rules as JSON or as the typed [rule language](docs/rule-language.md): schema, strict parser, completion |

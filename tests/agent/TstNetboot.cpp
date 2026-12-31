@@ -11,7 +11,6 @@
 #include "support/TestLoop.h"
 #include "support/Wait.h"
 #include "updraft/agent/AgentConfig.h"
-#include "updraft/agent/BootDisk.h"
 #include "updraft/agent/BootFiles.h"
 #include "updraft/agent/BootServer.h"
 #include "updraft/agent/CommandExecutor.h"
@@ -27,6 +26,7 @@
 #include "updraft/boot_net/DnsmasqConfig.h"
 #include "updraft/boot_net/Ipv4.h"
 #include "updraft/fleet/BootPlaceholders.h"
+#include "updraft/vm_hosts/BootDisk.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -37,6 +37,7 @@
 
 using namespace updraft;
 using namespace updraft::agent;
+using namespace updraft::vm_hosts;
 using boot_net::Ipv4;
 using fleet::BootProfile;
 

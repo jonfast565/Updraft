@@ -22,6 +22,7 @@
 
 using namespace updraft;
 using namespace updraft::agent;
+using namespace updraft::vm_hosts;
 using base::OsVersion;
 using base::Text;
 

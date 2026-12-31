@@ -12,7 +12,6 @@
 #include "support/Wait.h"
 #include "Target.h"
 #include "updraft/agent/CommandExecutor.h"
-#include "updraft/agent/HyperVHost.h"
 #include "updraft/agent/PackageJob.h"
 #include "updraft/agent/PackageProducts.h"
 #include "updraft/agent/PackageRunner.h"
@@ -20,6 +19,7 @@
 #include "updraft/base/Json.h"
 #include "updraft/base/ScratchDir.h"
 #include "updraft/base/Text.h"
+#include "updraft/model/Grant.h"
 #include "updraft/os_packages/Apt.h"
 #include "updraft/os_packages/Brew.h"
 #include "updraft/os_packages/Dnf.h"
@@ -29,6 +29,7 @@
 #include "updraft/os_packages/Winget.h"
 #include "updraft/os_packages/Yum.h"
 #include "updraft/os_packages/Zypper.h"
+#include "updraft/vm_hosts/HyperVHost.h"
 
 #ifdef _WIN32
 #include <process.h>
@@ -42,6 +43,7 @@
 
 using namespace updraft;
 using namespace updraft::agent;
+using namespace updraft::vm_hosts;
 using fleet::PackageRef;
 using fleet::Packages;
 using namespace updraft::os_packages;
@@ -273,6 +275,23 @@ public:
 
         REQUIRE(std::ranges::find(brew, "/opt/homebrew/bin") != brew.end());
         UPDRAFT_COMPARE(Apt().folders({ "/x" }), std::vector<std::string>{ "/x" });
+    }
+
+    // Settings and grants name the package managers in a library that knows none of the classes.
+    void everyNameHasItsClass()
+    {
+        std::set<std::string> names;
+
+        for (const PackageManager* manager : PackageManagers::all())
+        {
+            names.insert(manager->name());
+            REQUIRE(PackageManagers::named(manager->name()) == manager);
+        }
+
+        const auto& granted = Grant::managers();
+
+        REQUIRE(names == std::set<std::string>(granted.begin(), granted.end()));
+        REQUIRE((!PackageManagers::named("auto") && !PackageManagers::named("")));
     }
 
     void detectsTheManager()
@@ -1874,6 +1893,7 @@ public:
 UPDRAFT_CASE(TstOsPackages, argumentLists)
 UPDRAFT_CASE(TstOsPackages, installedVersionsFromEachTool)
 UPDRAFT_CASE(TstOsPackages, systemToolsComeOnlyFromSystemFolders)
+UPDRAFT_CASE(TstOsPackages, everyNameHasItsClass)
 UPDRAFT_CASE(TstOsPackages, detectsTheManager)
 UPDRAFT_CASE(TstOsPackages, aJobJudgesByWhatIsInstalled)
 UPDRAFT_CASE(TstOsPackages, whatWouldGoAlong)

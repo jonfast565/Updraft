@@ -1,10 +1,10 @@
 #include "FakeHost.h"
 
-#include "updraft/agent/VmCreate.h"
-#include "updraft/agent/VmCreated.h"
+#include "updraft/vm_hosts/VmCreate.h"
+#include "updraft/vm_hosts/VmCreated.h"
 
 using namespace updraft;
-using namespace updraft::agent;
+using namespace updraft::vm_hosts;
 
 VmCreated FakeHost::create(const VmCreate& c)
 {

@@ -2,10 +2,10 @@
 // | File:        VirtualBox.h                                                                        |
 // | Description: VBoxManage: keeps the VMs it was told to make, by UUID.                             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/agent/VirtualBoxHost.h"
+#include "updraft/vm_hosts/VirtualBoxHost.h"
 
 #include <algorithm>
 #include <cstdlib>
@@ -14,7 +14,7 @@
 #include <vector>
 
 using namespace updraft;
-using namespace updraft::agent;
+using namespace updraft::vm_hosts;
 
 // VBoxManage: keeps the VMs it was told to make, by UUID.
 struct VirtualBox

@@ -20,7 +20,7 @@
 #endif
 
 using namespace updraft;
-using namespace updraft::agent;
+using namespace updraft::vm_hosts;
 
 Qemu::Qemu()
 {
@@ -43,7 +43,7 @@ VmCreate Qemu::request(const std::string& name) const
     order.entry.mac = "52:54:00:12:34:56";
     order.entry.spec = fleet::VmSpec{};
     order.dir = dir.path();
-    order.network.qemu = "user";
+    order.network.places["qemu"] = "user";
 
     return order;
 }

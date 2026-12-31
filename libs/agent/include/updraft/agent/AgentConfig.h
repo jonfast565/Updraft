@@ -2,7 +2,7 @@
 // | File:        AgentConfig.h                                                                       |
 // | Description: The agent's configuration as read from the machine's own file.                      |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/Export.h"
@@ -19,6 +19,7 @@
 #include "updraft/model/SystemItems.h"
 #include "updraft/model/UndoRule.h"
 #include "updraft/uds/SystemContext.h"
+#include "updraft/vm_hosts/VmSettings.h"
 
 #include <cstdint>
 #include <map>
@@ -199,76 +200,9 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig
     // Virtual machines signed vm commands may create, start, stop, snapshot and delete through the hypervisors here
     // (the system agent: only through those reached over the network, since the others run per user). Off until the
     // owner turns it on; the agent only ever touches VMs it created.
-    struct Vms
-    {
-        bool enabled = false;
-        std::vector<std::string> hypervisors; // of fleet::Vms::hypervisors()
-        std::string dir;                      // absolute; "" = <state_dir>/vms
-        std::map<std::string, std::string>
-            // name -> what to clone: a Fusion .vmx path, a UTM, Tart, libvirt or VirtualBox VM name, a Hyper-V .vhdx
-            // path, a Proxmox VM number, the folder of a QEMU VM the agent made
-            templates;
+    using Vms = vm_hosts::VmSettings;
 
-        // a disk image to start new VMs from
-        struct Image
-        {
-            // absolute path; of DiskImage::knownFormat
-            std::string file;
-            std::string format;
-            std::string seed;    // a cloud-init file for the new VM's first start; "" = none
-            std::string proxmox; // the image as a volume of the Proxmox server, <storage>:import/<file>
-        };
-
-        std::map<std::string, Image> images; // owner names
-
-        struct Network
-        {
-            std::string fusion;  // nat | hostonly | bridged | vmnetN
-            std::string utm;     // shared | host | bridged:<interface>
-            std::string libvirt; // user | bridge:<interface>
-            std::string hyperv;  // a virtual switch's name
-            std::string tart;    // shared | host | bridged:<interface>
-            std::string
-                virtualbox; // nat | natnetwork:<name> | hostonly:<adapter> | hostonlynet:<name> | bridged:<interface>
-            std::string proxmox;                                        // <bridge> | <bridge>:<vlan tag>
-            std::string qemu = {};                                      // user
-            const std::string& on(const std::string& hypervisor) const; // "" = this network is not there
-        };
-
-        std::map<std::string, Network> networks; // owner names
-        int maxVms = 8;
-        int maxMemoryMib = 8192;
-        int maxDiskGib = 128;
-        int maxCpus = 8;
-        // Snapshots of one VM: how many (0 = none may be taken, gone back to or deleted), and the space they may take.
-        // A VM's whole folder, snapshots included, must also stay within maxDiskGib when one is taken.
-        int maxSnapshots = 3;
-        int maxSnapshotGib = 32;
-        // Signed vm commands may copy any VM the agent can see, with all the data in it, and start the copy. The
-        // original is only read.
-        bool copyAny = false;
-        bool pictures = false; // signed collect commands may ask what a VM's screen shows
-        std::string vmcli = "/Applications/VMware Fusion.app/Contents/Library/vmcli";
-        std::string vmrun = "/Applications/VMware Fusion.app/Contents/Public/vmrun";
-        // qemuImg: "" = DiskImage::defaultTool()
-        std::string virsh = "/usr/bin/virsh";
-        std::string qemuImg;
-        std::string powershell; // "" = Windows' own
-        std::string tart = "/opt/homebrew/bin/tart";
-        std::string qemu;       // the folder of the qemu-system programs; "" = QemuHost::defaultFolder()
-        std::string vboxmanage; // "" = where VirtualBox's installer puts it
-
-        // The Proxmox VE server the agent may use, another machine or not.
-        struct Proxmox
-        {
-            std::string url; // https://<host>:8006
-            std::string node;
-            std::string storage;
-            std::string pool;   // new VMs go in here, so the token needs rights on nothing else; "" = none
-            std::string caFile; // PEM: trust these certificates instead of the system's ("" = the system's)
-            std::string token;  // user@realm!name=secret; a secret, never logged
-        } proxmox;
-    } vms;
+    Vms vms;
 
     // Screen sharing, mouse and keyboard control, and macros, from signed desktop and macro commands. All off until the
     // owner turns them on, and nothing in a command can change these.

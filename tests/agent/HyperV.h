@@ -2,17 +2,17 @@
 // | File:        HyperV.h                                                                            |
 // | Description: A Hyper-V host driver whose PowerShell calls a test records and answers.            |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Libvirt.h"
-#include "updraft/agent/HyperVHost.h"
+#include "updraft/vm_hosts/HyperVHost.h"
 
 #include <cstdlib>
 #include <string>
 
 using namespace updraft;
-using namespace updraft::agent;
+using namespace updraft::vm_hosts;
 
 struct HyperV
 {

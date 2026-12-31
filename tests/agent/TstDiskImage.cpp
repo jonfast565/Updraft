@@ -2,21 +2,21 @@
 // disk.
 #include "support/TempDir.h"
 #include "support/Test.h"
-#include "updraft/agent/BootDisk.h"
-#include "updraft/agent/DiskImage.h"
-#include "updraft/agent/FusionHost.h"
-#include "updraft/agent/HyperVHost.h"
-#include "updraft/agent/LibvirtHost.h"
-#include "updraft/agent/ProxmoxHost.h"
-#include "updraft/agent/UtmHost.h"
-#include "updraft/agent/VirtualBoxHost.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
+#include "updraft/vm_hosts/BootDisk.h"
+#include "updraft/vm_hosts/DiskImage.h"
+#include "updraft/vm_hosts/FusionHost.h"
+#include "updraft/vm_hosts/HyperVHost.h"
+#include "updraft/vm_hosts/LibvirtHost.h"
+#include "updraft/vm_hosts/ProxmoxHost.h"
+#include "updraft/vm_hosts/UtmHost.h"
+#include "updraft/vm_hosts/VirtualBoxHost.h"
 
 #include <algorithm>
 
 using namespace updraft;
-using namespace updraft::agent;
+using namespace updraft::vm_hosts;
 using base::Fs;
 using base::Text;
 
@@ -53,7 +53,38 @@ VmCreate request(const std::string& dir)
     order.entry.spec = fleet::VmSpec{};
     order.dir = dir;
     order.disk = dir + "/lab01-disk";
-    order.network = { "nat", "shared", "user", "Lab", "shared", "nat", "vmbr0" };
+
+    order.network.places =
+    {
+        {
+            "fusion",
+            "nat"
+        },
+        {
+            "utm",
+            "shared"
+        },
+        {
+            "libvirt",
+            "user"
+        },
+        {
+            "hyperv",
+            "Lab"
+        },
+        {
+            "tart",
+            "shared"
+        },
+        {
+            "virtualbox",
+            "nat"
+        },
+        {
+            "proxmox",
+            "vmbr0"
+        }
+    };
 
     REQUIRE(Fs::writeFileAtomic(order.disk, "the disk"));
     return order;

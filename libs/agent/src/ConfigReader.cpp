@@ -1,14 +1,7 @@
 #include "ConfigReader.h"
 
 #include "updraft/agent/AgentConfig.h"
-#include "updraft/agent/DiskImage.h"
-#include "updraft/agent/HyperVHost.h"
-#include "updraft/agent/LibvirtHost.h"
 #include "updraft/agent/ProductConfig.h"
-#include "updraft/agent/ProxmoxHost.h"
-#include "updraft/agent/QemuHost.h"
-#include "updraft/agent/TartHost.h"
-#include "updraft/agent/VirtualBoxHost.h"
 #include "updraft/agent/WakeLine.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Idn.h"
@@ -31,6 +24,10 @@
 #include "updraft/model/EnrolCode.h"
 #include "updraft/model/SettingsKeeper.h"
 #include "updraft/os_packages/PackageManagers.h"
+#include "updraft/vm_hosts/DiskImage.h"
+#include "updraft/vm_hosts/ProxmoxHost.h"
+#include "updraft/vm_hosts/QemuHost.h"
+#include "updraft/vm_hosts/VmHosts.h"
 #include "Urls.h"
 #include "Value.h"
 
@@ -565,12 +562,12 @@ bool ConfigReader::proxmox(const base::Json& o)
     proxmox.caFile = Value::str(o["ca_file"]);
     proxmox.token = Value::str(o["token"]);
 
-    if (!ProxmoxApi::validId(proxmox.node) || !ProxmoxApi::validId(proxmox.storage))
+    if (!vm_hosts::ProxmoxApi::validId(proxmox.node) || !vm_hosts::ProxmoxApi::validId(proxmox.storage))
     {
         return fail("vms.proxmox needs the names of a node and a storage");
     }
 
-    if (!proxmox.pool.empty() && !ProxmoxApi::validId(proxmox.pool))
+    if (!proxmox.pool.empty() && !vm_hosts::ProxmoxApi::validId(proxmox.pool))
     {
         return fail("vms.proxmox.pool must be a pool's name");
     }
@@ -580,7 +577,7 @@ bool ConfigReader::proxmox(const base::Json& o)
         return fail("vms.proxmox.ca_file must be an absolute path");
     }
 
-    return ProxmoxApi::validToken(proxmox.token) || fail("vms.proxmox.token must be user@realm!name=secret");
+    return vm_hosts::ProxmoxApi::validToken(proxmox.token) || fail("vms.proxmox.token must be user@realm!name=secret");
 }
 
 bool ConfigReader::desktop()
@@ -751,15 +748,15 @@ bool ConfigReader::vmImages(const base::Json& o)
 
         if (image.format.empty())
         {
-            image.format = DiskImage::formatOf(image.file);
+            image.format = vm_hosts::DiskImage::formatOf(image.file);
         }
 
-        if (!image.file.empty() && !DiskImage::knownFormat(image.format))
+        if (!image.file.empty() && !vm_hosts::DiskImage::knownFormat(image.format))
         {
             return fail(at + ".format must say qcow2, raw, vmdk or vhdx");
         }
 
-        if (!image.proxmox.empty() && !ProxmoxHost::validImage(image.proxmox))
+        if (!image.proxmox.empty() && !vm_hosts::ProxmoxHost::validImage(image.proxmox))
         {
             return fail(at + ".proxmox must be <storage>:import/<file>, a .qcow2, .raw or .vmdk");
         }
@@ -774,74 +771,23 @@ bool ConfigReader::vmNetworks(const base::Json& o)
 {
     for (const auto& [name, n] : o.object())
     {
-        AgentConfig::Vms::Network net
-        {
-            Value::str(n["fusion"], {}),
-            Value::str(n["utm"], {}),
-            Value::str(n["libvirt"], {}),
-            Value::str(n["hyperv"], {}),
-            Value::str(n["tart"], {}),
-            Value::str(n["virtualbox"], {}),
-            Value::str(n["proxmox"], {}),
-            Value::str(n["qemu"], {})
-        };
-
-        const auto matches = [](char c)
-        {
-            return c >= '0' && c <= '9';
-        };
-
-        const bool vmnet = net.fusion.starts_with("vmnet") && net.fusion.size() > 5 && net.fusion.size() < 9 &&
-                           std::all_of(net.fusion.begin() + 5, net.fusion.end(), matches);
-
         if (!fleet::Vms::validName(name))
         {
             return fail("vms.networks names must be lower-case words");
         }
 
-        if (!net.fusion.empty() && net.fusion != "nat" && net.fusion != "hostonly" && net.fusion != "bridged" && !vmnet)
+        AgentConfig::Vms::Network& network = m_c.vms.networks[name];
+        for (const vm_hosts::VmHostKind& kind : vm_hosts::VmHosts::all())
         {
-            return fail("vms.networks." + name + ".fusion must be nat, hostonly, bridged or vmnetN");
-        }
+            const std::string place = Value::str(n[kind.name], {});
 
-        const bool bridged = net.utm.starts_with("bridged:") && Value::name(net.utm.substr(8), 15, "");
-        if (!net.utm.empty() && net.utm != "shared" && net.utm != "host" && !bridged)
-        {
-            return fail("vms.networks." + name + ".utm must be shared, host or bridged:<interface>");
-        }
+            if (!place.empty() && !kind.validNetwork(place))
+            {
+                return fail("vms.networks." + name + "." + kind.name + " must be " + kind.networks);
+            }
 
-        if (!net.libvirt.empty() && !LibvirtHost::validNetwork(net.libvirt))
-        {
-            return fail("vms.networks." + name + ".libvirt must be user or bridge:<interface>");
+            network.places[kind.name] = place;
         }
-
-        if (!net.hyperv.empty() && !HyperVHost::validSwitch(net.hyperv))
-        {
-            return fail("vms.networks." + name + ".hyperv must be a virtual switch's name");
-        }
-
-        if (!net.tart.empty() && !TartHost::validNetwork(net.tart))
-        {
-            return fail("vms.networks." + name + ".tart must be shared, host or bridged:<interface>");
-        }
-
-        if (!net.virtualbox.empty() && !VirtualBoxHost::validNetwork(net.virtualbox))
-        {
-            return fail("vms.networks." + name +
-                        ".virtualbox must be nat, or natnetwork:, hostonly:, hostonlynet: or bridged: and a name");
-        }
-
-        if (!net.proxmox.empty() && !ProxmoxHost::validNetwork(net.proxmox))
-        {
-            return fail("vms.networks." + name + ".proxmox must be a bridge, or <bridge>:<vlan tag>");
-        }
-
-        if (!net.qemu.empty() && !QemuHost::validNetwork(net.qemu))
-        {
-            return fail("vms.networks." + name + ".qemu must be user");
-        }
-
-        m_c.vms.networks[name] = net;
     }
 
     return true;
@@ -880,7 +826,7 @@ bool ConfigReader::vmLimits(const base::Json& o)
     }
 
     vms.virsh = Value::str(o["virsh"], vms.virsh);
-    vms.qemuImg = Value::str(o["qemu_img"], DiskImage::defaultTool());
+    vms.qemuImg = Value::str(o["qemu_img"], vm_hosts::DiskImage::defaultTool());
     vms.powershell = Value::str(o["powershell"], vms.powershell);
 
     if (!base::Fs::isAbsolute(vms.virsh) || !base::Fs::isAbsolute(vms.qemuImg))
@@ -895,7 +841,7 @@ bool ConfigReader::vmLimits(const base::Json& o)
 
     vms.tart = Value::str(o["tart"], vms.tart);
     vms.vboxmanage = Value::str(o["vboxmanage"], vms.vboxmanage);
-    vms.qemu = Value::str(o["qemu"], QemuHost::defaultFolder());
+    vms.qemu = Value::str(o["qemu"], vm_hosts::QemuHost::defaultFolder());
 
     if (!base::Fs::isAbsolute(vms.qemu))
     {

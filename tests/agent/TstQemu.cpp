@@ -3,7 +3,6 @@
 #include "Qemu.h"
 #include "support/TempDir.h"
 #include "support/Test.h"
-#include "updraft/agent/QemuHost.h"
 #include "updraft/agent/VmRunner.h"
 #include "updraft/base/Arch.h"
 #include "updraft/base/Fs.h"
@@ -11,6 +10,7 @@
 #include "updraft/base/Os.h"
 #include "updraft/base/Platform.h"
 #include "updraft/base/Text.h"
+#include "updraft/vm_hosts/QemuHost.h"
 
 #include <cstdlib>
 #include <cstring>
@@ -25,6 +25,7 @@
 
 using namespace updraft;
 using namespace updraft::agent;
+using namespace updraft::vm_hosts;
 using base::Fs;
 using base::Json;
 using base::Text;

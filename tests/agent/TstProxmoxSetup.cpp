@@ -48,7 +48,7 @@ public:
         UPDRAFT_COMPARE(config->vms.proxmox.token, std::string("agent@pve!updraft=0000aaaa-0001"));
         UPDRAFT_COMPARE(config->vms.proxmox.node, std::string("pve1"));
         UPDRAFT_COMPARE(config->vms.proxmox.url, std::string("https://localhost:8006"));
-        UPDRAFT_COMPARE(config->vms.networks.at("lab").proxmox, std::string("vmbr0"));
+        UPDRAFT_COMPARE(config->vms.networks.at("lab").on("proxmox"), std::string("vmbr0"));
         REQUIRE((config->vms.enabled && !config->netboot.enabled));
         UPDRAFT_COMPARE((*Json::parse(*made))["mine"].dump(), std::string("7")); // the rest of the config stays
 

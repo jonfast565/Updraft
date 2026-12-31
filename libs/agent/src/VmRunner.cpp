@@ -1,24 +1,17 @@
 #include "updraft/agent/VmRunner.h"
 
 #include "SimpleOp.h"
-#include "updraft/agent/BootDisk.h"
-#include "updraft/agent/DiskImage.h"
-#include "updraft/agent/FusionHost.h"
-#include "updraft/agent/HyperVHost.h"
-#include "updraft/agent/LibvirtHost.h"
 #include "updraft/agent/OwnedVm.h"
-#include "updraft/agent/ProxmoxHost.h"
-#include "updraft/agent/QemuHost.h"
-#include "updraft/agent/TartHost.h"
-#include "updraft/agent/UtmHost.h"
-#include "updraft/agent/VirtualBoxHost.h"
-#include "updraft/agent/VmSnapshots.h"
 #include "updraft/base/Arch.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Json.h"
 #include "updraft/base/Platform.h"
 #include "updraft/base/Text.h"
+#include "updraft/vm_hosts/BootDisk.h"
+#include "updraft/vm_hosts/DiskImage.h"
+#include "updraft/vm_hosts/VmHosts.h"
+#include "updraft/vm_hosts/VmSnapshots.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -45,38 +38,15 @@ VmRunner::VmRunner(io::Scheduler& scheduler, Options options, Host host, const s
         return flag->load();
     };
 
-    const AgentConfig::Vms& vms = m_opt.config;
-
-    m_opt.hosts["fusion"] = std::make_shared<FusionHost>(vms.vmcli, vms.vmrun, VmHost::processExec(),
-                                                         VmHost::processExec(VmHost::kSnapshotTimeoutMs, quitting),
-                                                         VmHost::processExec(VmHost::kSnapshotTimeoutMs));
-    m_opt.hosts["utm"] = std::make_shared<UtmHost>(VmHost::processExec(), "/usr/bin/osascript",
-                                                   VmHost::processExec(VmHost::kSnapshotTimeoutMs));
-    m_opt.hosts["libvirt"] =
-        std::make_shared<LibvirtHost>(vms.virsh, vms.qemuImg, VmHost::processExec(5 * 60 * 1000, {}, true),
-                                      VmHost::processExec(VmHost::kSnapshotTimeoutMs, {}, true));
-    m_opt.hosts["hyperv"] = std::make_shared<HyperVHost>(
-        HyperVHost::powerShell(vms.powershell.empty() ? HyperVHost::defaultPowerShell() : vms.powershell));
-
-    const std::string tartHome = TartHost::defaultHome();
-
-    m_opt.hosts["tart"] = std::make_shared<TartHost>(
-        vms.tart, tartHome, VmHost::processExec(5 * 60 * 1000, {}, false, TartHost::variables(tartHome)),
-        TartHost::processLaunch(tartHome));
-    m_opt.hosts["virtualbox"] = std::make_shared<VirtualBoxHost>(
-        vms.vboxmanage.empty() ? VirtualBoxHost::defaultTool() : vms.vboxmanage,
-        VmHost::processExec(5 * 60 * 1000, {}, true), VmHost::processExec(VmHost::kSnapshotTimeoutMs, {}, true));
-    m_opt.hosts["qemu"] =
-        std::make_shared<QemuHost>(vms.qemu, vms.qemuImg, VmHost::processExec(VmHost::kSnapshotTimeoutMs));
-    m_opt.hosts["proxmox"] = std::make_shared<ProxmoxHost>(vms.proxmox, ProxmoxApi::overHttps(vms.proxmox), quitting);
+    m_opt.hosts = vm_hosts::VmHosts::allReal(m_opt.config, quitting);
 }
 
-std::vector<std::string> VmRunner::othersOn(VmHost& host)
+std::vector<std::string> VmRunner::othersOn(vm_hosts::VmHost& host)
 {
     std::vector<std::string> names;
 
     std::string why;
-    for (const VmOther& other : host.others(&why).value_or(std::vector<VmOther>{}))
+    for (const vm_hosts::VmOther& other : host.others(&why).value_or(std::vector<vm_hosts::VmOther>{}))
     {
         if (fleet::Vms::validOtherName(other.name))
         {
@@ -102,7 +72,7 @@ void VmRunner::look()
 
     m_looking = true;
 
-    std::vector<std::pair<std::string, std::shared_ptr<VmHost>>> hosts;
+    std::vector<std::pair<std::string, std::shared_ptr<vm_hosts::VmHost>>> hosts;
 
     for (const std::string& hypervisor : m_opt.config.hypervisors)
     {
@@ -172,7 +142,7 @@ std::vector<OwnedVm> VmRunner::registryFrom(const std::string& json)
         OwnedVm v
         {
             e["name"].asString(), e["hypervisor"].asString(), e["id"].asString(), e["last"].asString(),
-            VmSnapshotList::fromJson(e["snapshots"]), e["boot_disk"].asBool(false), e["seeded"].asBool(false)
+            vm_hosts::VmSnapshotList::fromJson(e["snapshots"]), e["boot_disk"].asBool(false), e["seeded"].asBool(false)
         };
 
         if (!VmRunner::knownLastOp(v.lastOp))
@@ -216,7 +186,7 @@ std::string VmRunner::registryJson(const std::vector<OwnedVm>& owned)
 
         if (v.snapshots)
         {
-            json.set("snapshots", VmSnapshotList::toJson(*v.snapshots));
+            json.set("snapshots", vm_hosts::VmSnapshotList::toJson(*v.snapshots));
         }
 
         list.push(std::move(json));
@@ -237,7 +207,7 @@ const OwnedVm* VmRunner::find(const std::string& name) const
     return it == m_owned.end() ? nullptr : &*it;
 }
 
-VmHost* VmRunner::hostFor(const std::string& hypervisor) const
+vm_hosts::VmHost* VmRunner::hostFor(const std::string& hypervisor) const
 {
     const auto it = m_opt.hosts.find(hypervisor);
 
@@ -260,25 +230,17 @@ bool VmRunner::mayDrive(const std::string& hypervisor) const
     return m_opt.userScope || fleet::Vms::overNetwork(hypervisor);
 }
 
-// An image on Proxmox is a volume of the server. Hyper-V reads its own format only, and a seed disk can be made for
-// neither.
 std::string VmRunner::imageRefusal(const fleet::VmEntry& e) const
 {
     const auto it = m_opt.config.images.find(e.image);
+    const vm_hosts::VmHost* host = hostFor(e.hypervisor);
 
     if (it == m_opt.config.images.end())
     {
         return "image";
     }
 
-    const auto& [file, format, seed, volume] = it->second;
-
-    if ((e.hypervisor == "proxmox" ? volume : file).empty() || (e.hypervisor == "hyperv" && format != "vhdx"))
-    {
-        return "image";
-    }
-
-    return !seed.empty() && (e.hypervisor == "proxmox" || e.hypervisor == "hyperv") ? "image-seed" : "";
+    return host ? host->imageRefusal(it->second) : "hypervisor-off";
 }
 
 std::string VmRunner::sourceRefusal(const fleet::VmEntry& e) const
@@ -389,7 +351,7 @@ std::string VmRunner::ownedRefusal(const fleet::VmEntry& e) const
     }
 
     const auto& on = m_opt.config.hypervisors;
-    const VmHost* host = hostFor(vm->hypervisor);
+    const vm_hosts::VmHost* host = hostFor(vm->hypervisor);
 
     if (!host || std::ranges::find(on, vm->hypervisor) == on.end())
     {
@@ -473,9 +435,9 @@ std::string VmRunner::picture(const std::string& name, Picture* out) const
 }
 
 // The tool writes a file, in a folder of its own that only this account can open; it is read and gone again.
-std::string VmRunner::pictureOf(VmHost& host, const std::string& id, std::string* image)
+std::string VmRunner::pictureOf(vm_hosts::VmHost& host, const std::string& id, std::string* image)
 {
-    if (host.power(id) != VmPower::Running)
+    if (host.power(id) != vm_hosts::VmPower::Running)
     {
         return "it is not running";
     }
@@ -681,22 +643,21 @@ const OwnedVm* VmRunner::seen(const std::string& name) const
 
 // Right before the copy, since an entry before this one may have stopped it. What a hypervisor cannot tell about sizes
 // does not stop a copy; not knowing whether the VM is off does.
-std::optional<VmRunner::Step> VmRunner::copyProblem(VmHost& host, const OwnedVm& source) const
+std::optional<VmRunner::Step> VmRunner::copyProblem(vm_hosts::VmHost& host, const OwnedVm& source) const
 {
-    VmPower power = host.power(source.id);
+    vm_hosts::VmPower power = host.power(source.id);
 
-    // UTM calls a VM it saved to disk stopped
-    if (source.hypervisor == "utm" && power == VmPower::Stopped && source.lastOp == "suspended")
+    if (host.savedLooksStopped() && power == vm_hosts::VmPower::Stopped && source.lastOp == "suspended")
     {
-        power = VmPower::Suspended;
+        power = vm_hosts::VmPower::Suspended;
     }
 
-    return power == VmPower::Stopped ? copyProblem(power, host.source(source.id)) : copyProblem(power, {});
+    return power == vm_hosts::VmPower::Stopped ? copyProblem(power, host.source(source.id)) : copyProblem(power, {});
 }
 
-std::optional<VmRunner::Step> VmRunner::copyProblem(VmPower power, const VmSource& size) const
+std::optional<VmRunner::Step> VmRunner::copyProblem(vm_hosts::VmPower power, const vm_hosts::VmSource& size) const
 {
-    if (power == VmPower::Unknown)
+    if (power == vm_hosts::VmPower::Unknown)
     {
         return Step
         {
@@ -706,13 +667,13 @@ std::optional<VmRunner::Step> VmRunner::copyProblem(VmPower power, const VmSourc
         };
     }
 
-    if (power != VmPower::Stopped)
+    if (power != vm_hosts::VmPower::Stopped)
     {
         return Step
         {
             "failed",
             "source-on",
-            "it is " + VmSnapshots::powerText(power) + ": shut it down first"
+            "it is " + vm_hosts::VmSnapshots::powerText(power) + ": shut it down first"
         };
     }
 
@@ -727,7 +688,8 @@ std::optional<VmRunner::Step> VmRunner::copyProblem(VmPower power, const VmSourc
         };
     }
 
-    if (size.copyBytes < 0 || size.freeBytes < 0 || size.copyBytes + VmSnapshots::kReserveBytes <= size.freeBytes)
+    if (size.copyBytes < 0 || size.freeBytes < 0 ||
+        size.copyBytes + vm_hosts::VmSnapshots::kReserveBytes <= size.freeBytes)
     {
         return std::nullopt;
     }
@@ -736,13 +698,15 @@ std::optional<VmRunner::Step> VmRunner::copyProblem(VmPower power, const VmSourc
     {
         "failed",
         "disk-space",
-        "the copy needs " + base::Text::bytesIec(double(size.copyBytes + VmSnapshots::kReserveBytes)) +
+        "the copy needs " +
+            base::Text::bytesIec(double(size.copyBytes + vm_hosts::VmSnapshots::kReserveBytes)) +
             " and there is " + base::Text::bytesIec(double(size.freeBytes)) + " free"
     };
 }
 
 // The hypervisor's own list is asked each time, right before the copy: names are not the agent's to keep.
-std::optional<VmRunner::Step> VmRunner::findOther(VmHost& host, const fleet::VmEntry& e, VmCreate* c) const
+std::optional<VmRunner::Step> VmRunner::findOther(vm_hosts::VmHost& host, const fleet::VmEntry& e,
+                                                  vm_hosts::VmCreate* c) const
 {
     const auto no = [&](const std::string& code, const std::string& detail = {})
     {
@@ -762,7 +726,7 @@ std::optional<VmRunner::Step> VmRunner::findOther(VmHost& host, const fleet::VmE
         return no("tool", why);
     }
 
-    const auto matches = [&](const VmOther& o)
+    const auto matches = [&](const vm_hosts::VmOther& o)
     {
         return o.name != e.fromVm;
     };
@@ -774,20 +738,20 @@ std::optional<VmRunner::Step> VmRunner::findOther(VmHost& host, const fleet::VmE
         return no(all->empty() ? "no-source" : "source-ambiguous");
     }
 
-    const VmOther& vm = all->front();
+    const vm_hosts::VmOther& vm = all->front();
 
     c->templateRef = vm.templateRef;
     c->sourceId = vm.sourceId;
 
     const std::string id = vm.sourceId.empty() ? vm.templateRef : vm.sourceId;
-    const VmPower power = vm.power == VmPower::Unknown ? host.power(id) : vm.power;
+    const vm_hosts::VmPower power = vm.power == vm_hosts::VmPower::Unknown ? host.power(id) : vm.power;
     const auto wrong = copyProblem(power, vm.size.diskBytes < 0 ? host.source(id) : vm.size);
 
     return wrong ? std::optional(no(wrong->code, wrong->detail)) : std::nullopt;
 }
 
 // Nothing is left of a copy that failed, unless it cannot be deleted either: then it stays the agent's own.
-void VmRunner::discard(VmHost& host, const std::string& id, Step* failed, const fleet::VmEntry& e)
+void VmRunner::discard(vm_hosts::VmHost& host, const std::string& id, Step* failed, const fleet::VmEntry& e)
 {
     if (id.empty())
     {
@@ -801,18 +765,19 @@ void VmRunner::discard(VmHost& host, const std::string& id, Step* failed, const 
         return;
     }
 
-    record({ e.name, e.hypervisor, id, "created", VmSnapshotList{} }, true);
+    record({ e.name, e.hypervisor, id, "created", vm_hosts::VmSnapshotList{} }, true);
     failed->detail += "; what was copied is still there: " + why;
 }
 
 // The new VM's disk, from an image the owner listed, and the seed disk beside it.
-std::optional<VmRunner::Step> VmRunner::fromImage(const VmHost& host, const fleet::VmEntry& e, VmCreate* c) const
+std::optional<VmRunner::Step> VmRunner::fromImage(const vm_hosts::VmHost& host, const fleet::VmEntry& e,
+                                                  vm_hosts::VmCreate* c) const
 {
     const AgentConfig::Vms::Image& image = m_opt.config.images.at(e.image);
 
     if (host.diskFormat().empty())
     {
-        c->image = e.hypervisor == "proxmox" ? image.proxmox : image.file;
+        c->image = host.imageOf(image);
         return std::nullopt;
     }
 
@@ -822,7 +787,7 @@ std::optional<VmRunner::Step> VmRunner::fromImage(const VmHost& host, const flee
     {
         c->bootDisk = base + "-seed.img";
 
-        if (const std::string why = BootDisk::writeSeed(c->bootDisk, e.name, image.seed); !why.empty())
+        if (const std::string why = vm_hosts::BootDisk::writeSeed(c->bootDisk, e.name, image.seed); !why.empty())
         {
             return Step
             {
@@ -835,8 +800,9 @@ std::optional<VmRunner::Step> VmRunner::fromImage(const VmHost& host, const flee
 
     c->disk = base + "-disk." + host.diskFormat();
 
-    const auto exec = m_opt.imageTool ? m_opt.imageTool : VmHost::processExec(VmHost::kSnapshotTimeoutMs, {}, true);
-    const auto written = DiskImage(m_opt.config.qemuImg, exec)
+    const auto exec = m_opt.imageTool ? m_opt.imageTool
+                                      : vm_hosts::VmHost::processExec(vm_hosts::VmHost::kSnapshotTimeoutMs, {}, true);
+    const auto written = vm_hosts::DiskImage(m_opt.config.qemuImg, exec)
                              .write(image.file, image.format, c->disk, host.diskFormat(), e.spec->diskGib);
 
     return written.code.empty() ? std::nullopt
@@ -848,8 +814,8 @@ std::optional<VmRunner::Step> VmRunner::fromImage(const VmHost& host, const flee
                                 });
 }
 
-std::optional<VmRunner::Step> VmRunner::findSource(VmHost& host, const fleet::VmEntry& entry, VmCreate* order,
-                                                   bool* seeded) const
+std::optional<VmRunner::Step> VmRunner::findSource(vm_hosts::VmHost& host, const fleet::VmEntry& entry,
+                                                   vm_hosts::VmCreate* order, bool* seeded) const
 {
     if (!entry.fromVm.empty())
     {
@@ -888,7 +854,7 @@ std::optional<VmRunner::Step> VmRunner::findSource(VmHost& host, const fleet::Vm
 }
 
 std::optional<VmRunner::Step> VmRunner::writeBootDisk(const fleet::VmEntry& entry, bool seededCopy,
-                                                      VmCreate* order) const
+                                                      vm_hosts::VmCreate* order) const
 {
     if (entry.boot == "ipxe-disk")
     {
@@ -898,7 +864,7 @@ std::optional<VmRunner::Step> VmRunner::writeBootDisk(const fleet::VmEntry& entr
         order->bootDisk = base::Fs::utf8(base::Fs::path(order->dir) / (entry.name + "-boot.img"));
 
         if (const std::string why =
-                BootDisk::write(order->bootDisk, archEnum, m_workerBoot.ipxeFor.at(arch), m_workerBoot.url);
+                vm_hosts::BootDisk::write(order->bootDisk, archEnum, m_workerBoot.ipxeFor.at(arch), m_workerBoot.url);
             !why.empty())
         {
             return Step
@@ -914,7 +880,7 @@ std::optional<VmRunner::Step> VmRunner::writeBootDisk(const fleet::VmEntry& entr
     {
         order->bootDisk = base::Fs::utf8(base::Fs::path(order->dir) / (entry.name + "-seed.img"));
 
-        if (const std::string why = BootDisk::writeSeed(order->bootDisk, entry.name, {}); !why.empty())
+        if (const std::string why = vm_hosts::BootDisk::writeSeed(order->bootDisk, entry.name, {}); !why.empty())
         {
             return Step
             {
@@ -928,7 +894,7 @@ std::optional<VmRunner::Step> VmRunner::writeBootDisk(const fleet::VmEntry& entr
     return std::nullopt;
 }
 
-VmRunner::Step VmRunner::judged(const fleet::VmEntry& entry, const VmCreated& made)
+VmRunner::Step VmRunner::judged(const fleet::VmEntry& entry, const vm_hosts::VmCreated& made)
 {
     if (made.code.empty() && made.mac != entry.mac)
     {
@@ -960,7 +926,7 @@ std::string VmRunner::createdText(const fleet::VmEntry& entry, const OwnedVm& vm
            "\n";
 }
 
-VmRunner::Step VmRunner::startNew(VmHost& host, OwnedVm vm, OutputChunker& out)
+VmRunner::Step VmRunner::startNew(vm_hosts::VmHost& host, OwnedVm vm, OutputChunker& out)
 {
     if (const std::string why = host.start(vm.id); !why.empty())
     {
@@ -977,18 +943,19 @@ VmRunner::Step VmRunner::startNew(VmHost& host, OwnedVm vm, OutputChunker& out)
 // then started when asked. The boot disk is written for this VM and removed once the hypervisor has its copy.
 VmRunner::Step VmRunner::create(const fleet::VmEntry& entry, OutputChunker& out)
 {
-    VmHost* host = hostFor(entry.hypervisor);
+    vm_hosts::VmHost* host = hostFor(entry.hypervisor);
 
     if (!host)
     {
         return { "failed", "hypervisor-off", entry.hypervisor + " is not available here" };
     }
 
-    VmCreate order
+    vm_hosts::VmCreate order
     {
         entry,
         m_opt.config.dir,
-        entry.templateName.empty() ? std::string() : m_opt.config.templates.at(entry.templateName),
+        entry.templateName.empty() ? std::string()
+                                   : m_opt.config.templates.at(entry.templateName),
         {},
         m_opt.config.networks.at(entry.network)
     };
@@ -1010,7 +977,8 @@ VmRunner::Step VmRunner::create(const fleet::VmEntry& entry, OutputChunker& out)
     }
 
     const auto noImage = entry.image.empty() ? std::nullopt : fromImage(*host, entry, &order);
-    const VmCreated made = noImage ? VmCreated{ {}, {}, noImage->code, noImage->detail } : host->create(order);
+    const vm_hosts::VmCreated made =
+        noImage ? vm_hosts::VmCreated{ {}, {}, noImage->code, noImage->detail } : host->create(order);
 
     for (const std::string& file : { order.bootDisk, order.disk })
     {
@@ -1034,7 +1002,7 @@ VmRunner::Step VmRunner::create(const fleet::VmEntry& entry, OutputChunker& out)
         entry.hypervisor,
         made.id,
         "created",
-        VmSnapshotList{},
+        vm_hosts::VmSnapshotList{},
         !order.bootDisk.empty(),
         seeded
     };
@@ -1060,27 +1028,27 @@ const SimpleOp kSimpleOps[] =
 {
     {
         Op::Start,
-        &VmHost::start,
+        &vm_hosts::VmHost::start,
         "started"
     },
     {
         Op::Stop,
-        &VmHost::stop,
+        &vm_hosts::VmHost::stop,
         "stopped"
     },
     {
         Op::Suspend,
-        &VmHost::suspend,
+        &vm_hosts::VmHost::suspend,
         "suspended"
     },
     {
         Op::Resume,
-        &VmHost::resume,
+        &vm_hosts::VmHost::resume,
         "resumed"
     },
     {
         Op::Delete,
-        &VmHost::remove,
+        &vm_hosts::VmHost::remove,
         "deleted"
     },
 };
@@ -1112,7 +1080,7 @@ std::optional<VmRunner::Step> VmRunner::preflight(const std::vector<fleet::VmEnt
         };
 
         const auto it = std::ranges::find_if(m_workerView, hasName);
-        VmHost* host = it == m_workerView.end() ? nullptr : hostFor(it->hypervisor);
+        vm_hosts::VmHost* host = it == m_workerView.end() ? nullptr : hostFor(it->hypervisor);
 
         if (!host)
         {
@@ -1124,7 +1092,8 @@ std::optional<VmRunner::Step> VmRunner::preflight(const std::vector<fleet::VmEnt
             };
         }
 
-        const VmSnapshots::Step step = VmSnapshots(*host, m_opt.config, it->id, it->snapshots).check(e);
+        const vm_hosts::VmSnapshots::Step step =
+            vm_hosts::VmSnapshots(*host, m_opt.config, it->id, it->snapshots).check(e);
 
         if (step.code.empty())
         {
@@ -1159,7 +1128,7 @@ VmRunner::Step VmRunner::snapshotOp(const fleet::VmEntry& e, OutputChunker& out)
     };
 
     const auto it = std::ranges::find_if(m_workerView, hasName);
-    VmHost* host = it == m_workerView.end() ? nullptr : hostFor(it->hypervisor);
+    vm_hosts::VmHost* host = it == m_workerView.end() ? nullptr : hostFor(it->hypervisor);
 
     if (!host)
     {
@@ -1179,7 +1148,7 @@ VmRunner::Step VmRunner::snapshotOp(const fleet::VmEntry& e, OutputChunker& out)
 
     record(vm, true);
 
-    const VmSnapshots::Step step = VmSnapshots(*host, m_opt.config, vm.id, known).run(e);
+    const vm_hosts::VmSnapshots::Step step = vm_hosts::VmSnapshots(*host, m_opt.config, vm.id, known).run(e);
 
     vm.snapshots = step.list;
 
@@ -1219,7 +1188,7 @@ VmRunner::Step VmRunner::simpleOp(const fleet::VmEntry& e, OutputChunker& out)
         return { "failed", "not-ours", e.name + " was not created by this agent" };
     }
 
-    VmHost* host = hostFor(it->hypervisor);
+    vm_hosts::VmHost* host = hostFor(it->hypervisor);
 
     if (!host)
     {

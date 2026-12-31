@@ -2,10 +2,10 @@
 // | File:        Libvirt.h                                                                           |
 // | Description: virsh and qemu-img: keeps what was defined and answers from it.                     |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-30                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/agent/LibvirtHost.h"
+#include "updraft/vm_hosts/LibvirtHost.h"
 
 #include <algorithm>
 #include <cstdlib>
@@ -14,7 +14,7 @@
 #include <vector>
 
 using namespace updraft;
-using namespace updraft::agent;
+using namespace updraft::vm_hosts;
 
 // virsh and qemu-img: keeps what was defined and answers from it.
 struct Libvirt
