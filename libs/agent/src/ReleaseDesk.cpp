@@ -21,12 +21,7 @@
 namespace updraft::agent
 {
 
-namespace
-{
-
 using Version = base::Version;
-
-}
 
 ReleaseDesk::ReleaseDesk(const Around& around, ReleaseHost& host)
     : m_config(around.config),

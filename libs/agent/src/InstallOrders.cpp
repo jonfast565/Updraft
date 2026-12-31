@@ -12,12 +12,7 @@
 namespace updraft::agent
 {
 
-namespace
-{
-
 using Version = base::Version;
-
-}
 
 bool InstallOrders::take(Chosen::By by, const std::string& product, const std::string& version, std::string* err,
                          const std::string& command)

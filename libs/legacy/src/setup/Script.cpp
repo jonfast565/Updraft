@@ -16,186 +16,14 @@ using base::Text;
 using uds::Instr;
 using uds::Strings;
 
-std::string Script::Call::flag(const char* name) const
-{
-    const auto it = flags.find(name);
-
-    return it == flags.end() || it->second.empty() ? std::string() : it->second.front();
-}
-
-const std::map<std::string, Script::Spec>& Script::commands()
-{
-    static const std::map<std::string, Spec> all =
-    {
-        {
-            "StrCpy",
-            { &Script::strCpy, { 0 } }
-        },
-        {
-            "StrCmp",
-            { &Script::strCmp, { 2, 3 } }
-        },
-        {
-            "IntOp",
-            { &Script::intOp, { 0 } }
-        },
-        {
-            "Sleep",
-            { &Script::sleep, {} }
-        },
-        {
-            "DetailPrint",
-            { &Script::nothing, {} }
-        },
-        {
-            "MessageBox",
-            { &Script::messageBox, { 3, 5 } }
-        },
-        {
-            "SetOutPath",
-            { &Script::setOutPath, {} }
-        },
-        {
-            "File",
-            { &Script::file, {} }
-        },
-        {
-            "Delete",
-            { &Script::deleteFile, {} }
-        },
-        {
-            "RMDir",
-            { &Script::rmDir, {} }
-        },
-        {
-            "Rename",
-            { &Script::rename, {} }
-        },
-        {
-            "CopyFiles",
-            { &Script::copyFiles, {} }
-        },
-        {
-            "CreateDirectory",
-            { &Script::createDirectory, {} }
-        },
-        {
-            "Chmod",
-            { &Script::chmod, {} }
-        },
-        {
-            "Symlink",
-            { &Script::symlink, {} }
-        },
-        {
-            "IfFileExists",
-            { &Script::ifFileExists, { 1, 2 } }
-        },
-        {
-            "FileWrite",
-            { &Script::fileWrite, {} }
-        },
-        {
-            "FileReplace",
-            { &Script::fileReplace, {} }
-        },
-        {
-            "WriteINIStr",
-            { &Script::writeIni, {} }
-        },
-        {
-            "ReadINIStr",
-            { &Script::readIni, { 0 } }
-        },
-        {
-            "DeleteINIStr",
-            { &Script::deleteIni, {} }
-        },
-        {
-            "JsonSet",
-            { &Script::jsonSet, {} }
-        },
-        {
-            "JsonGet",
-            { &Script::jsonGet, { 0 } }
-        },
-        {
-            "Exec",
-            { &Script::exec, {}, 0 }
-        },
-        {
-            "ExecWait",
-            { &Script::execWait, { 1 }, 0 }
-        },
-        {
-            "ReadEnvStr",
-            { &Script::readEnv, { 0 } }
-        },
-        {
-            "WriteRegStr",
-            { &Script::writeText, {} }
-        },
-        {
-            "WriteRegExpandStr",
-            { &Script::writeExpand, {} }
-        },
-        {
-            "WriteRegDWORD",
-            { &Script::writeDword, {} }
-        },
-        {
-            "WriteRegQWORD",
-            { &Script::writeQword, {} }
-        },
-        {
-            "ReadRegStr",
-            { &Script::readReg, { 0 } }
-        },
-        {
-            "DeleteRegValue",
-            { &Script::deleteValue, {} }
-        },
-        {
-            "DeleteRegKey",
-            { &Script::deleteKey, {} }
-        },
-        {
-            "CreateShortcut",
-            { &Script::shortcut, {}, 2 }
-        },
-        {
-            "AddUninstallEntry",
-            { &Script::uninstallEntry, {}, 4 }
-        },
-        {
-            "RebootRequired",
-            { &Script::rebootRequired, {} }
-        },
-        {
-            "CheckDiskSpace",
-            { &Script::diskSpace, { 0 } }
-        },
-        {
-            "OSVersion",
-            { &Script::osVersion, { 0 } }
-        },
-        {
-            "IsUserAdmin",
-            { &Script::isAdmin, { 0 } }
-        },
-    };
-
-    return all;
-}
-
 Script::Script(Ground& ground, Journal& journal, const PackageFile& package, Run run)
     : m_ground(ground),
-      m_journal(journal),
-      m_package(package),
       m_program(*package.program),
-      m_work(run.work),
-      m_seconds(run.seconds),
-      m_progress(ground.host, package.bytes(), PackageFile::kUnpacked)
+      m_state(ground),
+      m_files(ground, journal, m_state, run.work, package.bytes()),
+      m_registry(ground, journal, m_files),
+      m_commands({ ground, journal, package, m_state, m_files, m_registry, run.work, run.seconds }),
+      m_check(ground, package, m_commands, run.sections)
 {
     setUp(std::move(run));
 }
@@ -208,10 +36,9 @@ void Script::setUp(Run run)
              "APPDATA", "LOCALAPPDATA", "DESKTOP", "SMPROGRAMS", "PROGRAMDATA", "APPDIR"
          })
     {
-        set(n, {});
+        m_state.set(n, {});
     }
 
-    m_sections = std::move(run.sections);
     m_into = run.into.empty() ? std::string() : m_ground.script(run.into);
 
     auto places = m_ground.computer.places(m_program.execLevel == "admin");
@@ -226,32 +53,31 @@ void Script::setUp(Run run)
 
     for (const auto& [name, folder] : places)
     {
-        set(name, m_ground.script(folder));
-        m_folderVars.push_back(name);
+        m_state.setFolder(name, m_ground.script(folder));
     }
 
     for (const std::string& v : m_program.vars)
     {
-        set(v, {});
+        m_state.set(v, {});
     }
 
     for (const auto& [name, texts] : m_program.langStrings)
     {
-        set(name, m_program.langText(name, "en"));
+        m_state.set(name, m_program.langText(name, "en"));
     }
 
     for (int i = 0; i <= 9; ++i)
     {
-        set(std::to_string(i), {});
-        set("R" + std::to_string(i), {});
+        m_state.set(std::to_string(i), {});
+        m_state.set("R" + std::to_string(i), {});
     }
 
-    set("EXEDIR", m_ground.script(run.work));
-    set("PREV_VERSION", run.previous);
-    set("INSTALL_MODE", run.mode);
-    set("NAME", m_program.name);
-    set("VERSION", m_program.version);
-    set("PRODUCT", m_program.product);
+    m_state.set("EXEDIR", m_ground.script(run.work));
+    m_state.set("PREV_VERSION", run.previous);
+    m_state.set("INSTALL_MODE", run.mode);
+    m_state.set("NAME", m_program.name);
+    m_state.set("VERSION", m_program.version);
+    m_state.set("PRODUCT", m_program.product);
 
     for (const uds::PageIR& page : m_program.pages) // nobody is asked: what the page would show at first
     {
@@ -259,202 +85,9 @@ void Script::setUp(Run run)
         {
             std::string why;
 
-            set(f.var, expand(f.def, &why).value_or(std::string()));
+            m_state.set(f.var, m_state.expand(f.def, &why).value_or(std::string()));
         }
     }
-}
-
-std::string Script::var(const std::string& name) const
-{
-    const auto it = m_vars.find(name);
-
-    return it == m_vars.end() ? std::string() : it->second;
-}
-
-void Script::result(const std::string& name, const std::optional<std::string>& value)
-{
-    set(name, Text::sanitizeUtf8(value.value_or(std::string())));
-    set("LASTERROR", value ? "0" : "1");
-}
-
-std::optional<std::string> Script::expand(const std::string& text, std::string* why, bool command) const
-{
-    const auto value = [this](const std::string& n) -> std::optional<std::string>
-    {
-        const auto it = m_vars.find(n);
-
-        return it == m_vars.end() ? std::nullopt : std::optional<std::string>(it->second);
-    };
-
-    if (!command)
-    {
-        return Strings::interpolate(text, value, why);
-    }
-
-    auto line = Strings::interpolateCommand(text, value, why);
-
-    if (!line || m_ground.host.paths().style() != Paths::Style::Windows)
-    {
-        return line;
-    }
-
-    if (*why = Strings::batchProblem(text, *line, value); !why->empty())
-    {
-        line.reset();
-    }
-
-    return line;
-}
-
-// Relative to $OUTDIR.
-std::string Script::path(const std::string& given) const
-{
-    if (Ground::absolute(given))
-    {
-        return Ground::clean(given);
-    }
-
-    return Ground::clean((var("OUTDIR").empty() ? var("INSTDIR") : var("OUTDIR")) + "/" + given);
-}
-
-std::string Script::codeRefusal(const std::vector<Instr>& code) const
-{
-    static const std::set<std::string> control = { "__jmp", "__jf", "Call", "Return", "Abort", "Quit" };
-    for (const Instr& i : code)
-    {
-        if (control.count(i.op) || i.nofail)
-        {
-            continue; // one that may fail is skipped when it runs
-        }
-
-        if (!commands().count(i.op))
-        {
-            return "Its script uses " + i.op + ", which this client does not have";
-        }
-
-        if (const std::string why = m_ground.computer.lacks(i.op); !why.empty())
-        {
-            return "Its script uses " + i.op + ": " + why;
-        }
-    }
-
-    return {};
-}
-
-// Only an installer has somebody to choose optional parts; an update by the client has none.
-bool Script::isLeftOut(const uds::SectionIR& section) const
-{
-    return section.optional && !section.required &&
-           std::find(m_sections.begin(), m_sections.end(), section.id) == m_sections.end();
-}
-
-// What only a part needs that isn't installed doesn't matter.
-bool Script::isOfLeftOutPart(const uds::RequirementIR& r) const
-{
-    for (const auto& section : m_program.sections)
-    {
-        if (!r.section.empty() && base::Text::equalsIgnoreCase(section.id, r.section))
-        {
-            return isLeftOut(section);
-        }
-    }
-
-    return false;
-}
-
-std::string Script::requirementRefusal(const uds::RequirementIR& r) const
-{
-    static const std::set<std::string> known = { "os", "diskspace", "check" };
-
-    return known.count(r.kind) ? std::string()
-                               : "It asks for a " + r.kind + (r.args.empty() ? "" : " (" + r.args[0] + ")") +
-                                     ", which this client cannot look for";
-}
-
-std::string Script::pageRefusal(const uds::PageIR& page)
-{
-    for (const auto& field : page.fields)
-    {
-        if (field.required && field.showIf.empty() && (field.kind == "check" ? field.def != "1" : field.def.empty()))
-        {
-            return "It needs an answer (" + field.label + "), and this client cannot ask";
-        }
-    }
-
-    return {};
-}
-
-std::string Script::pathRefusal(const std::string& path) const
-{
-    for (const std::string& part : Text::split(path, '/'))
-    {
-        if (const std::string why = m_ground.impossible(part); !why.empty())
-        {
-            return "The name " + part + " " + why;
-        }
-    }
-
-    return {};
-}
-
-std::string Script::refusal() const
-{
-    if (m_program.execLevel == "admin" && !m_ground.computer.administrator())
-    {
-        return "It needs an administrator";
-    }
-
-    if (m_program.activation.enabled())
-    {
-        return "It has to be activated, which this client cannot do";
-    }
-
-    for (const auto& requirement : m_program.requirements)
-    {
-        if (isOfLeftOutPart(requirement))
-        {
-            continue;
-        }
-
-        if (const std::string why = requirementRefusal(requirement); !why.empty())
-        {
-            return why;
-        }
-    }
-
-    for (const auto& section : m_program.sections)
-    {
-        if (const std::string why = isLeftOut(section) ? "" : codeRefusal(section.code); !why.empty())
-        {
-            return why;
-        }
-    }
-
-    for (const auto& function : m_program.functions)
-    {
-        if (const std::string why = codeRefusal(function.code); !why.empty())
-        {
-            return why;
-        }
-    }
-
-    for (const auto& page : m_program.pages)
-    {
-        if (const std::string why = pageRefusal(page); !why.empty())
-        {
-            return why;
-        }
-    }
-
-    for (const auto& [path, item] : m_package.items)
-    {
-        if (const std::string why = pathRefusal(path); !why.empty())
-        {
-            return why;
-        }
-    }
-
-    return {};
 }
 
 std::string Script::systems(const uds::RequirementIR& r) const
@@ -495,7 +128,7 @@ std::string Script::space(const uds::RequirementIR& r)
 {
     std::int64_t need = 0;
     std::string why;
-    const std::string dir = m_into.empty() ? path(expand(r.dir, &why).value_or("$INSTDIR")) : m_into;
+    const std::string dir = m_into.empty() ? m_state.path(m_state.expand(r.dir, &why).value_or("$INSTDIR")) : m_into;
     const std::int64_t have = m_ground.computer.freeBytes(m_ground.native(dir));
 
     if (r.args.empty() || !Text::toInt64(r.args[0], &need) || have < 0 || have >= need)
@@ -535,7 +168,7 @@ bool Script::run(std::string* why)
         return false;
     };
 
-    const auto dir = expand(m_program.installDir, &m_why);
+    const auto dir = m_state.expand(m_program.installDir, &m_why);
 
     if (!dir)
     {
@@ -548,13 +181,13 @@ bool Script::run(std::string* why)
         return fail();
     }
 
-    set("INSTDIR", m_into.empty() ? Ground::clean(*dir) : m_into);
-    set("OUTDIR", var("INSTDIR"));
-    m_folderVars.push_back("INSTDIR");
+    m_state.set("INSTDIR", m_into.empty() ? Ground::clean(*dir) : m_into);
+    m_state.set("OUTDIR", m_state.var("INSTDIR"));
+    m_state.isFolderVar("INSTDIR");
 
     for (const auto& r : m_program.requirements)
     {
-        if (isOfLeftOutPart(r))
+        if (m_check.isOfLeftOutPart(r))
         {
             continue;
         }
@@ -567,12 +200,12 @@ bool Script::run(std::string* why)
 
     Flow flow = call(".onInit");
 
-    if (flow == Flow::Next && var("INSTALL_MODE") == "upgrade")
+    if (flow == Flow::Next && m_state.var("INSTALL_MODE") == "upgrade")
     {
         flow = call(".onUpgrade");
     }
 
-    if (flow == Flow::Next && var("INSTALL_MODE") == "downgrade")
+    if (flow == Flow::Next && m_state.var("INSTALL_MODE") == "downgrade")
     {
         flow = call(".onDowngrade");
     }
@@ -584,7 +217,7 @@ bool Script::run(std::string* why)
             break;
         }
 
-        if (isLeftOut(s))
+        if (m_check.isLeftOut(s))
         {
             continue;
         }
@@ -603,6 +236,62 @@ bool Script::run(std::string* why)
     }
 
     return flow != Flow::Fail || fail();
+}
+
+// A script that stops, or anything that can't be taken away, ends it, and the journal puts all of it back.
+bool Script::takeAway(const std::string& dir, const std::set<Installed>& items, std::string* why)
+{
+    m_files.goes();
+    m_state.set("INSTDIR", dir);
+    m_state.set("OUTDIR", dir);
+    m_state.isFolderVar("INSTDIR");
+
+    Flow flow = call("un.onInit");
+
+    if (flow == Flow::Next)
+    {
+        flow = call("un.onUninstall");
+    }
+
+    if (flow != Flow::Next)
+    {
+        *why = m_why.empty() ? "Its script stopped the removal" : m_why;
+
+        return false;
+    }
+
+    std::vector<std::string> files;
+    std::vector<std::string> folders;
+
+    for (const Installed& i : items)
+    {
+        if (i.kind == "file" || i.kind == "link")
+        {
+            files.push_back(i.target);
+        }
+        else if (i.kind == "dir")
+        {
+            folders.push_back(i.target);
+        }
+        else if (!m_registry.takeAway(i.target, i.meta, why))
+        {
+            return false;
+        }
+    }
+
+    if (!m_files.remove(files, why) || !m_files.removeFolders(folders, why))
+    {
+        return false;
+    }
+
+    if (call("un.onUninstSuccess") != Flow::Fail)
+    {
+        return true;
+    }
+
+    *why = m_why;
+
+    return false;
 }
 
 Script::Flow Script::call(const std::string& function)
@@ -666,7 +355,7 @@ Script::Flow Script::step(const Instr& in, int depth, int* at)
     if (in.op == "Abort")
     {
         return stopped(in, in.args.empty() ? "Stopped by its script"
-                                           : expand(in.args[0], &why).value_or("Stopped by its script"));
+                                           : m_state.expand(in.args[0], &why).value_or("Stopped by its script"));
     }
 
     if (in.op == "__jmp")
@@ -690,12 +379,10 @@ Script::Flow Script::step(const Instr& in, int depth, int* at)
         return Flow::Next;
     }
 
-    m_jump = -1;
-
     if (in.op != "Call")
     {
         const Flow flow = execute(in);
-        *at = m_jump >= 0 ? m_jump : *at + 1;
+        *at = m_state.takeJump().value_or(*at + 1);
 
         return flow;
     }
@@ -713,11 +400,11 @@ Script::Flow Script::step(const Instr& in, int depth, int* at)
 
 Script::Flow Script::execute(const Instr& in)
 {
-    const auto spec = commands().find(in.op);
-    const bool here = spec != commands().end() && m_ground.computer.lacks(in.op).empty();
+    const ScriptCommand* const spec = m_commands.find(in.op);
+    const bool here = spec && m_ground.computer.lacks(in.op).empty();
     std::string why = here ? "" : "not on this system";
 
-    Call call
+    ScriptCall call
     {
         {},
         {},
@@ -727,9 +414,9 @@ Script::Flow Script::execute(const Instr& in)
     for (std::size_t i = 0; here && i < in.args.size(); ++i)
     {
         const auto optional =
-            spec->second.raw.count(int(i))
+            spec->raw.count(int(i))
                 ? std::optional<std::string>(in.args[i])
-                : expand(in.args[i], &why, int(i) == spec->second.command && !in.flags.count("words"));
+                : m_state.expand(in.args[i], &why, int(i) == spec->command && !in.flags.count("words"));
 
         if (!optional)
         {
@@ -749,7 +436,7 @@ Script::Flow Script::execute(const Instr& in)
 
     if (here)
     {
-        why = (this->*spec->second.run)(call);
+        why = spec->run(call);
     }
 
     if (why.empty())
@@ -762,16 +449,16 @@ Script::Flow Script::execute(const Instr& in)
         return stopped(in, in.op + ": " + why);
     }
 
-    set("LASTERROR", "1");
+    m_state.set("LASTERROR", "1");
     return Flow::Next;
 }
 
-bool Script::addFlag(const std::string& name, const std::vector<std::string>& values, Call* call,
+bool Script::addFlag(const std::string& name, const std::vector<std::string>& values, ScriptCall* call,
                      std::string* why) const
 {
     for (const std::string& raw : values.empty() ? std::vector<std::string>{ "" } : values)
     {
-        const auto expanded = expand(raw, why);
+        const auto expanded = m_state.expand(raw, why);
 
         if (!expanded)
         {
@@ -813,7 +500,7 @@ std::optional<bool> Script::condition(const Json& c, std::string* why) const
         return true;
     }
 
-    const auto expanded = expand(c["a"].asString(), why);
+    const auto expanded = m_state.expand(c["a"].asString(), why);
 
     if (!expanded)
     {
@@ -822,15 +509,15 @@ std::optional<bool> Script::condition(const Json& c, std::string* why) const
 
     if (kind == "pred" && name == "FileExists")
     {
-        return m_ground.there(path(*expanded)) && !isFolder(path(*expanded));
+        return m_ground.there(m_state.path(*expanded)) && !m_files.isFolder(m_state.path(*expanded));
     }
 
     if (kind == "pred" && name == "DirExists")
     {
-        return isFolder(path(*expanded));
+        return m_files.isFolder(m_state.path(*expanded));
     }
 
-    const auto other = kind == "cmp" ? expand(c["b"].asString(), why) : std::nullopt;
+    const auto other = kind == "cmp" ? m_state.expand(c["b"].asString(), why) : std::nullopt;
     if (other)
     {
         return !op.empty() && op[0] == 'V' ? Strings::compareVersions(op, *expanded, *other).value_or(false)

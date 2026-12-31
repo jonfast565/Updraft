@@ -131,22 +131,22 @@ std::string Setup::carryOut(const std::string& file, const Order& order, bool* r
     }
 
     const std::string log = InstallLog::path(d->folder, order.product);
-    std::set<Installed> now = script.installed();
+    std::set<Installed> now = script.files().installed();
 
     const Leftovers old(d->ground, InstallLog::read(d->ground, log), &now);
-    if (!script.remove(old.files, &why) || !script.removeFolders(old.folders, &why))
+    if (!script.files().remove(old.files, &why) || !script.files().removeFolders(old.folders, &why))
     {
         return why;
     }
 
     *restart = *restart || script.restart();
 
-    if (why = script.store(log, InstallLog::text(order, script.folder(), now)); !why.empty())
+    if (why = script.files().store(log, InstallLog::text(order, script.folder(), now)); !why.empty())
     {
         return why;
     }
 
-    return script.store(InstallLog::script(d->folder, order.product), package.removal);
+    return script.files().store(InstallLog::script(d->folder, order.product), package.removal);
 }
 
 bool Setup::has(const std::string& product) const
@@ -252,7 +252,7 @@ std::string Setup::takeAway(const Order& order, bool* restart)
                       {}
                   });
 
-    if (!script.takeAway(into, items, &why) || !script.remove({ log, text }, &why))
+    if (!script.takeAway(into, items, &why) || !script.files().remove({ log, text }, &why))
     {
         return why;
     }

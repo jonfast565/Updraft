@@ -13,13 +13,8 @@
 namespace updraft::agent
 {
 
-namespace
-{
-
 using base::Fs;
 using base::Process;
-
-}
 
 std::string WindowsScreen::failed(const char* what)
 {

@@ -9,13 +9,8 @@
 namespace updraft::agent
 {
 
-namespace
-{
-
 using base::Fs;
 using base::Process;
-
-}
 
 bool LinuxScreen::holds(const ipc::Peer& peer) const
 {

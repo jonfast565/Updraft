@@ -11,15 +11,10 @@
 namespace updraft::uds
 {
 
-namespace
-{
-
 using T = ScriptText;
 using base::Text;
 using Tokens = std::vector<Lexer::Token16>;
 using View = std::u16string_view;
-
-} // namespace
 
 std::string FormSource::utf8(View s)
 {

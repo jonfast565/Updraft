@@ -15,12 +15,7 @@ namespace updraft::fleet
 using T = ScriptToken;
 using View = std::u16string_view;
 
-namespace
-{
-
 using Rules = ScriptLexer::Rules;
-
-}
 
 std::vector<std::string> ScriptLexer::list(const char* words)
 {

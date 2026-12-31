@@ -9,12 +9,7 @@ namespace updraft::certs
 
 using tls::Handles;
 
-namespace
-{
-
 using Req = std::unique_ptr<X509_REQ, Handles::Deleter<X509_REQ_free>>;
-
-}
 
 std::string Request::make(const std::string& name, std::string_view secretKey)
 {

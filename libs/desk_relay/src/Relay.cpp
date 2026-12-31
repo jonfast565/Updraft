@@ -24,12 +24,7 @@ namespace updraft::desk_relay
 
 using http::WebSocket;
 
-namespace
-{
-
 using SidePtr = std::shared_ptr<Side>;
-
-}
 
 // The sockets' events hold this, so it outlives the relay for as long as one is on its way. They come on their servers'
 // threads; sending, resuming and closing only queue something there, so all of it happens under the one lock.

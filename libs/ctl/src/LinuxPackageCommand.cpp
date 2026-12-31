@@ -17,12 +17,7 @@
 #include <filesystem>
 #include <iostream>
 
-namespace
-{
-
 using namespace updraft;
-
-}
 
 base::CommandLine LinuxPackageCommand::options() const
 {

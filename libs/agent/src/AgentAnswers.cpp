@@ -21,12 +21,7 @@
 namespace updraft::agent
 {
 
-namespace
-{
-
 using Version = base::Version;
-
-}
 
 base::Json AgentAnswers::products(const std::vector<ProductConfig>& all) const
 {

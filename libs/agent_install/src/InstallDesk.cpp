@@ -36,12 +36,7 @@
 namespace updraft::agent
 {
 
-namespace
-{
-
 using Version = base::Version;
-
-}
 
 InstallDesk::InstallDesk(const AgentConfig& config, StateDb& db, io::HttpClient& http, io::Scheduler& scheduler,
                          InstallHost& host)

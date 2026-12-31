@@ -115,12 +115,7 @@
 namespace updraft::agent
 {
 
-namespace
-{
-
 using Version = base::Version;
-
-}
 
 AgentEngine::AgentEngine(AgentConfig config, AgentIo io)
     : m_config(std::move(config)),
