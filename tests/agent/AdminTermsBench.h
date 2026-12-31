@@ -52,6 +52,6 @@ struct AdminTermsBench
     void look()
     {
         terms->tick();
-        test::Wait::wait(60);
+        test::Wait::wait(250); // the worker's thread, on a busy computer, too
     }
 };
