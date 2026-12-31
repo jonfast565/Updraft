@@ -5,7 +5,7 @@
 // |              exposes pages/sections, runs install or uninstall, and keeps the on-disk record     |
 // |              (<installDir>/.updraft) that makes `--uninstall` possible.                          |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
@@ -13,6 +13,7 @@
 #include "updraft/package/PackageListing.h"
 #include "updraft/setup/ActivationClient.h"
 #include "updraft/setup/ActivationOutcome.h"
+#include "updraft/setup/LoadedPackage.h"
 #include "updraft/setup/LoggingHost.h"
 #include "updraft/setup/SetupOptions.h"
 #include "updraft/uds/ActivationIR.h"
@@ -28,11 +29,14 @@
 
 #include <functional>
 #include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
 namespace updraft::setup
 {
+
+class PageAnswers;
 
 // Everything a front-end (silent CLI, wizard, tests) needs, without any UI dependency: opens the package
 // (a file or the one embedded in this executable), exposes pages/sections, runs install or uninstall, and keeps
@@ -41,6 +45,8 @@ class UPDRAFT_SETUP_EXPORT SetupSession
 {
 public:
     explicit SetupSession(SetupOptions options);
+    SetupSession(const SetupSession&) = delete;
+    SetupSession& operator=(const SetupSession&) = delete;
     ~SetupSession();
 
     bool load(std::string* err); // open + extract the package, read install.udsc
@@ -56,7 +62,7 @@ public:
     // log.
     bool loadRecorded(const std::string& installDir, const std::string& programText, InstallLog log, std::string* err);
 
-    std::string recordedProgram() const { return uninstallProgram().dump(); }
+    std::string recordedProgram() const { return m_package.uninstallProgram().dump(); }
     // Modify / Repair an installation: reads its record (what was installed, with which sections and answers) and
     // loads the package: options().package if given, else the copy the record keeps (scripts whose
     // AddUninstallEntry has /modify keep one). install() then changes the sections (modify) or runs the
@@ -77,12 +83,12 @@ public:
 
     std::vector<std::string> selectedSections() const;
 
-    const uds::Program& program() const { return m_program; }
+    const uds::Program& program() const { return m_package.program; }
 
     std::string language() const;                          // --lang / system locale
     std::string text(const std::string& scriptText) const; // wizard text with LangStrings expanded
 
-    const pkg::PackageListing& listing() const { return m_listing; }
+    const pkg::PackageListing& listing() const { return m_package.listing; }
 
     const SetupOptions& options() const { return m_options; }
 
@@ -90,10 +96,10 @@ public:
 
     std::string packageCopy() const { return workFile("package.upkg"); } // while this object lives
 
-    const std::string& packageSha256() const { return m_packageSha256; } // of the private copy that was loaded
+    const std::string& packageSha256() const { return m_package.sha256; } // of the private copy that was loaded
 
     // How the package was authenticated: "signature", "manifest" (an embedder's trusted hash) or "" (not at all).
-    const std::string& packageTrust() const { return m_packageTrust; }
+    const std::string& packageTrust() const { return m_package.trust; }
 
     void setInstallDir(const std::string& dir) { m_options.instDir = dir; }
 
@@ -106,7 +112,7 @@ public:
 
     // License activation (`Activation` in the script). The wizard checks the key when its page is left; install()
     // checks it first if that has not happened (silent runs). An approved key fills the /out variables and $ACTIVATION.
-    const uds::ActivationIR& activation() const { return m_program.activation; }
+    const uds::ActivationIR& activation() const { return m_package.program.activation; }
 
     bool activationPending() const; // needed and not yet done for the key as it is now
     ActivationClient::Request activationRequest() const;
@@ -185,24 +191,7 @@ private:
     }
 
     static std::vector<std::string> notIn(const std::vector<std::string>& list, const std::vector<std::string>& others);
-    static bool refuse(std::string* err, const std::string& why); // always false
-
-    // The steps of load().
-    std::function<void(double)> loadStage(double from, double to, const std::string& stage);
-    bool useBundledPackage();
-    bool copyToWork(const std::string& pkgPath, std::string* err);
-    bool checkDigest(const std::string& pkgPath, std::string* err);
-    bool authenticate(const std::string& pkgPath, std::string* err);
-    bool unpack(const std::string& pkgPath, std::string* err);
-
-    bool useKeptPackage(const std::string& rec, std::string* err);
     void takeRecorded(const std::string& dir, const std::string& logText, const base::Json& state);
-    const uds::PageIR* customPage(const std::string& id) const;
-    bool applyPageAnswer(const PageAnswer& answer, std::string* err);
-    bool fillFields(const uds::PageIR& page, std::string* err);
-    bool recordIsOf(const std::string& dir, const std::string& program, const std::string& log, std::string* err) const;
-    bool readRecord(const std::string& dir, std::string* programText, std::string* logText, std::string* err) const;
-    std::map<std::string, std::string> presetVars() const;
     uds::RunOptions runOptions(uds::Host* host) const;
     std::vector<std::string> missingRequirements() const;
     uds::RunResult checkBeforeInstall(uds::Host* host, LoggingHost* logging);
@@ -210,24 +199,14 @@ private:
     void keepEarlierEntries(InstallLog* log) const;
 
     void writeRecord(const uds::RunOptions& options, uds::RunResult& result);
-    bool recordHasMore(const std::string& dir) const; // the record there names a section that this package lacks
-    static uds::Undo::List undoOfRecord(const std::string& rec, uds::Journal* journal, uds::RunResult* result);
-    base::Json recordedState(const std::string& dir, const std::string& program, const std::string& log) const;
-    void keepPackage(const std::string& rec, uds::RunResult* result) const;
-    void recordActivation(const std::string& rec, uds::RunResult* result) const;
-    const uds::Program& uninstallProgram() const; // the script that removes it: its own, else the installing one
-    void deactivateSeat(uds::Host* host, uds::RunResult* r);
+    base::Json recordedAnswers() const; // what Modify and Repair need later
+    base::Json recordedSections() const;
 
     SetupOptions m_options;
     base::ScratchDir m_work;
-    std::string m_packageSha256;
-    std::string m_packageTrust;
-    std::string m_rootKey; // of the publisher's fleet, "" = none known
     std::function<void(double, const std::string&)> m_loadProgress;
-    uds::Program m_program;
-    uds::Program m_uninstallProgram; // from uninstall.udsc when the package has one
-    pkg::PackageListing m_listing;
-    std::string m_payloadDir;
+    LoadedPackage m_package;
+    std::unique_ptr<PageAnswers> m_answers;
     InstallLog m_installedLog;
     std::vector<std::string> m_installedSections;
     std::string m_installedDir;
@@ -239,7 +218,6 @@ private:
     std::string m_activationState; // "online" | "offline"
     bool m_activationFailed = false;
     bool m_requirementsFailed = false;
-    bool m_pageAnswersApplied = false;
     bool m_commitOnSuccess = true;
     bool m_partOfInstallation = false;
     uds::FaultInjection m_faults;

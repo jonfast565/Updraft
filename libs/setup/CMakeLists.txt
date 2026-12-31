@@ -1,7 +1,7 @@
 updraft_add_library(setup STATIC_TWIN
-  SOURCES include/updraft/setup/PageAnswer.h include/updraft/setup/SetupOptions.h include/updraft/setup/LoggingHost.h include/updraft/setup/SetupSession.h include/updraft/setup/Elevation.h include/updraft/setup/ElevatedInstall.h
+  SOURCES include/updraft/setup/PageAnswer.h include/updraft/setup/LoadedPackage.h include/updraft/setup/SetupOptions.h include/updraft/setup/LoggingHost.h include/updraft/setup/SetupSession.h include/updraft/setup/Elevation.h include/updraft/setup/ElevatedInstall.h
           include/updraft/setup/ActivationClient.h include/updraft/setup/ActivationOutcome.h
-          src/SetupOptions.cpp src/LoggingHost.cpp src/RecordFile.cpp src/SetupSession.cpp src/Elevation.cpp src/ElevatedInstall.cpp src/ActivationClient.cpp
+          src/SetupOptions.cpp src/LoggingHost.cpp src/RecordFile.cpp src/SetupSession.cpp src/InstallRecord.cpp src/PackageLoad.cpp src/PageAnswers.cpp src/Elevation.cpp src/ElevatedInstall.cpp src/ActivationClient.cpp
   PUBLIC_LIBS Updraft::uds_runtime Updraft::uds_lang Updraft::package Updraft::model Updraft::io
   PRIVATE_LIBS Updraft::io_curl)
 if(UPDRAFT_WINDOWS_SUPPORT AND WIN32)
