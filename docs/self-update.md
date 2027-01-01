@@ -114,7 +114,7 @@ It says **Updraft Fleet 1.4.0 is available** on the overview when the approved p
 | Other people are signed in to the machine | only the window at the screen comes back. The others' open at their next sign-in |
 | The Mac app isn't signed with one stable certificate | macOS may forget its switches in Privacy & Security after an update, and unattended screens stop until they are set again |
 | The packager and the IDE as apps of their own | not covered. The console has both |
-| Old systems | they replace client and window together, with a `self` product, which is an `.msi` where they came by one: [old-systems.md](old-systems.md#the-client-itself) |
+| Old systems | the same rule: they replace client and window together, by an `.msi` where they came by one, and without a fleet go by Updraft's own releases: [old-systems.md](old-systems.md#the-client-itself) |
 
 **Tried.** Macs are Apple silicon, under `launchd`:
 - An agent of one person: agent, window and console from 0.2.0 to 0.3.0, with the console open at first. An agent that didn't start was put back; changed packages of window and console were refused and not tried again.

@@ -1,6 +1,7 @@
 #include "FleetServer.h"
 
 #include "AdminTermStore.h"
+#include "CertificateWatch.h"
 
 #include "HelpStore.h"
 #include "MachineSorting.h"
@@ -391,6 +392,7 @@ void FleetServer::makeApis()
             *m_alerts,
             *m_live,
             m_opt.retention,
+            *m_approver,
             oldPort
         });
     m_commandsApi = std::make_unique<CommandsApi>(
@@ -623,6 +625,11 @@ void FleetServer::makeAlerts()
         auto all = m_help->events();
 
         for (auto& event : AdminTermStore(*m_stores.db).events(Time::now()))
+        {
+            all.push_back(std::move(event));
+        }
+
+        for (auto& event : CertificateWatch(*m_approver).events(Time::now()))
         {
             all.push_back(std::move(event));
         }

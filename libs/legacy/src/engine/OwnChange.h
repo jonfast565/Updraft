@@ -3,7 +3,7 @@
 // | Description: How this client gets a newer version of itself: one class for each way              |
 // |              (Host::ownWay).                                                                     |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Common.h"
@@ -35,6 +35,8 @@ public:
     virtual bool inPlace() const { return false; } // it is installed like any other package, while this one runs
 
     virtual bool byCopy() const { return false; } // a copy of this client does it: replace()
+
+    bool possible() const; // this client can be replaced at all
 
     virtual std::string platform() const; // of the package that replaces this client
 

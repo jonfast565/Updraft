@@ -70,7 +70,7 @@ private:
     OwnKey::Answer takeReport(const Request& r, const std::string& machine);
     OwnKey::Answer papers(const std::string& code, updraft::base::TimePoint now) const; // discover::FleetPapers
     OwnKey::Answer papersFor(const std::string& question) const;
-    OwnKey::Answer papersWith(const std::string& check) const;
+    OwnKey::Answer papersWith(const MachineRegister::Vouched& vouched) const;
     void answerFor(const std::string& machine, const Json& sent, Json* answer);
     Json ticketsFor(const Json& commands); // of the sessions these commands open
 

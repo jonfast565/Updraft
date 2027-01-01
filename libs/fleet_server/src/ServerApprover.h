@@ -3,7 +3,7 @@
 // | Description: The fleet server's own account: a service account with a key made here, which never |
 // |              leaves.                                                                             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "OwnKey.h"
@@ -13,6 +13,7 @@
 #include "updraft/discover/Answer.h"
 #include "updraft/discover/Question.h"
 #include "updraft/model/SettingsFile.h"
+#include "updraft/model/VouchedServer.h"
 #include "updraft/publish/PolicyPublisher.h"
 
 #include <optional>
@@ -68,14 +69,16 @@ public:
                                                               updraft::certs::Issuer::Validity v, TimePoint now) const;
     std::optional<TimePoint> machinesUntil(TimePoint now) const;            // how long one can last
     bool issued(const updraft::certs::Certificate& c, TimePoint now) const; // with the certificate this server has now
-    // For systems without TLS, which seal what they send for this server's key: its key now, "" without a certificate;
-    // and what it shares with a machine's key, "" when `mine` is not one of its own.
-    std::string presentKey(TimePoint now) const;
+    // For systems without TLS, which seal what they send for this server's key: who it is, with its key now, whether or
+    // not that has a certificate (they look for themselves, and a join code can vouch for it); and what it shares with
+    // a machine's key, "" when `mine` is not one of its own.
+    updraft::VouchedServer present() const;
+    std::optional<TimePoint> until() const; // the end of its certificate; nullopt while it has none
     std::string agree(const std::string& mine, const std::string& theirs) const;
     // Where this server is, for whoever looks for it nearby: the one thing it signs that nobody asked for with an
-    // account, and nothing but an address to try. "" without a certificate.
+    // account, and nothing but an address to try. Whoever asked checks whether this server counts.
     std::string sayWhere(const updraft::discover::Question& question, const updraft::discover::Answer::About& about,
-                         const std::string& codeHash, TimePoint now) const;
+                         const std::string& codeHash) const;
     Answer changePolicy(const Json& body, const std::string& who, TimePoint now);
     Answer changeCatalog(const Json& body, const std::string& who, TimePoint now);
     // Settings for one machine, which SettingsDesk put together. nullopt when that needs a person's key instead.

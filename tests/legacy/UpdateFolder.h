@@ -3,7 +3,7 @@
 // | Description: A folder of approved releases, policy and trust file that old clients can be        |
 // |              updated from.                                                                       |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "support/TempDir.h"
@@ -38,7 +38,8 @@ public:
         allowVendor();
     }
 
-    TestFleet fleet; // whose folder it is; the machine is given its root
+    std::string product = "fix"; // what release() and policy() are about
+    TestFleet fleet;             // whose folder it is; the machine is given its root
 
     void publishTrust() const
     {
@@ -63,7 +64,7 @@ public:
 
     std::string state() const { return whole("state"); }
 
-    std::string releaseFolder(const std::string& version, const std::string& product = "fix") const
+    std::string releaseFolder(const std::string& version) const
     {
         return root() + "/releases/" + product + "/v" + version;
     }
@@ -80,17 +81,17 @@ public:
         put(path + ".sig", Signatures::file(kind, bytes, secret()));
     }
 
-    // `product` is the policy's entry for "fix"; {"channels":{"stable":"1.0.0"}} when empty
-    void policy(int serial, base::Json product = {}, base::Json extra = {}) const
+    // `entry` is the policy's for the product; {"channels":{"stable":"1.0.0"}} when empty
+    void policy(int serial, base::Json entry = {}, base::Json extra = {}) const
     {
-        if (product.isNull())
+        if (entry.isNull())
         {
-            product = base::Json().set("channels", base::Json().set("stable", base::Json().set("version", "1.0.0")));
+            entry = base::Json().set("channels", base::Json().set("stable", base::Json().set("version", "1.0.0")));
         }
 
         base::Json json = extra.isObject() ? extra : base::Json(base::Json::Object{});
 
-        json.set("serial", serial).set("products", base::Json().set("fix", std::move(product)));
+        json.set("serial", serial).set("products", base::Json().set(product, std::move(entry)));
         sign(DocumentKind::Policy, root() + "/channels.json", json.dump());
     }
 
@@ -112,7 +113,7 @@ public:
             .set("size", std::int64_t(bytes.size()))
             .set("sha256", base::Crypto::sha256Hex(bytes));
         artifact.set("installer", base::Json().set("type", "custom"));
-        manifest.set("product", "fix").set("version", version);
+        manifest.set("product", product).set("version", version);
 
         if (change)
         {

@@ -316,6 +316,7 @@ int Cli::work(const std::vector<std::string>& args)
 
     if (over)
     {
+        m_engine->talk(false); // the fleet hears of the new version now, not with the next check
         return code;
     }
 

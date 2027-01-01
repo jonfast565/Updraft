@@ -18,6 +18,10 @@ What is open is on the **Overview**. **Acknowledge** says that you have seen it,
 
 The page says what the mail server answered. Most often it is the password, or the kind of encryption.
 
+### The fleet server's certificate ends
+
+Open **Keys** and grant the new one, which waits there. After its end the server approves nothing, and old computers stop talking to it.
+
 ### Too many mails
 
 Make the minutes longer, or switch on **Quiet times**. What happens meanwhile comes as one message afterwards.

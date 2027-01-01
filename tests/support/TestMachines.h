@@ -102,6 +102,8 @@ public:
         return changed;
     }
 
+    static const ServerApprover& approverOf(FleetServer& s) { return *s.m_approver; } // the same
+
     static MachineRegister& registerOf(FleetServer& s) { return *s.m_register; } // inside exclusively(), once it runs
 
     // The key that this machine joined with; "" while it has not.

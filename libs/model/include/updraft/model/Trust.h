@@ -3,7 +3,7 @@
 // | Description: Whether a signature may allow something on this machine: the root it was set up     |
 // |              with, and the newest trust file of that root.                                       |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Time.h"
@@ -14,6 +14,7 @@
 #include "updraft/model/Right.h"
 #include "updraft/model/Signature.h"
 #include "updraft/model/TrustFile.h"
+#include "updraft/model/VouchedServer.h"
 
 #include <functional>
 #include <optional>
@@ -139,6 +140,12 @@ public:
     // service account that holds no right a server may not have, for this machine, with a certificate that is valid
     // now. "" or why not.
     std::string serverProblem(std::string_view publicKey, std::string_view machineId, base::TimePoint now) const;
+
+    // One that the code a machine joins with vouches for: it counts as such a server while the trust file says nothing
+    // of its account. Whatever that says counts more, and a revoked one is never believed. Kept by toJson().
+    void vouchFor(VouchedServer server) { m_vouched = std::move(server); }
+
+    bool mayVouchFor(const VouchedServer& server) const; // neither its key nor its account is known to the trust file
     // Why a document signed now with this key would count nowhere, "" = it would. `publicKey`: 32 raw bytes.
     std::string approvalProblem(std::string_view right, std::string_view publicKey, base::TimePoint now) const;
 
@@ -160,6 +167,7 @@ private:
     std::string m_problem;
     std::string m_json;
     std::string m_sig;
+    VouchedServer m_vouched;
     CertificateCheck m_homeCheck;
     CertificateCheck m_check;
     CheckUnder m_under;

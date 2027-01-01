@@ -460,6 +460,39 @@ public:
         REQUIRE((version()->settings.empty() && !version()->member.joined()));
         REQUIRE((!Text::contains(computer.read(OwnFile::kShown), code) && !Text::contains(computer.ini, code)));
     }
+
+    // It goes by Updraft's own releases without a file, and the first change makes one that still does.
+    void aComputerWithoutSettingsGetsAFile()
+    {
+        Computer computer;
+
+        computer.m.https = true;
+
+        computer.run({ "status" });
+        REQUIRE(computer.own().isNull());
+        REQUIRE((computer.choose("Updraft: Updates itself") && computer.line().value == "On"));
+        computer.book.check(false);
+        REQUIRE_MESSAGE(computer.save() != Cli::NotSaved, computer.why);
+
+        const Json own = computer.own();
+
+        REQUIRE((own["self_update"]["enabled"] == Json(false) && own["policy_repo"].isString() &&
+                 own["root_certificate"].isString()));
+
+        // a fleet takes the place of all that, and leaves what was chosen here
+        UpdateFolder other;
+        const std::string code =
+            EnrollCode::from(Crypto::randomBytes(EnrollCode::kHalf), Crypto::generateKeyPair().secretKey)->text();
+        Json file = other.settings();
+
+        file.set("enroll_code", code).set("report", Json().set("url", "http://192.0.2.1:8446"));
+        REQUIRE_MESSAGE(computer.hand("join", file.dump()) != Cli::NotSaved, computer.why);
+
+        const Json now = computer.own();
+
+        REQUIRE((now["policy_repo"].isNull() && now["policy_ref"].isNull() && now["source"] == file["source"] &&
+                 now["root_certificate"] == file["root_certificate"] && now["self_update"]["enabled"] == Json(false)));
+    }
 };
 
 UPDRAFT_CASE(TstLegacySettings, theWindowSeesWhatTheClientShows)
@@ -470,3 +503,4 @@ UPDRAFT_CASE(TstLegacySettings, aPasswordIsNeverShown)
 UPDRAFT_CASE(TstLegacySettings, theFleetsValueIsKeptAndGivenBack)
 UPDRAFT_CASE(TstLegacySettings, onlyWhatTheWindowMadeIsTaken)
 UPDRAFT_CASE(TstLegacySettings, aComputerJoinsAnotherFleet)
+UPDRAFT_CASE(TstLegacySettings, aComputerWithoutSettingsGetsAFile)

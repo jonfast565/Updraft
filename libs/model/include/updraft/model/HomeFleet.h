@@ -3,7 +3,7 @@
 // | Description: Where Updraft itself comes from: the repository with its releases, and the root     |
 // |              whose fleet approves them.                                                          |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
@@ -42,6 +42,7 @@ public:
     bool isIn(const base::Json& config) const; // agent.json
     // The first agent.json of a machine without a fleet; `token` only while the repository is private.
     base::Json config(bool person, const std::string& token) const;
+    base::Json oldConfig() const; // the same for the clients of old systems: config.jsn
     // agent.json without all that is this fleet's, for a machine that joins another one.
     static base::Json without(const base::Json& config);
 

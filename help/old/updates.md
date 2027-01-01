@@ -24,6 +24,14 @@ Choose **Skip This Version** in the **Product** menu. **Offer It Again** undoes 
 
 Choose **Pause Updates** in the **File** menu. Choose it again to go on.
 
+### Does Updraft update itself?
+
+Yes, without asking. To stop that, open the settings and switch off **Updates itself**. In a fleet, whoever looks after it decides which version comes.
+
+### It says: Trouble with the fleet server
+
+Below it is the reason. Tell it to whoever looks after the fleet. Updates may go on without the server.
+
 ### An update didn't work
 
 **History** says why. An Updraft package is put back. A vendor's own installer can't be.

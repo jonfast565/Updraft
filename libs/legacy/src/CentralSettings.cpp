@@ -3,6 +3,7 @@
 #include "updraft/legacy/Files.h"
 #include "updraft/legacy/StateFile.h"
 #include "updraft/legacy/SystemSettings.h"
+#include "updraft/model/HomeFleet.h"
 
 #include <algorithm>
 #include <utility>
@@ -151,6 +152,13 @@ std::optional<Config> CentralSettings::with(const std::string& own, const Settin
     return config;
 }
 
+std::string CentralSettings::home(const Host& host)
+{
+    const HomeFleet fleet = HomeFleet::builtIn();
+
+    return fleet.there() && host.speaksHttps() ? fleet.oldConfig().dump(2) + "\n" : std::string();
+}
+
 std::optional<Config> CentralSettings::load(Host& host, const std::string& folder, bool starting, std::string* why)
 {
     const std::string file = fileOf(host, folder);
@@ -163,9 +171,11 @@ std::optional<Config> CentralSettings::load(Host& host, const std::string& folde
 
     if (!Files::exists(host, file))
     {
-        *why = kNoneYet;
+        const std::string home = CentralSettings::home(host);
 
-        return std::nullopt;
+        *why = home.empty() ? kNoneYet : "";
+
+        return home.empty() ? std::nullopt : Config::fromJson(home, host.paths(), why, host.speaksHttps());
     }
 
     const auto text = Files::read(host, file, Config::kMaxBytes, why);

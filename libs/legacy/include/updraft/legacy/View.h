@@ -102,6 +102,7 @@ struct UPDRAFT_LEGACY_EXPORT View
     std::string subtitle;   // "macos9-ppc, last checked 20:45"
     Badge status;           // all products in a few words
     std::string error;      // why nothing could be checked; "" = all is well
+    std::string trouble;    // with the fleet server: updates may go on without it
     bool paused = false;    // nothing installs by itself
     bool canUpdate = false; // "Update now" has something to do
     std::vector<Software> software;

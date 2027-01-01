@@ -101,7 +101,14 @@ std::string Installation::readyText() const
         out += "\nChecks at every start";
     }
 
-    return m_joins ? out + "\nJoins the fleet at " + m_fleet.server : out;
+    if (m_joins)
+    {
+        return out + "\nJoins the fleet at " + m_fleet.server;
+    }
+
+    const bool alone = !Files::exists(m_host, CentralSettings::fileOf(m_host, m_folder));
+
+    return alone && !CentralSettings::home(m_host).empty() ? out + "\nKeeps itself up to date from " + kHome : out;
 }
 
 std::string Installation::finishedText() const

@@ -12,6 +12,7 @@
 #include "updraft/script_text/ScriptLanguages.h"
 
 #include <algorithm>
+#include <cctype>
 #include <initializer_list>
 
 namespace updraft::legacy
@@ -154,7 +155,7 @@ bool Reader::keys()
                      "categories", "install_mode", "applications", "external_installers", "portal", "products",
                      "undo_window_hours", "install_schedule", "maintenance_window", "proxy", "report", "scripts",
                      "collect", "files", "desktop", "messages", "automation", "self_service", "system", "enroll_code",
-                     "locks"
+                     "locks", "policy_repo", "policy_ref", "self_update"
                  }) &&
            applications();
 }
@@ -179,9 +180,58 @@ bool Reader::applications()
     return m_paths.absolute(m_c.applications) || fail("applications must be a folder's full path");
 }
 
+// A project on GitHub: its policy is in a branch, and the packages are with its releases.
+bool Reader::project()
+{
+    const std::string& repository = m_o["policy_repo"].asString();
+    const std::string branch = m_o.contains("policy_ref") ? m_o["policy_ref"].asString() : "main";
+
+    const auto good = [](const std::string& name)
+    {
+        const auto plain = [](unsigned char c)
+        {
+            return std::isalnum(c) || c == '-' || c == '_' || c == '.';
+        };
+
+        return !name.empty() && name.size() <= 100 && name.front() != '.' &&
+               std::all_of(name.begin(), name.end(), plain);
+    };
+
+    const auto slash = repository.find('/');
+    if (slash == std::string::npos || !good(repository.substr(0, slash)) || !good(repository.substr(slash + 1)))
+    {
+        return fail("policy_repo must be \"owner/repository\"");
+    }
+
+    if (!good(branch))
+    {
+        return fail("policy_ref must be a branch's name");
+    }
+
+    std::string why;
+    const auto updates =
+        Address::parse("https://raw.githubusercontent.com/" + repository + "/" + branch, m_paths, &why, m_secure);
+    const auto releases =
+        Address::parse("https://github.com/" + repository + "/releases/download", m_paths, &why, m_secure);
+
+    if (!updates || !releases)
+    {
+        return fail("policy_repo: this client does not speak https");
+    }
+
+    m_c.updates = *updates;
+    m_c.releases = *releases;
+    return true;
+}
+
 bool Reader::source()
 {
     const base::Json& source = m_o["source"];
+
+    if (m_o.contains("policy_repo"))
+    {
+        return source.isNull() ? project() : fail("policy_repo and source exclude each other");
+    }
 
     if (!known(source, "source", { "kind", "url" }))
     {
@@ -247,10 +297,11 @@ bool Reader::policy()
         m_c.minPolicySerial = *least;
     }
 
+    m_c.asks = m_o["install_mode"].asString() == "ask";
     return text(m_o["machine_id"], "machine_id", 200, &m_c.machineId) &&
            texts(m_o["host_groups"], "host_groups", &m_c.hostGroups) &&
            texts(m_o["categories"], "categories", &m_c.categories) &&
-           mode(m_o["install_mode"], "install_mode", &m_c.automatic) &&
+           mode(m_o["install_mode"], "install_mode", &m_c.automatic) && enabled("self_update", &m_c.selfUpdate) &&
            number(m_o["undo_window_hours"], "undo_window_hours", 0, 10000, &m_c.undoWindowHours);
 }
 

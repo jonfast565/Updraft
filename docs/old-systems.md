@@ -155,7 +155,14 @@ There is no uninstall entry of the client's own: `AddUninstallEntry` works on Wi
 
 ### The client itself
 
-A product with `"self": true` is the client: it replaces itself, program and window together, so there is no package for the window alone ([self-update.md](self-update.md)).
+The client replaces itself, program and window together, so there is no package for the window alone ([self-update.md](self-update.md)). Nobody has to set that up:
+
+- **In a fleet**: as soon as the catalogue grants the package `updraft` and a release of it has a file for this system. Where it has none, nothing is said.
+- **Without a fleet**: a client that has no `config.jsn` goes by Updraft's own releases on GitHub, checked against the root certificate it was built with. It installs nothing else from there and reports to nobody. Joining a fleet, or any settings of its own, end that.
+- It installs at the next check. `"install_mode": "ask"` makes it wait for a click, and `"self_update": {"enabled": false}` (*Updates itself* in Settings) switches it off. The fleet can set both.
+- A product in the settings with `"self": true`, or one called `updraft`, counts instead, as it is set there.
+
+To try one:
 
 ```
 cmake -S apps/updraft9x -B build/win9x-next -DUPDRAFT_BUILD_VERSION=99.0.0 ...
@@ -164,7 +171,7 @@ tools/oldsystems/make-self-package.sh windows9x-x86 build/win9x-next 99.0.0 updr
 ```
 
 The new program first has to answer with its version from its own folder; then it takes the place of the old one, with the window. An open window closes and comes back. The old
-program stays until the new one ran. On NT the service starts again. On Mac OS 9 the new program cannot be tried first, and the person is asked to quit Updraft and open it again.
+program stays until the new one ran. On NT the service starts again. On Mac OS 9 the new program cannot be tried first; Updraft starts it and quits. System 6 can't start it for us, and where there is no memory for both it fails: there the person is asked to quit Updraft and open it again.
 On RISC OS a second copy says its version first, as on Windows; then the open Updraft starts the new one and quits.
 Two files are renamed one after the other: if the power goes just between them, the program has to be copied back by hand.
 
@@ -230,6 +237,9 @@ Or put `config.jsn` beside the program. At its next check the client joins, and 
 
 **In the server's own network the code is enough:** `updraft9x join-code CODE` (each client has it), or a `config.jsn` with nothing but `{"enroll_code": "CODE"}`. The client finds the server and the root certificate by the code, and later finds a server that has moved: [finding-servers.md](finding-servers.md). The window takes the whole file only.
 
+- **The client has to know the server.** Either the trust file lists the server's account, or the code vouches for the server: that is done by itself where the trust file doesn't list it. Such a server is believed about being the server and nothing else; what it approves counts only with [its certificate](central-control.md#the-servers-approver).
+  When the trust file lists the server and its certificate ends, clients stop talking to it: an [alert](alerts.md) says so three weeks before. Clients before 0.44 need the trust file in any case.
+- **When it doesn't work**, *Updates* says why, and so does `updraftctl fleet doctor MACHINE`.
 - **It is not TLS, but nobody can read or change it:** each request is encrypted for the server and signed by the machine ([how](central-control.md#machines)). An onlooker sees that this computer talks to the server, and when.
 - It reports at each check: what is installed, what is ready, how installs ended, and with `"telemetry": true` a few facts (system version, which client). With `"identify": true` it sends its name too.
 - Settings that the console sends count from the next check. Settings these clients don't know show there as **Not possible there**; `"locks": ["external_installers"]` keeps some as this file says. If the server can't be reached with new ones, the old ones come back.
@@ -440,7 +450,8 @@ What [people can do at their own computer](self-service.md), with the same setti
 - `undo_window_hours`: 72 if not given, 0 = [going back](#commands) is off.
 - `install_schedule`, for all or in a product, and `maintenance_window`: as the agent's ([agent-settings.md](agent-settings.md)). They hold back what installs by itself.
 - `health_check`, in a product: a program and its arguments, or a script, that has to end with 0; `health_check_timeout_ms` (60 seconds if not given). When it fails, a package is put back; a vendor's installer cannot be, so it only counts as failed.
-- `self`, in a product: this client.
+- `self_update.enabled` (on) and `self`, in a product: [this client itself](#the-client-itself).
+- `policy_repo` (`owner/repository`) and `policy_ref` (its branch), in place of `source`: a project on GitHub, as the agent's. Policy, trust file and catalogue are read from the branch without a token, packages from its releases.
 - `external_installers.enabled` and `portal.enabled`: on. Vendors' installers, the servers they may come from (HTTPS only) and their licences are allowed by [grants](software-portal.md#grants), not here. `external_installers.without_grant` (off): the products in `products` need [no grant](external-installers.md#without-a-grant).
 - `products` may be left out: then the client only offers what the catalogue has. `report.software`, `report.requests`: as the agent's.
 - `proxy`: `http://[user:password@]server:port`, or `none`. Without it the system's own setting counts: Internet Options on Windows, the Internet control panel on Mac OS 9, Network on Mac OS X. A proxy sees plain HTTP and can hold it back, but not change an update.

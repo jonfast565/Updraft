@@ -3,7 +3,7 @@
 // | Description: What a person's own key does about machines: codes they join with, vouching for     |
 // |              them, and settings a server may not approve.                                        |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
@@ -47,6 +47,9 @@ public:
         std::string label;
         std::string machine;
         bool old = false; // for an old system, whose key is made from the code
+        // What the fleet server says it is (serverIn), for an old system: the code vouches for it where the trust file
+        // says nothing of it.
+        VouchedServer server{};
     };
 
     struct Code
@@ -62,6 +65,8 @@ public:
     static Json settingsFile(const certs::Certificate& root, const std::string& server, const std::string& code,
                              bool old);
 
+    static VouchedServer serverIn(const Json& list);    // who the server is, from that answer
+    bool isUnlisted(const VouchedServer& server) const; // the trust file says nothing of it
     // The answer of /admin/enrollment, checked with what this computer knows.
     std::vector<certs::EnrolledMachine> read(const Json& list);
     // For /admin/machines/<id>/vouch: that this is its key, and `name` what it is called (MachineName::reported).

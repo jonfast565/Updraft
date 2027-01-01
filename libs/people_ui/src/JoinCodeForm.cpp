@@ -74,6 +74,14 @@ QString JoinCodeForm::whyNot() const
     return m_old ? whyNotOld() : QString();
 }
 
+// The code vouches for the server, so this stops nobody with a client of today.
+QString JoinCodeForm::serverNote() const
+{
+    return m_old && missing().isEmpty() && !m_desk->unlistedServer().isEmpty()
+               ? tr("This server has no certificate: clients before 0.44 can't join.")
+               : QString();
+}
+
 QString JoinCodeForm::whyNotSave() const
 {
     return keys::KnownFleet::shared().root() ? QString()

@@ -35,6 +35,8 @@ The server's firewall has to let UDP 8445 in, besides its own port.
 3. The asker connects there. Where the answer names a TLS key, the server has to have exactly that one. The fleet's word takes the place of a certificate authority's.
 
 **With only a code** a machine knows no root yet. The server sends the fleet's root and trust file (`POST /v1/fleet`), with a check value that the console made from the code's **secret half** when the code was made. The server never sees that half, so it can't pass off another root. Then the answer is checked against that trust file.
+
+A code for an old system can hold a second check value, over the server's account and key. The console and `updraftctl` add it when the trust file says nothing of that server, and the machine then believes the server until the trust file says otherwise (`Trust::vouchFor`).
 A code made by an older console, or on a computer that doesn't know the root, has no such value: it needs the address and the root certificate, as before.
 
 **A person's program that knows the root and no trust file** gets it the same way, by proving that it knows the root.

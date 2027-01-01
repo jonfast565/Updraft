@@ -11,6 +11,7 @@ SRC="$RELEASE/src"
 WORK="$RELEASE/work"
 LOGS="$RELEASE/logs"
 PLATFORMS="mac-arm64 linux-arm64 linux-x64 windows-arm64 windows-x64 old-systems"
+OLD_PLATFORMS="windows9x-x86 windowsnt-x86 macos9-ppc macos9-m68k macosx-x86 riscos-arm"   # each with an updraft-<version>-<platform>.upkg
 
 KEYCHAIN_ITEM="Updraft releases: approval key"
 KEYS="$RELEASE/keys"   # what is public of the keys: root.pem, trust.json, trust.json.sig

@@ -3,7 +3,7 @@
 // | Description: config.jsn with the fleet's settings over it, as far as this client can follow      |
 // |              them.                                                                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
@@ -25,6 +25,8 @@ class UPDRAFT_LEGACY_EXPORT CentralSettings
 public:
     static constexpr const char* kNoneYet = "Open Settings, then join a fleet."; // for a computer without config.jsn
 
+    // What a computer without config.jsn goes by: Updraft's own releases, and nothing else. "" where that can't be.
+    static std::string home(const Host& host);
     // What to run with. The computer's own file has to be good by itself. `starting`: counted while new settings are on
     // trial.
     static std::optional<Config> load(Host& host, const std::string& folder, bool starting, std::string* why);

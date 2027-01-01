@@ -456,6 +456,12 @@ void MainWindow::act(Action action)
     InitCursor();
     m_contents.busy({});
     m_contents.show(m_cli.view());
+
+    for (const legacy::ProductStatus& p : m_cli.products())
+    {
+        m_renewed = m_renewed || p.renewed;
+    }
+
     m_shelf.read();
     showList();
     showDetail();

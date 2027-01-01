@@ -2,12 +2,13 @@
 // | File:        EnrollCode.h                                                                        |
 // | Description: What a new machine is given once, to become part of the fleet.                      |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Json.h"
 #include "updraft/model/Export.h"
+#include "updraft/model/VouchedServer.h"
 
 #include <optional>
 #include <string>
@@ -52,6 +53,11 @@ public:
     // the right one from any that the server would like it to have. Lower-case hex.
     static std::string rootCheck(std::string_view secret, std::string_view root);
     bool vouchesFor(std::string_view root, std::string_view check) const;
+
+    // The same over the fleet's server: a machine with the code believes it before a trust file lists it
+    // (Trust::vouchFor).
+    static std::string serverCheck(std::string_view secret, const VouchedServer& server);
+    bool vouchesFor(const VouchedServer& server, std::string_view check) const;
 
     // What a machine with this code sends to /v1/enroll for its new key.
     base::Json request(const std::string& machine, std::string_view newSecret) const;

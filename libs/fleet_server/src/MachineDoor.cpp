@@ -90,7 +90,7 @@ ServerApprover::Answer MachineDoor::answer(const Request& r)
 // other half, which this server doesn't know, has said which root is meant.
 ServerApprover::Answer MachineDoor::papers(const std::string& code, updraft::base::TimePoint now) const
 {
-    const auto check = m_around.enrollments.rootCheck(code, now);
+    const auto check = m_around.enrollments.vouchedBy(code, now);
 
     if (!check)
     {
@@ -117,10 +117,12 @@ ServerApprover::Answer MachineDoor::papersFor(const std::string& question) const
                : ServerApprover::Answer{ 403, Replies::message(false, "that is another fleet") };
 }
 
-ServerApprover::Answer MachineDoor::papersWith(const std::string& check) const
+ServerApprover::Answer MachineDoor::papersWith(const MachineRegister::Vouched& vouched) const
 {
     FleetPapers papers;
-    papers.check = check;
+    papers.check = vouched.root;
+    papers.account = vouched.account;
+    papers.serverCheck = vouched.server;
 
     for (const auto& root : m_around.trust.roots())
     {

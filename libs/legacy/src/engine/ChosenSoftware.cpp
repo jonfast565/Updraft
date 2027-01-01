@@ -1,6 +1,7 @@
 #include "ChosenSoftware.h"
 
 #include "Offer.h"
+#include "OwnProduct.h"
 #include "updraft/base/Json.h"
 #include "updraft/base/Result.h"
 #include "updraft/base/Text.h"
@@ -41,12 +42,12 @@ bool ChosenSoftware::managed(const std::string& id) const
 {
     const Product* product = m_common.config.product(id);
 
-    return product && !product->chosen;
+    return id == OwnProduct::kId || (product && !product->chosen);
 }
 
 void ChosenSoftware::enlist(const std::string& id)
 {
-    if (m_common.config.product(id))
+    if (m_common.config.product(id) || id == OwnProduct::kId) // this client is kept by OwnProduct, or not at all
     {
         return;
     }
@@ -67,6 +68,13 @@ void ChosenSoftware::enlist(const std::string& id)
 
 bool ChosenSoftware::choose(const std::string& id, bool fleet, std::string* why)
 {
+    if (id == OwnProduct::kId)
+    {
+        *why = "Updraft does this by itself";
+
+        return false;
+    }
+
     State next = m_common.state;
     const auto [it, fresh] = next.chosen.try_emplace(id, State::Choice
     {

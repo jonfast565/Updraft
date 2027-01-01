@@ -195,6 +195,36 @@ public:
         UPDRAFT_TRY(bench.text("codeMissing").contains("root certificate"), 5000);
     }
 
+    // Old systems go by the server's key: where the trust file says nothing of it, the form says so, and leads to it.
+    void anUnknownServerIsSaidWhereACodeIsMade()
+    {
+        for (const bool admitted : { true, false })
+        {
+            JoiningQuickBench bench("olaf", accounts::Role::Admin, admitted);
+
+            bench.desk()->setMachinesView(ConsoleDesk::JoiningMachines);
+            UPDRAFT_TRY(bench.core.joinDesk()->oldPort() > 0, 10000);
+            bench.click("newCode");
+            UPDRAFT_TRY_COMPARE(bench.focus(), QString("codeName"), 5000);
+            REQUIRE(!bench.shown("codeServer"));
+            bench.click("codeOld");
+            UPDRAFT_TRY(bench.shown("codeServer") == !admitted, 5000);
+
+            if (admitted)
+            {
+                continue;
+            }
+
+            REQUIRE(bench.text("codeServer").contains("certificate"));
+            bench.look("new-code-unknown-server");
+            UPDRAFT_COMPARE(QuickLook::unnamed(bench.w()), QString());
+            bench.click("codeGrant");
+            UPDRAFT_TRY(bench.desk()->place() == ConsoleDesk::Keys && !bench.shown("codeServer"), 5000);
+            UPDRAFT_TRY(bench.desk()->keys()->chosen().startsWith("ask:"), 5000);
+            bench.look("new-code-grant");
+        }
+    }
+
     void aCodeComesWithItsSettingsFile()
     {
         JoiningQuickBench bench;
@@ -1026,6 +1056,7 @@ UPDRAFT_CASE(TstJoiningQuick, machinesJoinAndAreVouchedFor)
 UPDRAFT_CASE(TstJoiningQuick, aChangedNameIsAskedAbout)
 UPDRAFT_CASE(TstJoiningQuick, aStrangersMachineIsComparedFirst)
 UPDRAFT_CASE(TstJoiningQuick, aCodeNeedsAKeyFirst)
+UPDRAFT_CASE(TstJoiningQuick, anUnknownServerIsSaidWhereACodeIsMade)
 UPDRAFT_CASE(TstJoiningQuick, aCodeComesWithItsSettingsFile)
 UPDRAFT_CASE(TstJoiningQuick, settingsInLayers)
 UPDRAFT_CASE(TstJoiningQuick, aPersonApprovesWhatCouldRunCode)

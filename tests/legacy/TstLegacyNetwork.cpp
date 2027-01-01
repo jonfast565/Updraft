@@ -2,6 +2,7 @@
 #include "FakeMachine.h"
 #include "FakeServer.h"
 #include "UpdateFolder.h"
+#include "updraft/legacy/CentralSettings.h"
 #include "updraft/legacy/Download.h"
 #include "updraft/legacy/Engine.h"
 #include "updraft/legacy/Files.h"
@@ -648,6 +649,88 @@ public:
         REQUIRE(!Download::gopherError("3 a\nb\tc\td\te"));
         REQUIRE(!Download::gopherError(""));
     }
+
+    // Updates from a branch, packages from the releases: Updraft's own, for a computer without a fleet.
+    void goesByAProjectOnGitHub()
+    {
+        UpdateFolder folder;
+        FakeMachine machine;
+        std::vector<std::string> asked;
+
+        machine.https = true;
+
+        machine.onFetch = [&](const Address& a) -> std::unique_ptr<legacy::Stream>
+        {
+            asked.push_back(a.text());
+
+            const std::string branch = "https://raw.githubusercontent.com/acme/tools/updates/";
+            const std::string release = "https://github.com/acme/tools/releases/download/v1.0.0/";
+            const std::string& text = asked.back();
+            const std::string manifest = release + "fix.manifest.json";
+            const std::string path =
+                text.starts_with(branch)     ? folder.root() + "/" + text.substr(branch.size())
+                : text.starts_with(manifest) ? folder.releaseFolder("1.0.0") + "/" + text.substr(release.size() + 4)
+                : text.starts_with(release)  ? folder.releaseFolder("1.0.0") + "/" + text.substr(release.size())
+                                             : std::string();
+
+            return path.empty() ? nullptr : machine.open(path, false);
+        };
+
+        folder.policy(1);
+        folder.release("1.0.0");
+
+        Json json = folder.settings();
+        std::string why;
+
+        json.set("source", Json()).set("policy_repo", "acme/tools").set("policy_ref", "updates");
+
+        Json::Object own = json.object();
+
+        own.erase("source");
+
+        const auto config = legacy::Config::fromJson(Json(own).dump(), Paths(Paths::Style::Posix), &why, true);
+
+        REQUIRE_MESSAGE(config, why);
+
+        const auto engine = legacy::Engine::make(machine, *config, folder.state());
+
+        REQUIRE_MESSAGE((engine->open(&why) && engine->check(&why) && engine->install("fix", &why)),
+                        (why + (asked.empty() ? "" : " " + asked.back())));
+
+        for (const char* bad : { "acme", "acme/", "/tools", "acme/to ols", "acme/tools/x", "../tools", "acme/.." })
+        {
+            REQUIRE_MESSAGE(!legacy::Config::fromJson(Json(own).set("policy_repo", bad).dump(),
+                                                      Paths(Paths::Style::Posix), &why, true),
+                            bad);
+        }
+
+        REQUIRE(!legacy::Config::fromJson(Json(own).dump(), Paths(Paths::Style::Posix), &why, false)); // no https
+        REQUIRE(!legacy::Config::fromJson(Json(own).set("source", Json().set("url", "https://a/b")).dump(),
+                                          Paths(Paths::Style::Posix), &why, true));
+    }
+
+    // Without settings it keeps itself up to date, and the window can say no to that.
+    void aComputerWithoutSettings()
+    {
+        UpdateFolder folder;
+        FakeMachine machine;
+        std::string why;
+
+        REQUIRE(!legacy::CentralSettings::load(machine, folder.state(), false, &why));
+        UPDRAFT_COMPARE(why, std::string(legacy::CentralSettings::kNoneYet)); // a system without https
+        machine.https = true;
+
+        const auto config = legacy::CentralSettings::load(machine, folder.state(), false, &why);
+
+        REQUIRE_MESSAGE(config, why);
+        REQUIRE((config->selfUpdate && config->releases && !config->report.server && config->products.empty()));
+        REQUIRE_MESSAGE(config->updates.text().starts_with("https://raw.githubusercontent.com/"),
+                        config->updates.text());
+
+        const std::string file = legacy::CentralSettings::fileOf(machine, folder.state());
+
+        REQUIRE(!base::Fs::existsAny(file)); // and nothing was written for it
+    }
 };
 
 UPDRAFT_CASE(TstLegacyNetwork, readsAddresses)
@@ -661,6 +744,8 @@ UPDRAFT_CASE(TstLegacyNetwork, aBrokenConnectionInstallsNothing)
 UPDRAFT_CASE(TstLegacyNetwork, asksAProxy)
 UPDRAFT_CASE(TstLegacyNetwork, whoIsReachedWithoutAProxy)
 UPDRAFT_CASE(TstLegacyNetwork, letsTheSystemFetch)
+UPDRAFT_CASE(TstLegacyNetwork, goesByAProjectOnGitHub)
+UPDRAFT_CASE(TstLegacyNetwork, aComputerWithoutSettings)
 UPDRAFT_CASE(TstLegacyNetwork, securesItself)
 UPDRAFT_CASE(TstLegacyNetwork, helpsASystemWithOldHttps)
 UPDRAFT_CASE(TstLegacyNetwork, followsAServer)

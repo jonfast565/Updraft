@@ -4,11 +4,13 @@
 #include "FleetSummary.h"
 #include "MachineSorting.h"
 #include "Replies.h"
+#include "updraft/base/Crypto.h"
 #include "updraft/rule_lang/RuleLanguage.h"
 #include "updraft/rule_lang/RuleParser.h"
 
 #include <cstdlib>
 
+using updraft::base::Crypto;
 using updraft::base::Json;
 using updraft::base::Time;
 using updraft::http::HttpServer;
@@ -34,7 +36,10 @@ bool MachinesApi::enrollment(const ResponderPtr& s, const Request& r, const Call
 
         if (m_around.oldPort())
         {
+            const auto me = m_around.approver.present();
+
             answer->body.set("old_port", std::int64_t(m_around.oldPort())); // where a console sends old systems
+            answer->body.set("server", Json().set("account", me.account).set("key", Crypto::toBase64(me.key)));
         }
     }
     else if (r.path == codes)

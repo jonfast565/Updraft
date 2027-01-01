@@ -3,7 +3,7 @@
 // | Description: A product an old client looks after, with its channel, install mode and health      |
 // |              check.                                                                              |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/legacy/Export.h"
@@ -19,6 +19,7 @@ struct UPDRAFT_LEGACY_EXPORT Product
 {
     bool self = false;   // this client itself
     bool chosen = false; // from the catalogue (State::chosen), not from the settings
+    bool own = false;    // self, and no settings name it: it is here because its package is granted (OwnProduct)
     std::string name;
     std::string channel = "stable";
     std::string tagPrefix = "v";          // release folder = tagPrefix + version

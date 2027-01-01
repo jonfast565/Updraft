@@ -212,6 +212,7 @@ void Trust::restore(std::string_view saved)
 {
     m_file.reset();
     m_json = m_sig = m_problem = m_moved = {};
+    m_vouched = {};
     m_root = m_home;
     m_check = m_homeCheck;
 
@@ -250,6 +251,12 @@ void Trust::restore(std::string_view saved)
 
     m_json = *json;
     m_sig = (*parsed)["signature"].asString();
+
+    m_vouched =
+    {
+        (*parsed)["server"]["account"].asString(),
+        Crypto::fromBase64((*parsed)["server"]["key"].asString(), Crypto::kPublicKeyBytes).value_or("")
+    };
 }
 
 std::string Trust::toJson() const
@@ -268,6 +275,11 @@ std::string Trust::toJson() const
     if (!m_moved.empty())
     {
         json.set("moved_to", Crypto::toBase64(m_moved));
+    }
+
+    if (!m_vouched.key.empty())
+    {
+        json.set("server", Json().set("account", m_vouched.account).set("key", Crypto::toBase64(m_vouched.key)));
     }
 
     return json.dump();
@@ -556,11 +568,23 @@ std::string Trust::vouched(DocumentKind kind, std::string_view right, std::strin
                      std::string(right) + "'";
 }
 
+bool Trust::mayVouchFor(const VouchedServer& server) const
+{
+    return m_file && !server.account.empty() && server.key.size() == Crypto::kPublicKeyBytes &&
+           !m_file->holder(KeyFingerprint::of(server.key)) && !m_file->find(server.account) &&
+           std::find(m_file->revoked.begin(), m_file->revoked.end(), server.account) == m_file->revoked.end();
+}
+
 std::string Trust::serverProblem(std::string_view publicKey, std::string_view machineId, base::TimePoint now) const
 {
     if (!m_file)
     {
         return "there is no trust file yet";
+    }
+
+    if (publicKey == m_vouched.key && mayVouchFor(m_vouched))
+    {
+        return {};
     }
 
     const std::string key = KeyFingerprint::of(publicKey);

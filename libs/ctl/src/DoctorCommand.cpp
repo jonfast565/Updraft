@@ -7,6 +7,7 @@
 #include "updraft/fleet/Approver.h"
 #include "updraft/fleet/Rights.h"
 #include "updraft/keys/KnownFleet.h"
+#include "updraft/keys/MachineDesk.h"
 #include "updraft/model/KeyFingerprint.h"
 
 #include <algorithm>
@@ -17,6 +18,7 @@ using updraft::base::CommandLine;
 using updraft::base::Json;
 using updraft::base::Time;
 using updraft::fleet::KeyFingerprint;
+using updraft::keys::MachineDesk;
 
 namespace
 {
@@ -114,6 +116,7 @@ int DoctorCommand::look()
               << ", agent " << m_machine["agent"].asString() << ", " << m_machine["platform"].asString() << "\n";
     presence();
     trust();
+    knowsServer();
     commands();
 
     if (m_problems == 0)
@@ -170,6 +173,45 @@ void DoctorCommand::presence()
     wrong(
         last + "; " + every,
         "It is off, asleep or without a network, or its agent has stopped. On the machine: updraftctl agent status. To wake it: updraftctl fleet wake");
+}
+
+// An agent goes by the address and TLS. A client without TLS goes by the server's key: by the trust file, or by its
+// code.
+void DoctorCommand::knowsServer()
+{
+    static const std::vector<std::string> systems{ "windows9x-", "windowsnt-", "macos9-", "macosx-", "riscos-" };
+    const std::string& platform = m_machine["platform"].asString();
+
+    const auto isOn = [&platform](const std::string& system)
+    {
+        return platform.starts_with(system);
+    };
+
+    std::string why;
+    const auto list = std::ranges::any_of(systems, isOn) ? get("/admin/enrollment", &why) : std::nullopt;
+
+    if (!list)
+    {
+        return;
+    }
+
+    const updraft::VouchedServer server = MachineDesk::serverIn(*list);
+    const auto trust = updraft::keys::KnownFleet::shared().trust();
+
+    if (trust.mayVouchFor(server))
+    {
+        return wrong(server.account + " is not in the trust file: a client before 0.44 doesn't talk to it",
+                     "Grant its certificate: in Updraft Fleet under Keys, or updraftctl cert status --server URL.");
+    }
+
+    if (why = trust.serverProblem(server.key, m_id, Time::now()); !why.empty())
+    {
+        return wrong(
+            "this client doesn't talk to the server: " + why,
+            "Grant the server's new certificate: in Updraft Fleet under Keys, or updraftctl cert status --server URL.");
+    }
+
+    fine("knows the server by the trust file");
 }
 
 void DoctorCommand::trust()

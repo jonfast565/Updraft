@@ -33,6 +33,8 @@ public:
     void run();
 
 private:
+    bool handOver();
+
     static constexpr short kInsertBelowOthers = -1; // Apple's kInsertHierarchicalMenu
     using Action = macos9::MainWindow::Action;
 
@@ -146,6 +148,7 @@ private:
 
     macos9::MainWindow m_window;
     macos9::Mac9Host& m_host;
+    bool m_tried = false;           // to open the version after this one
     unsigned long m_nextBreath = 0; // in ticks
     static inline bool s_quit = false;
     static inline short s_helpItem = 0; // in the system's Help menu; 0: there is none

@@ -66,7 +66,7 @@ It can be wrong: read them.
 
 ## Approving it for computers without a fleet
 
-`release.sh approve`, after `publish`, approves the agent, Updraft, Updraft Fleet and the server with the approval key of `release.sh keys`. It adds a manifest for each to the release and pushes the branch `updates`. **They install by themselves from then on.**
+`release.sh approve`, after `publish`, approves the agent, Updraft, Updraft Fleet and the server with the approval key of `release.sh keys`. The clients for [old systems](old-systems.md#the-client-itself) go with the agent; where the package of one is missing, nothing is approved. It adds a manifest for each to the release and pushes the branch `updates`. **They install by themselves from then on.**
 
 **Once**, before the first time, on the Mac that releases are made on:
 

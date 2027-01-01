@@ -276,11 +276,30 @@ int MachinesCommand::code()
         return fail(why);
     }
 
+    if (what.old)
+    {
+        const auto there = call("GET", "/admin/enrollment", {}, &why);
+
+        if (!there)
+        {
+            return fail(why);
+        }
+
+        what.server = MachineDesk::serverIn(*there);
+    }
+
     const auto code = m_desk->newCode(what, Time::now(), &why);
 
     if (!code)
     {
         return fail(why);
+    }
+
+    if (what.old && m_desk->isUnlisted(what.server))
+    {
+        std::cerr << "note: " << what.server.account
+                  << " has no certificate. This code vouches for it, which clients before 0.44 don't understand: for "
+                     "them, grant it first (updraftctl cert status --server URL)\n";
     }
 
     if (!call("POST", "/admin/enrollment/codes", code->body, &why))

@@ -38,6 +38,20 @@ show() {
 
 file() { [ -f "$OUT/$1/$2" ] && printf '%s\n' "$OUT/$1/$2" || true; }
 
+# The clients of old systems keep themselves up to date with the same release. They know of no window or console of their own.
+old_systems() {
+  local f p found=0
+  for p in $OLD_PLATFORMS; do
+    f="$(file old-systems "updraft-$VERSION-$p.upkg")"; [ -n "$f" ] || die "updraft-$VERSION-$p.upkg is missing: $p would stay old"
+    args+=("$f")
+  done
+  for p in $PLATFORMS; do
+    f="$(file "$p" "Updraft-$VERSION-windows-2000-to-8.1.msi")"; [ -n "$f" ] && [ "$found" = 0 ] || continue
+    args+=(--windows-installer "windowsnt-x86=$f"); found=1
+  done
+  [ "$found" = 1 ] || die "the .msi for Windows 2000 to 8.1 is missing: what came by it would stay old"
+}
+
 # One manifest over a product's files on every platform. Whatever fails here ends it all: a part left out would stay old unnoticed.
 manifest() {   # product
   local product=$1 p system arch f spec args=()
@@ -53,6 +67,7 @@ manifest() {   # product
     "$CTL" external add "$f" --type dmg --platform "$system" -o "$spec" >/dev/null || die "$f can't be published"
     args+=(--external "$spec")
   done
+  if [ "$product" = updraft ]; then old_systems; fi
   [ ${#args[@]} -gt 0 ] || return 0
   "$CTL" release create "${args[@]}" --shared --out-dir "$MANIFESTS" --product "$product" --version "$VERSION" || die "$product: no manifest"
   products+=("$product")

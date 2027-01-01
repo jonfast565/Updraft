@@ -3,7 +3,7 @@
 // | Description: What the policy comes to on this computer: which version of a product may be        |
 // |              installed, and why not.                                                             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Common.h"
@@ -66,6 +66,7 @@ public:
     bool known(const std::string& product, std::string* why) const; // it is in the settings, and was checked
 
 private:
+    bool isNotForHere(const Product& product, const base::Version& version) const; // nothing in it for this system
     Offer offerOf(const Policy& policy, const Product& product, const ResolveContext& ctx,
                   const Resolution& resolution) const;                        // the newer version that this comes to
     Offer backTo(const Product& product, const base::Version& version) const; // the publisher wants an older one

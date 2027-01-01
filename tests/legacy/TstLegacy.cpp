@@ -1323,6 +1323,12 @@ public:
         UPDRAFT_COMPARE(cli.view().history.size(), legacy::State::kMaxHistory);
         UPDRAFT_COMPARE(cli.view().history[0].version, std::string("1.0.60"));
         legacy::View::fromIni("[Software1]\nState=9x\n[Software1\n=\nName"); // nonsense is not a crash
+
+        legacy::View troubled;
+
+        troubled.trouble = "The server's approval is over.";
+
+        UPDRAFT_COMPARE(legacy::View::fromIni(troubled.ini()).trouble, troubled.trouble);
     }
 
     // What the three windows put in their systems' own controls, and when their buttons rest.

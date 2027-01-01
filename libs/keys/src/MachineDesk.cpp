@@ -105,11 +105,32 @@ std::optional<MachineDesk::Code> MachineDesk::newCode(const CodeFor& what, TimeP
         body.set("old", true);
     }
 
+    if (what.old && isUnlisted(what.server))
+    {
+        body.set("server", Json()
+                               .set("account", what.server.account)
+                               .set("check", EnrollCode::serverCheck(code->secret(), what.server)));
+    }
+
     return Code
     {
         code->text(),
         std::move(body)
     };
+}
+
+VouchedServer MachineDesk::serverIn(const Json& list)
+{
+    const Json& server = list["server"];
+    return
+    {
+        server["account"].asString(), Crypto::fromBase64(server["key"].asString(), Crypto::kPublicKeyBytes).value_or("")
+    };
+}
+
+bool MachineDesk::isUnlisted(const VouchedServer& server) const
+{
+    return m_fleet.trust().mayVouchFor(server);
 }
 
 Json MachineDesk::settingsFile(const Certificate& root, const std::string& server, const std::string& code, bool old)

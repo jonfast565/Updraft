@@ -3,7 +3,7 @@
 // | Description: An installer of the client for old systems, page by page: what each says, what may  |
 // |              be done there and why not.                                                          |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/legacy/Export.h"
@@ -26,6 +26,7 @@ class UPDRAFT_LEGACY_EXPORT Installation
 public:
     // Its record is apart from the client's own, which a later update of the client by itself replaces.
     static constexpr const char* kProduct = "updraft-setup";
+    static constexpr const char* kHome = "github.com";
     static constexpr const char* kStarts = "SEC_START"; // how the ids of sections for a check at every start begin
 
     enum class Page

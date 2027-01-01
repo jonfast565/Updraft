@@ -1,8 +1,10 @@
 // The fleet server's own account: whom it signs for, what it never signs, and that its key is renewed and replaced
 // without losing its place.
 #include "ApprovalBench.h"
+#include "CertificateWatch.h"
 #include "support/CtlSession.h"
 #include "support/TempDir.h"
+#include "support/TestMachines.h"
 #include "support/TestUtil.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Process.h"
@@ -971,6 +973,32 @@ public:
         bench.open();
         UPDRAFT_COMPARE(bench.policy().json, persons);
     }
+
+    void saysThatItsCertificateEnds()
+    {
+        test::ApprovalBench bench;
+
+        const auto said = [&bench](int day)
+        {
+            std::vector<AlertEvent> all;
+
+            const auto l1 = [&]
+            {
+                all = CertificateWatch(test::TestMachines::approverOf(bench.s->server()))
+                          .events(Time::now() + day * kDay);
+            };
+
+            bench.s->server().exclusively(l1);
+
+            return all.empty() ? std::string() : all.front().evidence;
+        };
+
+        REQUIRE(said(0).empty()); // it never had one: the console asks for that
+        bench.admit(90);
+        REQUIRE((said(0).empty() && said(60).empty()));
+        REQUIRE_MESSAGE(Text::contains(said(75), "it ends on "), said(75));
+        REQUIRE_MESSAGE(Text::contains(said(95), "it ended on "), said(95));
+    }
 };
 
 UPDRAFT_CASE(TstServerApprover, itsPolicyDoesNotEnd)
@@ -978,6 +1006,7 @@ UPDRAFT_CASE(TstServerApprover, approvesForAnAdminAndNobodyElse)
 UPDRAFT_CASE(TstServerApprover, approvesOnlyWhatItMadeItself)
 UPDRAFT_CASE(TstServerApprover, aStolenServerCanDoNoMore)
 UPDRAFT_CASE(TstServerApprover, renewsItsKeyAndApprovesThePolicyAgain)
+UPDRAFT_CASE(TstServerApprover, saysThatItsCertificateEnds)
 UPDRAFT_CASE(TstServerApprover, machinesGetCertificates)
 UPDRAFT_CASE(TstServerApprover, aPersonsRequestTravelsThroughTheServer)
 UPDRAFT_CASE(TstServerApprover, aStaleTrustFileIsNotTaken)

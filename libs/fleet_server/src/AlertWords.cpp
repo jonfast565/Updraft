@@ -20,7 +20,14 @@ std::map<std::string, std::string> AlertWords::titles() const
 std::vector<AlertMessage::Line> AlertWords::lines(const std::vector<AlertStore::Alert>& alerts) const
 {
     const auto rules = titles();
-    std::map<std::string, std::string> names;
+
+    std::map<std::string, std::string> names
+    {
+        {
+            "",
+            "Fleet server"
+        }
+    }; // what is about no machine is about itself
 
     for (const auto& c : m_contacts)
     {
@@ -92,6 +99,10 @@ std::string AlertWords::eventTitle(const std::string& rule)
         {
             "trust",
             "Doesn't take the trust file"
+        },
+        {
+            "certificate",
+            "Its certificate ends"
         }
     };
 

@@ -5,6 +5,8 @@
 #include "OldBench.h"
 #include "OldPc.h"
 #include "OrdersBench.h"
+#include "support/Answered.h"
+#include "support/CtlSession.h"
 #include "updraft/base/Process.h"
 #include "updraft/base/Text.h"
 #include "updraft/bundle/BundleReader.h"
@@ -25,6 +27,9 @@
 #include <cstdlib>
 #include <filesystem>
 #include <future>
+#include <iostream>
+#include <map>
+#include <thread>
 
 using namespace updraft;
 using base::Crypto;
@@ -653,6 +658,117 @@ public:
         UPDRAFT_COMPARE(b.s->call("GET", "/admin/help", b.admin).body["requests"].size(), std::size_t(1));
     }
 
+    // Real clients in emulators, which a fleet never told to update themselves, and a server that only their codes
+    // vouch for. UPDRAFT_SELF: a folder with updraft-99.0.0-<platform>.upkg for each
+    // (tools/oldsystems/make-self-package.sh). It gets <platform>.jsn and PORT; whoever runs the emulators goes on from
+    // there.
+    void realClientsReplaceThemselves()
+    {
+        const char* folder = std::getenv("UPDRAFT_SELF");
+
+        if (!folder)
+        {
+            return;
+        }
+
+        constexpr std::string_view kFirst = "updraft-99.0.0-";
+        Bench bench;
+        Json artifacts = Json::Array{};
+        std::vector<std::string> platforms;
+        const std::string at = bench.updates + "/releases/updraft/v99.0.0";
+
+        REQUIRE(Fs::makeDirs(at));
+
+        for (const auto& entry : std::filesystem::directory_iterator(folder))
+        {
+            const std::string name = entry.path().filename().string();
+
+            if (!name.starts_with(kFirst) || !name.ends_with(".upkg"))
+            {
+                continue;
+            }
+
+            const auto bytes = Fs::readFile(entry.path().string(), 1 << 28);
+
+            REQUIRE((bytes && Fs::writeFileAtomic(at + "/" + name, *bytes)));
+            platforms.push_back(name.substr(kFirst.size(), name.size() - kFirst.size() - 5));
+            artifacts.push(Json()
+                               .set("platform", platforms.back())
+                               .set("asset", name)
+                               .set("size", std::int64_t(bytes->size()))
+                               .set("sha256", Crypto::sha256Hex(*bytes)));
+        }
+
+        const std::string manifest =
+            Json().set("product", "updraft").set("version", "99.0.0").set("artifacts", artifacts).dump();
+
+        REQUIRE((Fs::writeFileAtomic(at + "/manifest.json", manifest) &&
+                 Fs::writeFileAtomic(at + "/manifest.json.sig",
+                                     Signatures::file(DocumentKind::Release, manifest, bench.alex))));
+        bench.offer("updraft", test::TestCatalogue::release());
+
+        const auto promoted = bench.change(Json(Json::Array
+        {
+            Json().set("do", "promote").set("product", "updraft").set("channel", "stable").set("version", "99.0.0")
+        }));
+
+        REQUIRE_MESSAGE(promoted.status == 200, promoted.text);
+        bench.becomeUnknown();
+
+        const std::string port = std::to_string(bench.s->server().oldClientsPort());
+
+        for (const std::string& platform : platforms)
+        {
+            const std::string server = platform == "riscos-arm" ? "http://10.0.2.2:" + port
+                                       : platform.starts_with("mac") && !platform.starts_with("macos9")
+                                           ? "http://127.0.0.1:" + port
+                                           : "http://10.0.2.100";
+            const Json config = Json()
+                                    .set("root_certificate", Crypto::toBase64(bench.fleet.root.front().der()))
+                                    .set("source", Json().set("url", server + "/updates"))
+                                    .set("report", Json().set("url", server).set("commands", true))
+                                    .set("enroll_code", bench.code(true))
+                                    .set("proxy", "none");
+
+            REQUIRE(Fs::writeFileAtomic(std::string(folder) + "/" + platform + ".jsn", config.dump()));
+        }
+
+        REQUIRE(Fs::writeFileAtomic(std::string(folder) + "/PORT", port));
+
+        std::map<std::string, std::string> agents;
+
+        const auto allNew = [&]
+        {
+            const Json list = bench.s->call("GET", "/admin/machines", bench.admin).body["machines"];
+            for (const Json& machine : list.array())
+            {
+                std::string& agent = agents[machine["platform"].asString()];
+                if (agent != machine["agent"].asString())
+                {
+                    agent = machine["agent"].asString();
+                    std::cerr << machine["platform"].asString() << ": " << agent << std::endl;
+                }
+            }
+
+            const auto isNew = [&](const std::string& platform)
+            {
+                return agents[platform] == "99.0.0";
+            };
+
+            return std::ranges::all_of(platforms, isNew);
+        };
+
+        for (int i = 0; i < 1200 && !allNew(); ++i)
+        {
+            std::this_thread::sleep_for(std::chrono::seconds(1));
+        }
+
+        for (const std::string& platform : platforms)
+        {
+            CHECK_MESSAGE(agents[platform] == "99.0.0", (platform + ": " + agents[platform]));
+        }
+    }
+
     void theListenerLearnsNothing()
     {
         Bench bench;
@@ -1134,6 +1250,97 @@ public:
         with(false);
         REQUIRE(machine()["disks"].isNull());
     }
+
+    void joinsAServerThatOnlyTheCodeVouchesFor()
+    {
+        Bench bench;
+
+        bench.becomeUnknown();
+
+        OldPc plain(bench, "PLAIN", bench.code());
+
+        REQUIRE(plain.run() == Cli::Ok); // updates go on without it
+        REQUIRE_MESSAGE(Text::contains(plain.fact("Fleet server"), "not in the trust file"),
+                        plain.fact("Fleet server"));
+        UPDRAFT_COMPARE(plain.view.status.text, std::string("Trouble with the fleet server"));
+        REQUIRE_MESSAGE(Text::contains(plain.view.trouble, "not in the trust file"), plain.view.trouble);
+
+        OldPc pc(bench, "OLDPC", bench.code(true));
+
+        REQUIRE_MESSAGE(pc.run() == Cli::Ok, pc.error);
+        UPDRAFT_COMPARE(pc.fact("Fleet server"), bench.url());
+        REQUIRE(!Text::contains(pc.config(), "enroll_code"));
+        UPDRAFT_COMPARE(bench.machines().size(), std::size_t(1));
+        REQUIRE(pc.run() == Cli::Ok);
+        UPDRAFT_COMPARE(pc.fact("Fleet server"), bench.url()); // kept
+
+        // It is believed about nothing else, and not once the fleet says that it is none of its servers.
+        REQUIRE(!bench.now().approvalProblem(Right::kSettings, bench.present().key, Time::now()).empty());
+        bench.fleet.file.revoked.push_back("server-new");
+        bench.publishFleet();
+        REQUIRE(pc.run() == Cli::Ok);
+        REQUIRE_MESSAGE(Text::contains(pc.fact("Fleet server"), "not in the trust file"), pc.fact("Fleet server"));
+    }
+
+    // A person's own program: it vouches where the trust file says nothing of the server, and says for whom that is no
+    // help.
+    void aCodeFromTheCommandLineVouches()
+    {
+        for (const bool known : { true, false })
+        {
+            Bench bench;
+
+            if (!known)
+            {
+                bench.becomeUnknown();
+            }
+
+            const std::string key = bench.dir.path() + "/sam.key";
+
+            REQUIRE(Fs::writeFileAtomic(key, Crypto::toBase64(bench.sam), Fs::Access::Private));
+            test::CtlSession::use(bench.admin);
+
+            const auto made = test::Answered::run(UPDRAFTCTL_EXE,
+                                                  {
+                                                      "fleet", "enroll-code", "--old", "--server", bench.s->base(),
+                                                      "--root", bench.rootFile, "--key", key
+                                                  },
+                                                  "");
+
+            const std::string out = Text::trimmed(made.output);
+            const std::string said = made.output + made.errorOutput;
+
+            REQUIRE_MESSAGE(made.exitCode == 0, said);
+            REQUIRE_MESSAGE(Text::contains(said, "server-new has no certificate") == !known, said);
+
+            OldPc pc(bench, "OLDPC", out.substr(out.rfind('\n') + 1)); // the last line is the code
+
+            REQUIRE_MESSAGE(pc.run() == Cli::Ok, pc.error);
+            UPDRAFT_COMPARE(pc.fact("Fleet server"), bench.url());
+            UPDRAFT_COMPARE(bench.machines().size(), std::size_t(1));
+        }
+    }
+
+    // A code that vouches for one server is no word for another that has its address.
+    void theCodeIsForOneServer()
+    {
+        Bench bench;
+
+        bench.becomeUnknown();
+
+        const std::string code = bench.code(true);
+
+        bench.s->stop();
+        bench.keys = bench.dir.path() + "/thief";
+        bench.open();
+
+        OldPc pc(bench, "OLDPC", code);
+
+        REQUIRE(pc.run() == Cli::Ok);
+        REQUIRE_MESSAGE(Text::contains(pc.fact("Fleet server"), "not in the trust file"), pc.fact("Fleet server"));
+        UPDRAFT_COMPARE(bench.machines().size(), std::size_t(0));
+        REQUIRE(Text::contains(pc.config(), "enroll_code"));
+    }
 };
 
 UPDRAFT_CASE(TstOldMembers, joinsReportsAndTakesSettings)
@@ -1147,8 +1354,12 @@ UPDRAFT_CASE(TstOldMembers, helpsWhoeverSitsThere)
 UPDRAFT_CASE(TstOldMembers, aRealWindows95)
 UPDRAFT_CASE(TstOldMembers, aRealMacOs9)
 UPDRAFT_CASE(TstOldMembers, aRealRiscOs)
+UPDRAFT_CASE(TstOldMembers, realClientsReplaceThemselves)
 UPDRAFT_CASE(TstOldMembers, theListenerLearnsNothing)
 UPDRAFT_CASE(TstOldMembers, talksOnlyToTheFleetsServer)
+UPDRAFT_CASE(TstOldMembers, joinsAServerThatOnlyTheCodeVouchesFor)
+UPDRAFT_CASE(TstOldMembers, aCodeFromTheCommandLineVouches)
+UPDRAFT_CASE(TstOldMembers, theCodeIsForOneServer)
 UPDRAFT_CASE(TstOldMembers, renewsItsKeyWithoutRandomNumbers)
 UPDRAFT_CASE(TstOldMembers, aClockThatGoesBackACopyAndTheDoor)
 UPDRAFT_CASE(TstOldMembers, goesBackWithoutItsServer)

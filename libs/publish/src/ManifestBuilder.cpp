@@ -66,7 +66,8 @@ std::string ManifestBuilder::addPackage(const std::string& path)
 
 std::string ManifestBuilder::addWindowsInstaller(const std::string& platform, const std::string& path)
 {
-    if (!platform.starts_with("windows-") || !path.ends_with(".msi"))
+    const bool isWindows = platform.starts_with("windows-") || platform == "windowsnt-x86"; // the last for 2000 to 8.1
+    if (!isWindows || !path.ends_with(".msi"))
     {
         return path + ": an .msi for a Windows platform is expected";
     }

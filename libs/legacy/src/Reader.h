@@ -2,7 +2,7 @@
 // | File:        Reader.h                                                                            |
 // | Description: One section per method; each returns false with the reason in `m_error`.            |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
@@ -50,6 +50,7 @@ private:
 
     bool applications();
 
+    bool project();
     bool source();
 
     bool policy();

@@ -182,5 +182,5 @@ std::string FindDoor::answer(const Question& question, const Asker& asker)
 
     const std::string name = Text::leftUtf16(who->root.name(), Answer::kMaxName / 4); // four bytes a letter at most
 
-    return m_approver.sayWhere(question, { KeyFingerprint::of(who->root.key()), name, *place }, who->code, now);
+    return m_approver.sayWhere(question, { KeyFingerprint::of(who->root.key()), name, *place }, who->code);
 }

@@ -461,11 +461,18 @@ std::optional<std::string> ServerApprover::approveSettings(const updraft::Settin
                     : std::nullopt;
 }
 
-std::string ServerApprover::presentKey(TimePoint now) const
+updraft::VouchedServer ServerApprover::present() const
 {
-    const auto currentOwn = own(now);
+    const auto active = m_key.active();
 
-    return currentOwn ? currentOwn->key() : std::string();
+    return active ? updraft::VouchedServer{ m_key.name(), active->publicKey } : updraft::VouchedServer();
+}
+
+std::optional<updraft::base::TimePoint> ServerApprover::until() const
+{
+    const Account* me = m_key.account();
+
+    return me ? std::optional(me->until()) : std::nullopt;
 }
 
 std::string ServerApprover::agree(const std::string& mine, const std::string& theirs) const
@@ -487,10 +494,9 @@ std::string ServerApprover::agree(const std::string& mine, const std::string& th
 }
 
 std::string ServerApprover::sayWhere(const updraft::discover::Question& question,
-                                     const updraft::discover::Answer::About& about, const std::string& codeHash,
-                                     TimePoint now) const
+                                     const updraft::discover::Answer::About& about, const std::string& codeHash) const
 {
-    const auto key = own(now) ? m_key.secret() : updraft::keys::KeyRing::Loaded();
+    const auto key = on() ? m_key.secret() : updraft::keys::KeyRing::Loaded();
 
     return key.ok() ? updraft::discover::Answer::make(question, about, key.key, codeHash) : std::string();
 }

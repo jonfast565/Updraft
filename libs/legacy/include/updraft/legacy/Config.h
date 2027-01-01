@@ -3,7 +3,7 @@
 // | Description: The machine owner's settings: the agent's own key names (docs/agent-settings.md),   |
 // |              as many as this client can honour.                                                  |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/legacy/Address.h"
@@ -32,8 +32,9 @@ struct UPDRAFT_LEGACY_EXPORT Config
 {
     static constexpr std::size_t kMaxBytes = 256 * 1024;
 
-    std::string rootKey; // the key in root_certificate, 32 raw bytes: its trust file says who may sign
-    Address updates;     // what source.url names
+    std::string rootKey;             // the key in root_certificate, 32 raw bytes: its trust file says who may sign
+    Address updates;                 // what source.url names
+    std::optional<Address> releases; // of a project on GitHub (policy_repo), whose releases are not among its updates
     std::string policyPath = "channels.json";
     std::int64_t minPolicySerial = 0;
     std::string machineId; // "" = made from the computer's name
@@ -44,6 +45,7 @@ struct UPDRAFT_LEGACY_EXPORT Config
     std::vector<Product> products;
     int undoWindowHours = UndoRule::kHours; // how long after an update a person may go back from it, 0 = never
     bool automatic = false;                 // install_mode for all that have none of their own
+    bool asks = false;                      // it is there, and says "ask": then also for this client itself
     InstallSchedule schedule;               // when what installs by itself may
     MaintenanceWindow window;
     std::optional<Proxy> proxy; // instead of the system's
@@ -85,6 +87,7 @@ struct UPDRAFT_LEGACY_EXPORT Config
         int maxOutputKib = 1024;
     } scripts;
 
+    bool selfUpdate = true;  // this client takes newer versions of itself
     bool messages = true;    // shows what a signed command has to say to the people here
     SystemItems system;      // how the operating system is to be
     bool automation = false; // takes commands that no person signed (Account::Kind::Automation)

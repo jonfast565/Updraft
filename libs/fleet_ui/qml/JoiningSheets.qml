@@ -128,6 +128,28 @@ Item {
                     words: qsTr("Windows 3.1 to 8.1, System 6 to Mac OS 9 and Mac OS X up to 10.15. Their key is made from the code, so each code is for one machine.")
                 }
             }
+            Row {
+                visible: sheets.form.serverNote !== ""
+                width: parent.width
+                spacing: 8
+                ToneNote {
+                    objectName: "codeServer"
+                    width: parent.width - grant.width - 8
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: sheets.form.serverNote
+                    tone: 4
+                }
+                UButton {
+                    id: grant
+                    objectName: "codeGrant"
+                    text: qsTr("Grant it…")
+                    onClicked: {
+                        const where = sheets.form.serverKey;
+                        ask.close();
+                        sheets.keysAsked(where);
+                    }
+                }
+            }
             UText {
                 objectName: "codeRefused"
                 width: parent.width

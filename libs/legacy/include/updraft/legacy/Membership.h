@@ -34,7 +34,7 @@ public:
     using Save = std::function<bool(std::string* why)>;
 
     // `machine`: what the fleet calls this computer.
-    Membership(Host& host, const Config& config, State& state, const Trust& trust, std::string machine, Save save)
+    Membership(Host& host, const Config& config, State& state, Trust& trust, std::string machine, Save save)
         : m_host(host),
           m_config(config),
           m_state(state),
@@ -73,7 +73,12 @@ private:
     static Address place(const Config& c);
 
     std::string findServer(); // and where it is now
-    std::string greet();      // the server at that address: "" or why it is none of the fleet's
+    std::string greet();
+    bool isVouched(
+        const std::string&
+            // by the code this computer is about to join with      // the server at that address: "" or why it is none
+            // of the fleet's
+            key);
     bool goTo(const discover::FoundPlace& place);
     std::string search(const std::string& why);
     std::string quick(const std::string& path, const Json& body, int* status, Json* answer);
@@ -106,7 +111,7 @@ private:
     Host& m_host;
     const Config& m_config;
     State& m_state;
-    const Trust& m_trust;
+    Trust& m_trust;
     std::string m_machine;
     Save m_save;
     std::string m_server; // its key

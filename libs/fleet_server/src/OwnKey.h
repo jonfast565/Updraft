@@ -3,7 +3,7 @@
 // | Description: A key of this server's own, made here and never leaving its folder: the request for |
 // |              its certificate, the next key once that ends, and a new one after a theft.          |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "AuditLog.h"
@@ -73,6 +73,8 @@ public:
     std::vector<updraft::keys::SavedKey> all() const { return m_ring->all(); }
 
     const updraft::Account* account() const; // of the active key, null = the trust file lists it nowhere
+
+    std::string name() const; // that account's, or the one it asks a certificate for
 
     updraft::keys::KeyRing::Loaded secret() const { return m_ring->approvalKey(); }
 

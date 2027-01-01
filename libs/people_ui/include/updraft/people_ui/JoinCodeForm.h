@@ -2,7 +2,7 @@
 // | File:        JoinCodeForm.h                                                                      |
 // | Description: A new code for machines to join with: what is asked, and then the code.             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/people_ui/Export.h"
@@ -29,8 +29,10 @@ class UPDRAFT_PEOPLE_UI_EXPORT JoinCodeForm : public QObject
     Q_PROPERTY(QString daysProblem READ daysProblem NOTIFY changed FINAL)
     Q_PROPERTY(QString whyNotOld READ whyNotOld NOTIFY changed FINAL)
     Q_PROPERTY(QString whyNot READ whyNot NOTIFY changed FINAL)
-    Q_PROPERTY(QString missing READ missing NOTIFY changed FINAL) // what this computer needs first, "" = nothing
-    Q_PROPERTY(QString fixedIn READ fixedIn NOTIFY changed FINAL) // the section of Settings where that is
+    Q_PROPERTY(QString missing READ missing NOTIFY changed FINAL)       // what this computer needs first, "" = nothing
+    Q_PROPERTY(QString fixedIn READ fixedIn NOTIFY changed FINAL)       // the section of Settings where that is
+    Q_PROPERTY(QString serverNote READ serverNote NOTIFY changed FINAL) // for an old system, "" = all is well
+    Q_PROPERTY(QString serverKey READ serverKey NOTIFY changed FINAL)   // where in Keys that is mended
     Q_PROPERTY(QString refused READ refused NOTIFY changed FINAL)
     Q_PROPERTY(QString code READ code NOTIFY changed FINAL)             // "" until there is one
     Q_PROPERTY(QString command READ command NOTIFY changed FINAL)       // for the machine; an old system has none
@@ -79,6 +81,9 @@ public:
     QString missing() const;
     QString fixedIn() const;
     QString whyNot() const;
+    QString serverNote() const;
+
+    QString serverKey() const { return QStringLiteral("ask:") + m_desk->unlistedServer(); }
 
     QString refused() const { return m_refused; }
 

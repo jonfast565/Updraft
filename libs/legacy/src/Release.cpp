@@ -138,6 +138,11 @@ std::string Release::icon(Host& host, const Config& config, const std::string& h
 
 Address Release::folder(const Config& config, const Product& product, const base::Version& version)
 {
+    if (config.releases)
+    {
+        return config.releases->under(product.tagPrefix + version.toString()); // one folder for all of its products
+    }
+
     return config.updates.under("releases").under(product.name).under(product.tagPrefix + version.toString());
 }
 
@@ -153,7 +158,8 @@ base::Result<Manifest> Release::manifest(Host& host, const Config& config, const
         };
     }
 
-    const Address at = folder(config, product, version).under("manifest.json");
+    const Address at =
+        folder(config, product, version).under(config.releases ? product.name + ".manifest.json" : "manifest.json");
     const auto file = read(host, at, kMaxManifest);
 
     if (!file)

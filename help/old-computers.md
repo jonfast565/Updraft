@@ -18,6 +18,14 @@ Each of these codes is for one computer.
 
 They install and roll back what you approve, report, and show messages. They have no terminal. Most can show their screen, but not RISC OS. What a computer can't do is switched off for it in the console.
 
+### It says the server has no certificate
+
+New clients join all the same: the code vouches for the server. Older ones can't. **Grant it…** leads to the server's key under **Keys**.
+
+### Do they update themselves?
+
+Yes, once the package updraft is offered in your software, and a version of it is rolled out. Without a fleet they follow Updraft's own releases.
+
 ### It is slow
 
 Checking an approval is a lot of arithmetic for an old processor. On the slowest it takes minutes.

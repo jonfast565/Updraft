@@ -612,6 +612,57 @@ public:
         kept.restore(small.toJson());
         CHECK(kept.root() == fleet.root.back().key());
     }
+
+    void aCodeVouchesUntilTheTrustFileSpeaks()
+    {
+        TestFleet fleet;
+        const auto pair = Crypto::generateKeyPair();
+
+        const VouchedServer server
+        {
+            "home",
+            pair.publicKey
+        };
+
+        Trust trust = fleet.trust();
+
+        const auto problem = [&](const Trust& t, base::TimePoint at)
+        {
+            return t.serverProblem(pair.publicKey, "aa", at);
+        };
+
+        const auto next = [&]
+        {
+            std::string why;
+
+            ++fleet.file.serial;
+            REQUIRE(trust.take(fleet.json(), fleet.sig(), &why) == Trust::Taken::Changed);
+        };
+
+        CHECK_EQ(problem(trust, fleet.start), "that server is not in the trust file");
+        CHECK(!Trust().mayVouchFor(server)); // without a trust file nothing is vouched for
+        trust.vouchFor(server);
+        CHECK_EQ(problem(trust, fleet.start), "");
+        CHECK_NE(trust.serverProblem(Crypto::generateKeyPair().publicKey, "aa", fleet.start), "");
+
+        // It is kept, and says nothing about what that key may approve.
+        Trust kept(trust.home());
+
+        kept.restore(trust.toJson());
+        CHECK_EQ(problem(kept, fleet.start), "");
+        CHECK_NE(kept.approvalProblem(Right::kPolicy, pair.publicKey, fleet.start), "");
+
+        // From here on the trust file decides: when its certificate ends, and when it is revoked.
+        fleet.enter("home", Account::Kind::Service, { "policy" }, "Home", pair);
+        next();
+        CHECK_EQ(problem(trust, fleet.start), "");
+        CHECK_NE(problem(trust, fleet.start + 91 * TestFleet::kDay), "");
+        fleet.file.accounts.clear();
+        fleet.file.revoked = { "home" };
+        next();
+        CHECK_NE(problem(trust, fleet.start), "");
+        CHECK(!trust.mayVouchFor(server));
+    }
 };
 
 UPDRAFT_CASE(TstTrust, rightsDecide)
@@ -627,3 +678,4 @@ UPDRAFT_CASE(TstTrust, whatIsOnlyWarnedAbout)
 UPDRAFT_CASE(TstTrust, certificatesMustMatch)
 UPDRAFT_CASE(TstTrust, twoCertificatesAreOneApprover)
 UPDRAFT_CASE(TstTrust, followsItsRoots)
+UPDRAFT_CASE(TstTrust, aCodeVouchesUntilTheTrustFileSpeaks)

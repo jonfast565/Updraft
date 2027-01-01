@@ -45,6 +45,15 @@ Json HomeFleet::config(bool person, const std::string& token) const
     return token.empty() ? made : made.set("github_token", token);
 }
 
+Json HomeFleet::oldConfig() const
+{
+    return Json()
+        .set("policy_repo", m_place.repository)
+        .set("policy_ref", m_place.branch)
+        .set("root_certificate", m_place.root)
+        .set("products", Json::Array{});
+}
+
 Json HomeFleet::without(const Json& config)
 {
     Json::Object rest = config.object();

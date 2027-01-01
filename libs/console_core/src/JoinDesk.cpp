@@ -91,6 +91,7 @@ void JoinDesk::take(int status, const QJsonObject& body)
     m_known = true;
     m_codes = body.value(u"codes").toArray();
     m_oldPort = body.value(u"old_port").toInt();
+    m_server = MachineDesk::serverIn(QtJson::fromQt(body));
     m_machines = mine().read(QtJson::fromQt(body));
     emit changed();
 }
@@ -101,9 +102,15 @@ void JoinDesk::empty()
     m_machines.clear();
     m_codes = {};
     m_oldPort = 0;
+    m_server = {};
     m_problem.clear();
     m_known = false;
     emit changed();
+}
+
+QString JoinDesk::unlistedServer() const
+{
+    return mine().isUnlisted(m_server) ? q(KeyFingerprint::of(m_server.key)) : QString();
 }
 
 int JoinDesk::waiting() const
@@ -393,7 +400,11 @@ void JoinDesk::setAccess(const QStringList& ids, const QString& access)
 void JoinDesk::newCode(const MachineDesk::CodeFor& what, std::function<void(const QString&, const QString&)> done)
 {
     std::string why;
-    const auto code = mine().newCode(what, Time::now(), &why);
+    MachineDesk::CodeFor whole = what;
+
+    whole.server = m_server;
+
+    const auto code = mine().newCode(whole, Time::now(), &why);
 
     if (!code)
     {

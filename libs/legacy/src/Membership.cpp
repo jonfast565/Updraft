@@ -2,6 +2,7 @@
 
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Text.h"
+#include "updraft/discover/FleetPapers.h"
 #include "updraft/legacy/CentralSettings.h"
 #include "updraft/legacy/Download.h"
 #include "updraft/legacy/Files.h"
@@ -21,6 +22,7 @@ namespace updraft::legacy
 
 using base::Crypto;
 using base::Json;
+using discover::FleetPapers;
 using discover::FoundPlace;
 
 namespace
@@ -113,12 +115,48 @@ std::string Membership::greet()
 
     why = key ? m_trust.serverProblem(*key, m_machine, m_host.now()) : "not a fleet server";
 
+    if (key && !why.empty() && isVouched(*key))
+    {
+        why = m_trust.serverProblem(*key, m_machine, m_host.now());
+    }
+
     if (why.empty())
     {
         m_server = *key;
     }
 
     return why.empty() ? why : m_config.report.server->text() + ": " + why;
+}
+
+// Whoever made the code said which server it is for, in a way that only this computer can check.
+bool Membership::isVouched(const std::string& key)
+{
+    std::string why;
+    const auto code = EnrollCode::parse(m_config.enrollCode, &why);
+
+    if (!code || m_state.member.code == code->hash())
+    {
+        return false;
+    }
+
+    const std::string ask = Json().set("code", code->hash()).dump();
+    const auto in = Download::open(m_host, m_config.report.server->under("v1").under("fleet"), &why, &ask);
+    const auto text =
+        in ? Files::read(*in, m_config.report.server->text(), FleetPapers::kMaxBytes, &why) : std::nullopt;
+    const auto papers = text ? FleetPapers::read(Json::parse(*text).value_or(Json())) : std::nullopt;
+
+    if (!papers || !code->vouchesFor(VouchedServer
+    {
+        papers->account,
+        key
+    }, papers->serverCheck))
+    {
+        return false;
+    }
+
+    m_trust.vouchFor({ papers->account, key });
+    m_state.trust = m_trust.toJson(); // kept with the rest once it has joined
+    return true;
 }
 
 std::string Membership::authorization(const std::string& path, const std::string& body)

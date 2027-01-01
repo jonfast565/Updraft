@@ -2,6 +2,7 @@
 
 #include "Controls.h"
 #include "Mac9Host.h"
+#include "MacApplication.h"
 #include "MacFile.h"
 #include "MacInput.h"
 #include "MacSystem.h"
@@ -105,9 +106,29 @@ void Application::run()
 
     while (!s_quit)
     {
+        if (m_window.isRenewed() && handOver())
+        {
+            return;
+        }
+
         pump(event, 30);
         m_window.idle();
     }
+}
+
+// Opens the version that took this one's place. False where the system can't, as System 6, or has no memory for both:
+// then the window asks for it.
+bool Application::handOver()
+{
+    FSSpec next;
+
+    if (m_tried || macos9::MacFile::spec(m_host.program(), &next) != noErr)
+    {
+        return false;
+    }
+
+    m_tried = true;
+    return macos9::MacApplication::start(next).end != legacy::RunResult::End::NotStarted;
 }
 
 void Application::giveUp()

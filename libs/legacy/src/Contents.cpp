@@ -375,6 +375,11 @@ Contents::Detail Contents::detail(Tab tab) const
 
     const View::Software* software = product();
 
+    if (!m_view.trouble.empty() && (!software || software->state.tone < View::Tone::Warning))
+    {
+        return { View::Tone::Warning, "Trouble with the fleet server", m_view.trouble, {} };
+    }
+
     return software ? Detail{ software->state.tone, software->title, software->text, software->notes }
                     : Detail
                     {

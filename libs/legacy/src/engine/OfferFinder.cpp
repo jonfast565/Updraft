@@ -103,6 +103,12 @@ Offer OfferFinder::offerFor(const Policy& policy, const Product& product) const
     const Resolution resolution = resolved(policy, ctx);
     using Action = Resolution::Action;
 
+    if (product.own && resolution.target && resolution.action != Action::None &&
+        isNotForHere(product, *resolution.target))
+    {
+        return { Offer::Kind::Current, {}, {}, {} }; // nobody named it here, so that is no news for anybody
+    }
+
     if (resolution.needsPerson)
     {
         return
@@ -130,6 +136,13 @@ Offer OfferFinder::offerFor(const Policy& policy, const Product& product) const
     }
 
     return offerOf(policy, product, ctx, resolution);
+}
+
+bool OfferFinder::isNotForHere(const Product& product, const Version& version) const
+{
+    const auto manifest = this->manifest(product, version);
+
+    return manifest && !manifest->artifactFor(platformOf(product));
 }
 
 Offer OfferFinder::offerOf(const Policy& policy, const Product& product, const ResolveContext& ctx,

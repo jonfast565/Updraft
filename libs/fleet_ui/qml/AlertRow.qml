@@ -31,6 +31,7 @@ UListRow {
         }
         UButton {
             objectName: "silence-" + row.key
+            visible: row.machine !== ""   // the server is silenced by nobody
             kind: "quiet"
             text: qsTr("Silence…")
             Accessible.name: qsTr("Silence… %1").arg(row.text)

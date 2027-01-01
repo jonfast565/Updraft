@@ -33,6 +33,11 @@ std::unique_ptr<OwnChange> OwnChange::of(Common& common, Record& record)
     return std::make_unique<InPlaceChange>(common, record);
 }
 
+bool OwnChange::possible() const
+{
+    return m_common.host.computer() && !m_common.host.program().empty();
+}
+
 std::string OwnChange::platform() const
 {
     return m_common.host.platform();

@@ -100,12 +100,7 @@ void OldClients::serve(const updraft::http::ResponderPtr& s, const Request& r)
     {
         const std::lock_guard lock(m_lock);
 
-        key = m_approver.presentKey(Time::now());
-    }
-
-    if (key.empty())
-    {
-        return s->sendJson(503, note("no-certificate", "this server has no certificate yet"));
+        key = m_approver.present().key;
     }
 
     s->sendJson(200, Json().set("key", Crypto::toBase64(key)), { { "Cache-Control", "no-store" } });

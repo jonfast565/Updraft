@@ -2,7 +2,7 @@
 // | File:        JoinDesk.h                                                                          |
 // | Description: Which machines are in the fleet, and the codes they join with.                      |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/console_core/Export.h"
@@ -45,6 +45,9 @@ public:
     const Machine* find(const QString& id) const;
 
     const QJsonArray& codes() const { return m_codes; }
+
+    // The fingerprint of this server's key while the trust file says nothing of it, "" = it does, or it has none.
+    QString unlistedServer() const;
 
     int oldPort() const { return m_oldPort; } // of this server's way in for old systems, 0 = it has none
 
@@ -130,6 +133,7 @@ private:
     std::vector<Machine> m_machines;
     QJsonArray m_codes;
     int m_oldPort = 0;
+    VouchedServer m_server;
     int m_turn = 0; // answers for somebody who has signed out are dropped
     QString m_problem;
     bool m_known = false;

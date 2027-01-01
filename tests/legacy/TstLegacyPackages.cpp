@@ -12,6 +12,7 @@
 #include "updraft/legacy/ProgressFile.h"
 #include "updraft/legacy/Setup.h"
 #include "updraft/legacy/Trail.h"
+#include "updraft/model/EnrollCode.h"
 #include "updraft/package/BuildOptions.h"
 #include "updraft/package/Package.h"
 #include "updraft/uds/CompileOptions.h"
@@ -54,7 +55,7 @@ class TstLegacyPackages
             options.payloadDir = files.path();
             const auto compiled =
                 uds::compileSource("install.uds",
-                                   "Product \"fix\"\nName \"Fix\"\nVersion \"" + version +
+                                   "Product \"" + u.product + "\"\nName \"Fix\"\nVersion \"" + version +
                                        "\"\nInstallDir \"$APPDIR/Fix\"\nRequestExecutionLevel admin\n" + body,
                                    options);
 
@@ -65,7 +66,7 @@ class TstLegacyPackages
             buildOptions.compression = compression;
             const std::string file = files.path() + "-" + version + ".upkg";
 
-            REQUIRE(pkg::Package::build(file, { 1, "fix", version, "windows9x-x86" }, compiled.program->dump(), {},
+            REQUIRE(pkg::Package::build(file, { 1, u.product, version, "windows9x-x86" }, compiled.program->dump(), {},
                                         files.path(), buildOptions)
                         .ok());
 
@@ -899,6 +900,87 @@ FunctionEnd
         UPDRAFT_COMPARE(itself.fix().installed, kMine);
     }
 
+    // A client that no settings name: kept up to date as soon as its package is granted, and never by a click of its
+    // own.
+    struct Unnamed : Itself
+    {
+        Unnamed()
+        {
+            u.product = "updraft";
+            settings.set("products", Json(Json::Array{}));
+        }
+
+        void grant() { u.offer("updraft", test::TestCatalogue::release()); }
+    };
+
+    void keepsItselfUpToDateUnasked()
+    {
+        Unnamed client;
+
+        client.publish(kNext);
+        REQUIRE_MESSAGE(client.run({ "check" }), client.why);
+        REQUIRE(client.view.software.empty()); // not granted
+        client.grant();
+        REQUIRE_MESSAGE(client.run({ "check" }), client.why);
+        UPDRAFT_COMPARE(client.has(), std::string("new"));
+        UPDRAFT_COMPARE(client.fix().installed, kNext);
+    }
+
+    void theOwnerSwitchesItOff()
+    {
+        Unnamed client;
+
+        client.grant();
+        client.publish(kNext);
+        client.settings.set("self_update", Json().set("enabled", false));
+        REQUIRE_MESSAGE(client.run({ "check" }), client.why);
+        REQUIRE(client.view.software.empty());
+        UPDRAFT_COMPARE(client.has(), std::string("old"));
+        client.settings.set("self_update", Json().set("enabled", true)).set("install_mode", "ask");
+        REQUIRE_MESSAGE(client.run({ "check" }), client.why);
+        UPDRAFT_COMPARE(client.has(), std::string("old")); // it waits for a click
+        UPDRAFT_COMPARE(client.fix().installed, kMine);
+        REQUIRE_MESSAGE(client.run({ "install", "updraft" }), client.why);
+        UPDRAFT_COMPARE(client.has(), std::string("new"));
+    }
+
+    // What the settings say of this client counts, under whatever name.
+    void theSettingsNameItOtherwise()
+    {
+        Unnamed client;
+
+        client.grant();
+        client.publish(kNext);
+        client.settings.set("products", Json(Json::Array{ Json().set("name", "other").set("self", true) }));
+        client.run({ "check" });
+        UPDRAFT_COMPARE(client.view.software.size(), std::size_t(1));
+        UPDRAFT_COMPARE(client.has(), std::string("old"));
+    }
+
+    // A release without a file for this system is no problem of this computer.
+    void aReleaseThatHasNothingForIt()
+    {
+        Unnamed client;
+
+        client.grant();
+
+        const auto other = [](Json& artifact, Json&)
+        {
+            artifact.set("platform", "linux-x64");
+        };
+
+        std::int64_t serial = 0;
+        for (const std::string version :
+             { std::string(kNext), std::string("0.1.0") }) // a newer one, and one from before
+        {
+            client.u.release(version, "FIX.BAT", other);
+            client.u.policy(++serial, UpdateFolder::channel(version));
+            REQUIRE_MESSAGE(client.run({ "check" }), client.why);
+            UPDRAFT_COMPARE(client.fix().installed, kMine);
+            REQUIRE_MESSAGE(client.fix().state.tone < legacy::View::Tone::Warning, client.fix().text);
+        }
+    }
+
     void aNewClientThatDoesNotRunIsPutBack()
     {
         Itself itself;
@@ -927,7 +1009,25 @@ FunctionEnd
                  runs[1].attended));
         REQUIRE((runs[1].args == std::vector<std::string>{ "take-over", "fix" }));
         itself.publish(kMine); // the one that takes over is this one
+
+        int asked = 0; // and it tells the fleet at once
+
+        itself.m.onConnect = [&asked](const std::string&, int, std::string* why)
+        {
+            ++asked;
+
+            *why = "no network";
+
+            return nullptr;
+        };
+
+        itself.settings
+            .set("enroll_code", EnrollCode::from(base::Crypto::randomBytes(EnrollCode::kHalf),
+                                                 base::Crypto::generateKeyPair().secretKey)
+                                    ->text())
+            .set("report", Json().set("url", "http://192.0.2.1:8446"));
         REQUIRE_MESSAGE(itself.run({ "take-over", "fix" }), itself.why);
+        REQUIRE(asked > 0);
         UPDRAFT_COMPARE(itself.has(), std::string("new"));
         UPDRAFT_COMPARE(itself.fix().installed, kMine);
         REQUIRE(itself.run({ "status" }));
@@ -1035,6 +1135,10 @@ UPDRAFT_CASE(TstLegacyPackages, whatCannotBeClearedUpIsNotUndone)
 UPDRAFT_CASE(TstLegacyPackages, whatItCannotDoIsRefusedFirst)
 UPDRAFT_CASE(TstLegacyPackages, controlFlowAndText)
 UPDRAFT_CASE(TstLegacyPackages, replacesItself)
+UPDRAFT_CASE(TstLegacyPackages, keepsItselfUpToDateUnasked)
+UPDRAFT_CASE(TstLegacyPackages, theOwnerSwitchesItOff)
+UPDRAFT_CASE(TstLegacyPackages, theSettingsNameItOtherwise)
+UPDRAFT_CASE(TstLegacyPackages, aReleaseThatHasNothingForIt)
 UPDRAFT_CASE(TstLegacyPackages, aNewClientThatDoesNotRunIsPutBack)
 UPDRAFT_CASE(TstLegacyPackages, handsOverWhereItCannotBeReplaced)
 UPDRAFT_CASE(TstLegacyPackages, aTakeOverThatNeverCame)

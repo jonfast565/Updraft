@@ -671,6 +671,54 @@ public:
                         "a manifest agents would reject must not be produced");
     }
 
+    // For what Windows Installer put there: today's Windows, and the client for Windows 2000 to 8.1.
+    void anInstallerIsForOneWindows()
+    {
+        Fixture fixture;
+
+        REQUIRE(fixture.init());
+
+        std::string why;
+        const auto lin = fixture.makePackage("1.0.0", { { "a", "x" } }, &why, "linux-x64");
+        const std::string msi = lin.path + ".msi";
+        const std::string old = lin.path + "-old.msi";
+
+        REQUIRE((base::Fs::writeFileAtomic(msi, "new") && base::Fs::writeFileAtomic(old, "old")));
+
+        const auto made = [&](const std::string& platform, const std::string& file)
+        {
+            ManifestInput in;
+
+            in.packages = { lin.path };
+
+            in.windowsInstallers =
+            {
+                {
+                    "windows-x64",
+                    msi
+                },
+                {
+                    platform,
+                    file
+                }
+            };
+
+            return ManifestBuilder::build(in, std::string_view(fixture.keys.secretKey));
+        };
+
+        const auto both = made("windowsnt-x86", old);
+
+        REQUIRE_MESSAGE(both, (both ? "" : both.error().message));
+
+        const auto parsed = parseM(both->json, &why);
+
+        REQUIRE_MESSAGE(parsed, why);
+        REQUIRE((parsed->artifactFor("windows-x64-msi") && parsed->artifactFor("windowsnt-x86-msi")));
+        REQUIRE(!made("windows9x-x86", old)); // which has no Windows Installer
+        REQUIRE(!made("linux-x64", old));
+        REQUIRE(!made("windowsnt-x86", lin.path));
+    }
+
     void cliPublishesAndTheAgentFollowsPolicy()
     {
         Fixture fixture;
@@ -1111,6 +1159,7 @@ UPDRAFT_CASE(TstPublish, editorRefusesBadInput)
 UPDRAFT_CASE(TstPublish, editorPreservesUnknownFieldsAndRecallWarnsAboutPins)
 UPDRAFT_CASE(TstPublish, editorWritesScheduleKeysAndOnlyThenMarksTheFormat)
 UPDRAFT_CASE(TstPublish, manifestBuilderValidatesAndApproves)
+UPDRAFT_CASE(TstPublish, anInstallerIsForOneWindows)
 UPDRAFT_CASE(TstPublish, cliPublishesAndTheAgentFollowsPolicy)
 UPDRAFT_CASE(TstPublish, deltaTravelsFromTheCliToTheAgent)
 UPDRAFT_CASE(TstPublish, everySigningRenewsAnExpiringPolicy)

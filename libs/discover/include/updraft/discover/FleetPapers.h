@@ -3,7 +3,7 @@
 // | Description: What a server hands to a machine that has a code and knows no root yet: the fleet's |
 // |              root certificates and its trust file.                                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
@@ -27,7 +27,7 @@ namespace updraft::discover
 // root it is, and that root's signature does the rest.
 //
 //   POST /v1/fleet {"code": "<hash>"}  -> {"roots": ["<base64>", ...], "check", "trust": {"file", "signature",
-//   "roots"}}
+//   "roots"}, "server"?: {"account", "check"}}
 class UPDRAFT_DISCOVER_EXPORT FleetPapers
 {
 public:
@@ -38,6 +38,8 @@ public:
 
     std::vector<std::string> roots; // certificates (DER), oldest first
     std::string check;              // EnrollCode::rootCheck(), "" = the code was made without one
+    std::string account;            // of the server that the code vouches for, "" = of none
+    std::string serverCheck;        // EnrollCode::serverCheck()
     std::string trust;              // trust.json, its signature and roots.json, as they are published
     std::string signature;
     std::string chain;

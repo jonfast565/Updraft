@@ -4,7 +4,7 @@
 // |              notes, categories, assigned software, the compliance rules and the summary of the   |
 // |              fleet.                                                                              |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "AccountsApi.h"
@@ -50,6 +50,7 @@ public:
         AlertDesk& alerts;
         LiveChannel& live;
         const RetentionPolicy& retention;
+        const ServerApprover& approver;
         std::function<std::uint16_t()> oldPort; // where old systems connect; 0 = nowhere
     };
 

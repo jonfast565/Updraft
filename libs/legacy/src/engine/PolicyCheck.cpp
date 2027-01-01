@@ -12,9 +12,10 @@
 namespace updraft::legacy
 {
 
-PolicyCheck::PolicyCheck(Common& common, OfferFinder& offerFinder)
+PolicyCheck::PolicyCheck(Common& common, OfferFinder& offerFinder, OwnProduct& ownProduct)
     : m_common(common),
-      m_offerFinder(offerFinder)
+      m_offerFinder(offerFinder),
+      m_ownProduct(ownProduct)
 {}
 
 bool PolicyCheck::check(std::string* why)
@@ -63,6 +64,7 @@ bool PolicyCheck::check(std::string* why)
 
     m_common.policy = std::move(policy);
     m_common.catalogueTrouble = m_common.catalogue->fetch();
+    m_ownProduct.refresh();
 
     for (const Product& p : m_common.config.products)
     {

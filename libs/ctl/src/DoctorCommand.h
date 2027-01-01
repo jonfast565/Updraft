@@ -3,7 +3,7 @@
 // | Description: updraftctl fleet doctor MACHINE: why a machine does not do what it is told, from    |
 // |              what the fleet server knows about it.                                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/CommandLine.h"
@@ -30,6 +30,7 @@ private:
     int look();
     void presence();
     void trust();
+    void knowsServer(); // whether an old client may believe it
     void commands();
     void answer(const updraft::base::Json& command);
     void fine(const std::string& text);

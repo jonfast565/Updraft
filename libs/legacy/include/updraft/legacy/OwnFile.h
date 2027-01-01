@@ -2,7 +2,7 @@
 // | File:        OwnFile.h                                                                           |
 // | Description: config.jsn as a window shows and changes it.                                        |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
@@ -44,6 +44,7 @@ public:
     static std::string write(Host& host, const std::string& folder,
                              const std::string& text); // config.jsn, as far as possible in one step
 
+    static base::Json ownOrHome(Host& host, const std::string& folder, std::string* why);
     static base::Json ownOf(Host& host, const std::string& folder, std::string* why); // null when there is none
 
 private:

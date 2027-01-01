@@ -341,6 +341,13 @@ View View::of(const Engine* engine, const std::string& error, const std::string&
         view.status = { Tone::Neutral, "Nothing published yet" };
     }
 
+    view.trouble = engine ? Charset::display(oneLine(engine->fleetTrouble()), charset) : std::string();
+
+    if (!view.trouble.empty() && !view.paused && view.status.tone < Tone::Warning)
+    {
+        view.status = { Tone::Warning, "Trouble with the fleet server" };
+    }
+
     if (engine)
     {
         view.read(*engine, charset);
@@ -446,6 +453,7 @@ std::string View::ini() const // View::fromIni reads it
     out.value("Subtitle", subtitle);
     out.badge("Status", status);
     out.value("Error", error);
+    out.value("Trouble", trouble);
     out.value("CanUpdate", canUpdate);
     out.value("Paused", paused);
     out.badge("Health", health);
@@ -543,6 +551,7 @@ View View::fromIni(std::string_view text)
     view.subtitle = in.text("Updraft", "Subtitle");
     view.status = in.badge("Updraft", "Status");
     view.error = in.text("Updraft", "Error");
+    view.trouble = in.text("Updraft", "Trouble");
     view.canUpdate = in.flag("Updraft", "CanUpdate");
     view.paused = in.flag("Updraft", "Paused");
     view.health = in.badge("Updraft", "Health");

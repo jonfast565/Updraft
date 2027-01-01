@@ -21,10 +21,12 @@ Json FleetPapers::toJson() const
         all.push(Crypto::toBase64(root));
     }
 
-    return Json()
-        .set("roots", std::move(all))
-        .set("check", check)
-        .set("trust", Json().set("file", trust).set("signature", signature).set("roots", chain));
+    Json json = Json()
+                    .set("roots", std::move(all))
+                    .set("check", check)
+                    .set("trust", Json().set("file", trust).set("signature", signature).set("roots", chain));
+
+    return account.empty() ? json : json.set("server", Json().set("account", account).set("check", serverCheck));
 }
 
 std::optional<FleetPapers> FleetPapers::read(const Json& json)
@@ -56,6 +58,8 @@ std::optional<FleetPapers> FleetPapers::read(const Json& json)
     papers.trust = file["file"].asString();
     papers.signature = file["signature"].asString();
     papers.chain = file["roots"].asString();
+    papers.account = json["server"]["account"].asString();
+    papers.serverCheck = json["server"]["check"].asString();
     return papers;
 }
 
@@ -101,6 +105,11 @@ std::optional<FleetPapers::Proven> FleetPapers::prove(const EnrollCode& code, co
     if (found.take(trust, signature, why, chain) != Trust::Taken::Changed)
     {
         return fail("the fleet's trust file is no good: " + *why);
+    }
+
+    if (const VouchedServer server{ account, answer.key() }; code.vouchesFor(server, serverCheck))
+    {
+        found.vouchFor(server);
     }
 
     *why = answer.problem(found, MachineKey::idFor(found.home(), machineId), now);

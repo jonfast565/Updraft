@@ -142,6 +142,13 @@ const Account* OwnKey::account() const
     return key ? listed(key->publicKey) : nullptr;
 }
 
+std::string OwnKey::name() const
+{
+    const Account* me = account();
+
+    return me ? me->id : names().account;
+}
+
 // One key waits at a time. The name is written first: a key without one would be asked for in the wrong name.
 bool OwnKey::prepare(const std::string& id, std::string* why)
 {
@@ -246,9 +253,8 @@ Json OwnKey::state(const std::string& other) const
     const auto key = m_ring->approver();
     const auto next = m_ring->next();
     const Account* me = account();
-    Json json = Json()
-                    .set("account", me ? me->id : currentNames.account)
-                    .set("fingerprint", key ? KeyFingerprint::of(key->publicKey) : std::string());
+    Json json =
+        Json().set("account", name()).set("fingerprint", key ? KeyFingerprint::of(key->publicKey) : std::string());
     std::string problem = m_problem;
 
     if (problem.empty() && !me)

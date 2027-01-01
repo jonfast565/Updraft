@@ -238,7 +238,9 @@ void AlertDesk::takeFindings(const std::string& only, TimePoint now)
 
 bool AlertDesk::wanted(const std::string& kind) const
 {
-    return kind == "help" ? m_settings.help : kind == "trust" ? m_settings.trust : m_settings.rights;
+    return kind == "help"                             ? m_settings.help
+           : kind == "trust" || kind == "certificate" ? m_settings.trust
+                                                      : m_settings.rights;
 }
 
 std::map<AlertDesk::Key, AlertEvent> AlertDesk::wantedEvents() const

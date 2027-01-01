@@ -5,6 +5,7 @@
 #include "updraft/legacy/Files.h"
 #include "updraft/legacy/State.h"
 #include "updraft/legacy/StateFile.h"
+#include "updraft/model/HomeFleet.h"
 #include "updraft/settings/LocalSettings.h"
 #include "updraft/settings/OwnSettings.h"
 #include "updraft/settings/SettingRows.h"
@@ -26,7 +27,7 @@ namespace
 
 constexpr const char* kFleets[] =
 {
-    "root_certificate", "source.url", "source.kind", "report.url", "enroll_code"
+    "root_certificate", "source.url", "source.kind", "policy_repo", "policy_ref", "report.url", "enroll_code"
 }; // what a fleet says about itself
 
 }
@@ -57,6 +58,14 @@ Json OwnFile::ownOf(Host& host, const std::string& folder, std::string* why)
     const auto own = text ? Json::parse(*text, why) : std::nullopt;
 
     return own && own->isObject() ? *own : Json();
+}
+
+// What counts here: without a file the computer goes by Updraft's own releases, and only the window makes a file of it.
+Json OwnFile::ownOrHome(Host& host, const std::string& folder, std::string* why)
+{
+    return Files::exists(host, CentralSettings::fileOf(host, folder))
+               ? ownOf(host, folder, why)
+               : Json::parse(CentralSettings::home(host)).value_or(Json());
 }
 
 std::vector<std::string> OwnFile::paths(const Host& host)
@@ -338,6 +347,13 @@ Json OwnFile::inForce(const Config& c, const std::string& path)
             }
         },
         {
+            "self_update.enabled",
+            [](const Config& x)
+            {
+                return Json(x.selfUpdate);
+            }
+        },
+        {
             "self_service.health",
             [](const Config& x)
             {
@@ -384,7 +400,7 @@ Json OwnFile::inForce(const Config& c, const std::string& path)
 Json OwnFile::view(Host& host, const std::string& folder)
 {
     std::string why;
-    const Json own = ownOf(host, folder, &why);
+    const Json own = ownOrHome(host, folder, &why);
     const auto now = CentralSettings::load(host, folder, false, &why);
 
     const auto charset = [&now](const std::string& path)
@@ -475,7 +491,9 @@ std::string OwnFile::apply(Host& host, const std::string& folder, const std::str
         return why;
     }
 
-    const auto own = Files::read(host, CentralSettings::fileOf(host, folder), Config::kMaxBytes, &why);
+    const std::string at = CentralSettings::fileOf(host, folder);
+    const std::string home = Files::exists(host, at) ? std::string() : CentralSettings::home(host);
+    const auto own = home.empty() ? Files::read(host, at, Config::kMaxBytes, &why) : std::optional(home);
 
     if (!own)
     {
@@ -550,7 +568,9 @@ std::string OwnFile::joinAs(Host& host, const std::string& folder, const Json& f
 
     std::string none;
     const Json before = ownOf(host, folder, &none);
-    Json next = CentralSettings::alone(before, host, &none) ? before : fleets;
+    Json next = !CentralSettings::alone(before, host, &none) ? fleets
+                : HomeFleet::builtIn().isIn(before)          ? HomeFleet::without(before)
+                                                             : before;
 
     for (const auto& [key, value] : fleets.object())
     {

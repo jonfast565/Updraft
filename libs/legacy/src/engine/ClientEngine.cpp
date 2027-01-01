@@ -34,7 +34,8 @@ ClientEngine::ClientEngine(Host& host, Config config, std::string folder)
       m_helpDesk(m_common),
       m_aboutPage(m_common, m_ownComputer, m_helpDesk),
       m_reports(m_common, m_offerFinder, m_chosenSoftware, m_ownComputer),
-      m_policyCheck(m_common, m_offerFinder),
+      m_ownProduct(m_common, m_record, *m_ownChange),
+      m_policyCheck(m_common, m_offerFinder, m_ownProduct),
       m_systemCare(m_common),
       m_orders(m_common, m_installs, m_chosenSoftware, m_choices, m_policyCheck)
 {}
@@ -107,6 +108,8 @@ bool ClientEngine::open(std::string* why)
     m_common.catalogue = std::make_unique<Catalogue>(m_common.host, m_common.config, m_common.state, m_common.trust,
                                                      m_common.scopeId(), m_common.folder, saveState);
     m_common.catalogue->load();
+
+    m_ownProduct.refresh();
 
     for (const auto& [id, choice] : State::Chosen(m_common.state.chosen))
     {

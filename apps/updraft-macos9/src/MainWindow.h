@@ -62,6 +62,8 @@ public:
 
     ShelfPane& shelf(); // brings it to the front
 
+    bool isRenewed() const { return m_renewed; } // it replaced itself: the new one takes over
+
 private:
     using Tab = legacy::Contents::Tab;
 
@@ -126,7 +128,8 @@ private:
     ListPane m_list;
     MacPrograms m_programs;
     std::vector<legacy::Contents::Row> m_running; // the programs that the list shows
-    unsigned long m_nextLook = 0;                 // in ticks
+    bool m_renewed = false;
+    unsigned long m_nextLook = 0; // in ticks
     NotesPane m_notes;
     ShelfPane m_shelf;
 };

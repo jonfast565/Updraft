@@ -265,11 +265,37 @@ public:
             { "OPEN=1", std::string(UPDRAFT_SOURCE_DIR) + "/tools/oldsystems/run-on-macos9.sh", cd, disk, folder, "8" },
             "state.jsn");
     }
+
+    void aCodeIsEnoughForAServerWithoutACertificate()
+    {
+        MovingServer bench;
+
+        bench.s->stop();
+        bench.approveAs = "server-new";
+        bench.keys = bench.dir.path() + "/new-key";
+        bench.open();
+
+        const std::string code = bench.code(true);
+        OldPc pc(bench, "one", {});
+
+        bench.canAsk(pc);
+        Fs::remove(pc.folder + "/config.jsn");
+        pc.run({ "join-code", code });
+        REQUIRE_MESSAGE(pc.state()["member"]["key"].isString(), pc.error);
+
+        // And it is found again, by the key that the code vouched for.
+        bench.move();
+        pc.run();
+        REQUIRE(!pc.state()["found"].asString().empty());
+        REQUIRE_MESSAGE(pc.run() == 0, pc.error);
+        REQUIRE_MESSAGE(pc.view.trouble.empty(), pc.view.trouble);
+    }
 };
 
 UPDRAFT_CASE(TstOldFinds, aMovedServerIsFoundAndRemembered)
 UPDRAFT_CASE(TstOldFinds, theOwnerCanSwitchItOff)
 UPDRAFT_CASE(TstOldFinds, aCodeIsEnough)
+UPDRAFT_CASE(TstOldFinds, aCodeIsEnoughForAServerWithoutACertificate)
 UPDRAFT_CASE(TstOldFinds, noProxyIsAskedForAServerThatWasFound)
 UPDRAFT_CASE(TstOldFinds, aRealWindows95)
 UPDRAFT_CASE(TstOldFinds, aRealMacOs9)

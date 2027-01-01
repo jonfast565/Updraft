@@ -3,7 +3,7 @@
 // | Description: A fleet server that hands software and updates to clients for old systems, with a   |
 // |              catalogue of its own.                                                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "ApprovalBench.h"
@@ -69,18 +69,49 @@ struct OldBench : ApprovalBench
 
     std::string url() { return "http://127.0.0.1:" + std::to_string(s->server().oldClientsPort()); }
 
-    std::string code()
+    // `vouches`: for the server as it is now, as the console does where the trust file says nothing of it.
+    std::string code(bool vouches = false)
     {
         const auto currentCode = *EnrollCode::from(Crypto::randomBytes(EnrollCode::kHalf), sam);
-        const auto answer =
-            post("/admin/enrollment/codes", Json()
-                                                .set("hash", currentCode.hash())
-                                                .set("uses", 1)
-                                                .set("until", Time::toIso(Time::now() + std::chrono::hours(24)))
-                                                .set("old", true));
+        Json body = Json()
+                        .set("hash", currentCode.hash())
+                        .set("uses", 1)
+                        .set("until", Time::toIso(Time::now() + std::chrono::hours(24)))
+                        .set("root", EnrollCode::rootCheck(currentCode.secret(), fleet.root.front().der()))
+                        .set("old", true);
+
+        if (vouches)
+        {
+            const VouchedServer server = present();
+
+            body.set("server", Json()
+                                   .set("account", server.account)
+                                   .set("check", EnrollCode::serverCheck(currentCode.secret(), server)));
+        }
+
+        const auto answer = post("/admin/enrollment/codes", body);
 
         REQUIRE_MESSAGE(answer.status == 200, answer.text);
         return currentCode.text();
+    }
+
+    VouchedServer present()
+    {
+        const Json server = s->call("GET", "/admin/enrollment", admin).body["server"];
+        return
+        {
+            server["account"].asString(),
+            Crypto::fromBase64(server["key"].asString(), Crypto::kPublicKeyBytes).value_or("")
+        };
+    }
+
+    // The same server with an account and a key that the trust file has never heard of.
+    void becomeUnknown()
+    {
+        s->stop();
+        approveAs = "server-new";
+        keys = dir.path() + "/new-key";
+        open();
     }
 
     Json machines() { return s->call("GET", "/admin/enrollment", admin).body["machines"]; }

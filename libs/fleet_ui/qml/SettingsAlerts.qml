@@ -161,8 +161,8 @@ Column {
         USwitch {
             objectName: "alertsTrust"
             width: parent.width
-            text: qsTr("Machines with an old trust file")
-            info: qsTr("The trust file says who may approve. An alert is raised when a machine refuses the newest one, or still has the old one after a day. A key you revoked still counts on such a machine.")
+            text: qsTr("Trust and certificates")
+            info: qsTr("The trust file says who may approve. An alert is raised when a machine refuses the newest one, or still has the old one after a day. A key you revoked still counts on such a machine. Also three weeks before the fleet server's own certificate ends: after that it approves nothing, and old systems stop talking to it.")
             article: "alerts"
             checked: page.form.trust
             Keys.onReturnPressed: click()

@@ -27,7 +27,7 @@ const std::vector<std::string_view>& Config::followed()
         "collect.entries", "files.enabled", "files.change", "files.folders", "files.at_once", "files.max_minutes",
         "files.max_gib", "desktop.enabled", "desktop.control", "desktop.ask", "desktop.max_minutes", "desktop.max_fps",
         "self_service.health", "self_service.programs", "self_service.help", "self_service.services", "system.apply",
-        "system.files", "system.registry", "system.services"
+        "system.files", "system.registry", "system.services", "self_update.enabled"
     };
 
     return all;

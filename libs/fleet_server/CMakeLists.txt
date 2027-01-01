@@ -125,6 +125,8 @@ add_library(updraft_fleet_server STATIC
   src/SystemLog.h
   src/TrustDesk.cpp
   src/TrustDesk.h
+  src/CertificateWatch.cpp
+  src/CertificateWatch.h
   src/TrustWatch.cpp
   src/TrustWatch.h
   src/UpdateFolder.cpp

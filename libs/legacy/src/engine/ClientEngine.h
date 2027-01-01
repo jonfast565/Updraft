@@ -17,6 +17,7 @@
 #include "Orders.h"
 #include "OwnChange.h"
 #include "OwnComputer.h"
+#include "OwnProduct.h"
 #include "PolicyCheck.h"
 #include "Record.h"
 #include "Reports.h"
@@ -163,6 +164,7 @@ private:
     HelpDesk m_helpDesk;
     AboutPage m_aboutPage;
     Reports m_reports;
+    OwnProduct m_ownProduct;
     PolicyCheck m_policyCheck;
     SystemCare m_systemCare;
     Orders m_orders;

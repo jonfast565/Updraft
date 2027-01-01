@@ -111,6 +111,17 @@ bool EnrollCode::vouchesFor(std::string_view root, std::string_view check) const
     return Crypto::sha256(check) == Crypto::sha256(rootCheck(m_secret, root));
 }
 
+std::string EnrollCode::serverCheck(std::string_view secret, const VouchedServer& server)
+{
+    return Crypto::toHex(Crypto::hmacSha256(labelled("enrol-server", about(server.account, server.key)), secret));
+}
+
+bool EnrollCode::vouchesFor(const VouchedServer& server, std::string_view check) const
+{
+    return !server.account.empty() && server.key.size() == Crypto::kPublicKeyBytes &&
+           Crypto::sha256(check) == Crypto::sha256(serverCheck(m_secret, server));
+}
+
 Crypto::KeyPair EnrollCode::keyFor(std::string_view machine) const
 {
     return Crypto::keyPairFrom(Crypto::hmacSha256(labelled("enrol-key", machine), m_secret));
