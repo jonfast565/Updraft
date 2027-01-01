@@ -10,9 +10,10 @@ Item {
     property string name
     property string part: "choice"   // what its choices are found by, where two of these are on screen
     property real beyond: 0          // how far that area reaches past the parent on each side: its margin
+    property bool wraps: false       // those that don't fit go on in the next row
     signal picked(int index)
     implicitWidth: row.implicitWidth
-    implicitHeight: Theme.control
+    implicitHeight: wraps ? row.height : Theme.control
     Accessible.role: Accessible.PageTabList
     Accessible.name: name
     Rectangle {
@@ -29,8 +30,12 @@ Item {
         all.itemAt(to).forceActiveFocus(Qt.TabFocusReason);
         picked(to);
     }
-    Row {
+    Flow {
         id: row
+        Binding on width {
+            when: choice.wraps
+            value: choice.width
+        }
         Repeater {
             id: all
             model: choice.options.length   // not the texts: a new count in one would make all of them anew, and the keyboard would lose its place
@@ -41,7 +46,7 @@ Item {
                 text: choice.options[index] ?? ""
                 implicitWidth: words.implicitWidth + 16
                 implicitHeight: Theme.control
-                height: choice.height
+                height: choice.wraps ? Theme.control : choice.height
                 focusPolicy: Qt.StrongFocus
                 checked: index === choice.current
                 onClicked: choice.picked(index)

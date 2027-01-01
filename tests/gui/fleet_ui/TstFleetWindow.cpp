@@ -382,10 +382,54 @@ public:
         UPDRAFT_COMPARE(world.machines()->list()->chosen(),
                         (QStringList{ FleetWindowWorld::kLow, FleetWindowWorld::kSilent }));
         UPDRAFT_COMPARE(world.machines()->detail()->machine(), QString()); // nobody's details with two
-        REQUIRE(!QuickLook::enabled(window, "terminal"));                  // for one at a time
+        REQUIRE(QuickLook::enabled(window, "terminal"));                   // a window for each
         REQUIRE(QuickLook::enabled(window, "runScript"));
-        REQUIRE(!QuickLook::item(window, "tabs"));
+
+        // the same pages, with a row for each that is open
+        MachineDetails* details = world.machines()->details();
+
+        REQUIRE(QuickLook::item(window, "tabs"));
+        UPDRAFT_COMPARE(details->rows()->rowCount(), 2);
+        REQUIRE(QuickLook::item(window, QString("machine-%1").arg(FleetWindowWorld::kLow)));
+        UPDRAFT_TRY(details->take(FleetWindowWorld::kLow)->known(), 5000);
+        details->release(FleetWindowWorld::kLow);
         world.look("console-6-several");
+
+        for (const int tab :
+        {
+            MachineDetail::Software, MachineDetail::Compliance, MachineDetail::Accounts, MachineDetail::History,
+            MachineDetail::Vms, MachineDetail::Transfers
+        })
+        {
+            details->setTab(tab);
+            QuickLook::settle();
+            UPDRAFT_COMPARE(details->tab(), tab);
+            world.look(qPrintable(QString("console-6-several-%1").arg(tab)));
+        }
+
+        details->setTab(MachineDetail::Summary);
+        REQUIRE(QuickLook::click(window, "foldAll"));
+        REQUIRE(details->allClosed());
+        world.look("console-6-several-closed");
+        REQUIRE(QuickLook::click(window, "foldAll"));
+        REQUIRE(!details->allClosed());
+        world.machines()->files();
+
+        for (const QString& id : world.machines()->list()->chosen())
+        {
+            QQuickWindow* its = world.desk()->sessions()->window(fleet::CommandAction::Files, id);
+
+            REQUIRE(its);
+            its->close();
+        }
+
+        world.desk()->showPastScripts();
+        UPDRAFT_COMPARE(world.desk()->scripts()->machines()[world.desk()->scripts()->machine()], QString("2 machines"));
+        world.desk()->scripts()->setMachine(0);
+        UPDRAFT_COMPARE(world.desk()->scripts()->machine(), 0);
+        world.desk()->setPlace(ConsoleDesk::Machines);
+        QuickLook::settle();
+        QuickLook::item(window, "machines")->forceActiveFocus();
 
         // a refresh changes what is shown, not what is chosen, nor where the keyboard is
         QQuickItem* list = QuickLook::item(window, "machines");
@@ -761,8 +805,8 @@ public:
         REQUIRE(QuickLook::enabled(window, "send"));
         REQUIRE(world.machines()->whyNotTerminal().contains("too old"));
         REQUIRE(world.machines()->whyNotDesktop().contains("window"));
-        REQUIRE(!world.machines()->whyNotAccounts().isEmpty());
-        UPDRAFT_COMPARE(world.machines()->whyNotVms(), QString());
+        REQUIRE(!world.machines()->detail()->whyNotAccounts().isEmpty());
+        UPDRAFT_COMPARE(world.machines()->detail()->whyNotVms(), QString());
         world.look("console-9-cannot");
 
         // a window that is open for it, or opened some other way, says the same
@@ -778,7 +822,7 @@ public:
         }
 
         world.clickRow(FleetWindowWorld::kLow, Qt::ControlModifier);
-        REQUIRE(world.machines()->whyNotTerminal().contains("one machine"));
+        REQUIRE(world.machines()->whyNotTerminal().startsWith("Build Mac: ")); // one of them can't
     }
 
     void aViewerSeesWhatIsOffAndWhy()

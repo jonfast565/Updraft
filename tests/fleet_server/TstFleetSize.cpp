@@ -55,7 +55,7 @@ public:
 
             const auto listJobsOfOne = [&]
             {
-                return fleet.queue->jobs(Fleet::id(300));
+                return fleet.queue->jobs({ Fleet::id(300) });
             };
 
             fleet.timed("jobs-of-one", listJobsOfOne);

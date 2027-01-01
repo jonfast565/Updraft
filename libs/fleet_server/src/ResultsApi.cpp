@@ -6,6 +6,8 @@
 #include "ScheduleList.h"
 #include "updraft/base/Text.h"
 
+#include <algorithm>
+
 using updraft::base::Json;
 using updraft::base::Time;
 using updraft::http::HttpServer;
@@ -166,7 +168,7 @@ bool ResultsApi::installs(const ResponderPtr& s, const Request& r)
     return true;
 }
 
-// /admin/jobs[?machine=]
+// /admin/jobs[?machine=], one or several with a comma between
 bool ResultsApi::jobs(const ResponderPtr& s, const Request& r)
 {
     if (!Replies::isGet(s, r))
@@ -174,15 +176,18 @@ bool ResultsApi::jobs(const ResponderPtr& s, const Request& r)
         return true;
     }
 
-    const std::string machine = r.query.value("machine");
+    constexpr std::size_t kMostMachines = 100;
+    const std::string named = r.query.value("machine");
+    const std::vector<std::string> machines =
+        named.empty() ? std::vector<std::string>() : updraft::base::Text::split(named, ',');
 
-    if (!machine.empty() && !FleetFields::machineId(machine))
+    if (machines.size() > kMostMachines || !std::ranges::all_of(machines, FleetFields::machineId))
     {
-        s->sendJson(400, Replies::message(false, "machine must be a machine id"));
+        s->sendJson(400, Replies::message(false, "machine must be a machine id, or up to 100 with commas between"));
         return true;
     }
 
-    Json out = m_around.commands.jobs(machine);
+    Json out = m_around.commands.jobs(machines);
 
     m_around.removed.annotateJobs(&out);
     s->sendJson(200, out.set("ok", true));

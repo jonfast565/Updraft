@@ -35,7 +35,7 @@ MachinesDesk::MachinesDesk(ConsoleCore* core, QObject* parent)
       m_condition(std::make_unique<ConditionSearch>(*this, core, &m_list)),
       m_categories(std::make_unique<ValueFilter>(core->sorting(), &m_list)),
       m_chosen(std::make_unique<ChosenMachines>(*this, core, m_machines, m_list)),
-      m_detail(core),
+      m_details(core),
       m_about(core)
 {
     m_askPath = []
@@ -59,10 +59,7 @@ MachinesDesk::MachinesDesk(ConsoleCore* core, QObject* parent)
 
     const auto onMachinesTouched = [this]
     {
-        if (!m_detail.machine().isEmpty())
-        {
-            m_detail.ask();
-        }
+        m_details.again();
     };
 
     connect(core->calls(), &ServerCalls::touched, this, onMachinesTouched);
@@ -107,10 +104,7 @@ void MachinesDesk::backAgain()
 {
     m_condition->backAgain();
 
-    if (!m_detail.stale().isEmpty())
-    {
-        m_detail.ask();
-    }
+    m_details.backAgain();
 }
 
 // Values have other names, and a smart group another condition, or either is gone.
@@ -118,7 +112,7 @@ void MachinesDesk::sortingChanged()
 {
     gather();
     m_machines.named();
-    emit m_detail.changed();
+    m_details.said();
 
     if (m_core->sorting()->known())
     {
@@ -140,12 +134,16 @@ void MachinesDesk::empty()
     emit changed();
 }
 
-// One machine chosen: its details. Several, or none: nobody's.
 void MachinesDesk::follow()
 {
-    const QStringList ids = m_list.chosen();
+    QList<QJsonObject> listed;
 
-    m_detail.show(ids.size() == 1 ? machine(ids.first()) : QJsonObject());
+    for (const QString& id : m_list.chosen())
+    {
+        listed << machine(id);
+    }
+
+    m_details.show(listed);
     emit chosenChanged();
 }
 
@@ -402,34 +400,22 @@ void MachinesDesk::editAbout()
 
 void MachinesDesk::terminal()
 {
-    if (!m_detail.machine().isEmpty())
-    {
-        m_core->openTerminal(m_detail.machine(), m_detail.name());
-    }
+    m_chosen->open(fleet::CommandAction::Terminal);
 }
 
 void MachinesDesk::manage()
 {
-    if (!m_detail.machine().isEmpty())
-    {
-        m_core->openManage(m_detail.machine(), m_detail.name());
-    }
+    m_chosen->open(fleet::CommandAction::Manage);
 }
 
 void MachinesDesk::files()
 {
-    if (!m_detail.machine().isEmpty())
-    {
-        m_core->openFiles(m_detail.machine(), m_detail.name());
-    }
+    m_chosen->open(fleet::CommandAction::Files);
 }
 
 void MachinesDesk::desktop()
 {
-    if (!m_detail.machine().isEmpty())
-    {
-        m_core->openDesktop(m_detail.machine(), m_detail.name());
-    }
+    m_chosen->open(fleet::CommandAction::Desktop);
 }
 
 QVariantList MachinesDesk::results() const
@@ -648,9 +634,9 @@ QString MachinesDesk::whyNotForget() const
     return m_chosen->whyNotForget();
 }
 
-QString MachinesDesk::whyNotOne(fleet::CommandAction a) const
+QString MachinesDesk::whyNotOpen(fleet::CommandAction a) const
 {
-    return m_chosen->whyNotOne(a);
+    return m_chosen->whyNotOpen(a);
 }
 
 void MachinesDesk::setValue(const QString& category, const QString& tag)

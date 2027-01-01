@@ -52,6 +52,11 @@ bool SettingStands::covers(const Place& place, const QJsonObject& m)
         return m.value(u"id").toString() == place.name;
     }
 
+    if (place.scope == u"machines")
+    {
+        return FleetSettings::machinesOf(place).contains(m.value(u"id").toString());
+    }
+
     const QJsonArray among =
         m.value(place.scope == u"group" ? u"host_groups" : u"tags").toArray(); // a category's value is a tag
 

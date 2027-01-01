@@ -35,6 +35,7 @@ using Source = ScriptOrigin::Source;
 namespace
 {
 
+constexpr int kMostNamed = 100; // as many as the server takes
 constexpr Op kOps[] = { Op::Stop, Op::Pause, Op::Resume };
 
 }
@@ -102,7 +103,7 @@ void ScriptsDesk::empty()
     ++m_round;
     m_known = false;
     m_jobs = {};
-    m_machine.clear();
+    m_machines.clear();
     m_problem.clear();
     m_kept.clear();
     rebuild();
@@ -115,8 +116,10 @@ void ScriptsDesk::fetch()
         return;
     }
 
+    // of more, the newest of the whole fleet come, and those of the others are left out here
+    const bool named = !m_machines.isEmpty() && m_machines.size() <= kMostNamed;
     const QString path =
-        m_machine.isEmpty() ? QStringLiteral("/admin/jobs") : QStringLiteral("/admin/jobs?machine=%1").arg(m_machine);
+        QStringLiteral("/admin/jobs") + (named ? QStringLiteral("?machine=%1").arg(m_machines.join(u',')) : QString());
 
     auto done = [this, self = QPointer(this), round = m_round](int status, const QJsonObject& body)
     {
@@ -160,6 +163,11 @@ void ScriptsDesk::rebuild()
     for (const QJsonValue& value : m_jobs)
     {
         const QJsonObject listed = value.toObject();
+
+        if (!m_machines.isEmpty() && !m_machines.contains(listed.value(u"machine").toString()))
+        {
+            continue;
+        }
 
         if (m_kind == Scripts && listed.value(u"action").toString() != u"run-script")
         {
@@ -253,7 +261,7 @@ int ScriptsDesk::state() const
         return Loading;
     }
 
-    return m_machine.isEmpty() && m_jobs.isEmpty() ? Empty : NoMatch;
+    return m_machines.isEmpty() && m_jobs.isEmpty() ? Empty : NoMatch;
 }
 
 QString ScriptsDesk::stale() const
@@ -311,6 +319,11 @@ QStringList ScriptsDesk::machines() const
 {
     QStringList out{ tr("All machines") };
 
+    if (m_machines.size() > 1)
+    {
+        out << tr("%1 machines").arg(m_machines.size());
+    }
+
     for (const QJsonValue& m : m_core->client()->machines())
     {
         out << MachinesModel::displayName(m.toObject());
@@ -321,32 +334,45 @@ QStringList ScriptsDesk::machines() const
 
 int ScriptsDesk::machine() const
 {
+    if (m_machines.size() != 1)
+    {
+        return m_machines.isEmpty() ? 0 : 1;
+    }
+
     const QJsonArray all = m_core->client()->machines();
     for (int i = 0; i < all.size(); ++i)
     {
-        if (all[i][u"id"].toString() == m_machine)
+        if (all[i][u"id"].toString() == m_machines.first())
         {
             return i + 1;
         }
     }
 
-    return m_machine.isEmpty() ? 0 : -1;
+    return -1;
 }
 
 void ScriptsDesk::setMachine(int index)
 {
-    showMachine(index > 0 ? m_core->client()->machines().at(index - 1)[u"id"].toString() : QString());
+    const int first = m_machines.size() > 1 ? 2 : 1; // before it: all of them, and the several that are wanted
+
+    if (index > 0 && index < first)
+    {
+        return;
+    }
+
+    showMachines(index < first ? QStringList()
+                               : QStringList{ m_core->client()->machines().at(index - first)[u"id"].toString() });
 }
 
-void ScriptsDesk::showMachine(const QString& id)
+void ScriptsDesk::showMachines(const QStringList& ids)
 {
-    if (id == m_machine)
+    if (ids == m_machines)
     {
         return;
     }
 
     ++m_round;
-    m_machine = id;
+    m_machines = ids;
     m_known = false;
     m_problem.clear();
     m_jobs = {};
@@ -362,7 +388,7 @@ void ScriptsDesk::clearFilters()
 {
     m_kind = Everything;
     m_search.clear();
-    m_machine.isEmpty() ? rebuild() : showMachine({});
+    m_machines.isEmpty() ? rebuild() : showMachines({});
 }
 
 void ScriptsDesk::put(const QSet<QString>& keys, const QString& cursor)

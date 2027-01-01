@@ -111,6 +111,8 @@ public:
     void follow(RolloutPlans* plans);
 
     // One window a machine, which the console's window opens.
+    void openSession(fleet::CommandAction kind, const QString& machine, const QString& name);
+
     void openDesktop(const QString& machine, const QString& name)
     {
         openSession(fleet::CommandAction::Desktop, machine, name);
@@ -169,7 +171,6 @@ private:
     void setRules(const QJsonArray& rules);
     void trustChanged();
     void askForKey(); // to open encrypted output
-    void openSession(fleet::CommandAction kind, const QString& machine, const QString& name);
 
     void tellStatus();
 

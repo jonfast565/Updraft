@@ -340,7 +340,7 @@ public:
         UPDRAFT_COMPARE(desk->chosen(), 0);
         UPDRAFT_COMPARE(desk->state(), int(ScriptsDesk::NoMatch));
         desk->setSearch({});
-        desk->showMachine(ScriptWorld::kPc); // of which nothing is known
+        desk->showMachines({ ScriptWorld::kPc }); // of which nothing is known
         UPDRAFT_TRY_COMPARE(desk->state(), int(ScriptsDesk::Failed), 20000);
         UPDRAFT_COMPARE(desk->stale(), QString());
         UPDRAFT_COMPARE(desk->list()->count(), 0);

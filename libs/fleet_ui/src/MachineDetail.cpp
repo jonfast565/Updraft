@@ -10,6 +10,7 @@
 #include "updraft/model/SystemReport.h"
 #include "updraft/model/SystemWords.h"
 #include "updraft/qt_convert/QtJson.h"
+#include "updraft/session_ui/MachineLimits.h"
 #include "updraft/ui_style/ComputerWords.h"
 
 #include <QLocale>
@@ -31,7 +32,6 @@ MachineDetail::MachineDetail(ConsoleCore* core, QObject* parent)
       m_software({ "name", "version" }),
       m_findings({ "rule", "result", "tone", "evidence" }),
       m_installs(core->client()),
-      m_transfers(core),
       m_changes(core->client()),
       m_accounts(core),
       m_vms(core)
@@ -39,6 +39,7 @@ MachineDetail::MachineDetail(ConsoleCore* core, QObject* parent)
     m_soon.setSingleShot(true);
     m_soon.setInterval(kPassingMs);
     connect(&m_soon, &QTimer::timeout, this, &MachineDetail::ask);
+    connect(core->session(), &SessionController::changed, this, &MachineDetail::changed); // what the role allows
     connect(core, &ConsoleCore::rulesChanged, this, &MachineDetail::judged);
 }
 
@@ -89,6 +90,19 @@ void MachineDetail::show(const QJsonObject& listed)
 
     m_soon.stop();
     ask();
+}
+
+void MachineDetail::showSoon(const QJsonObject& listed)
+{
+    m_came.start();
+    show(listed);
+}
+
+QString MachineDetail::whyNot(fleet::CommandAction action) const
+{
+    const RoleGate* gate = m_core->session()->gate();
+
+    return gate->may("operator") ? MachineLimits::why(m_listed, action) : gate->why("operator");
 }
 
 void MachineDetail::judged()
@@ -506,8 +520,6 @@ void MachineDetail::setTab(int tab)
 void MachineDetail::watch()
 {
     m_installs.watch(m_tab == Software ? machine() : QString());
-    m_transfers.onlyMachine(machine());
-    m_transfers.setShown(m_tab == Transfers && !machine().isEmpty());
     m_changes.watch(m_tab == History ? machine() : QString());
 }
 

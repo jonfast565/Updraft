@@ -4,11 +4,13 @@ import QtQml.Models
 import QtQuick.Templates as T
 import Updraft.Style
 
-// The machine that is chosen; or, with several, how many and what can be done with all of them.
+// The machines that are chosen, one or many: what can be done with them, and the same pages about them.
 Item {
     id: pane
     required property MachinesDesk desk
+    readonly property MachineDetails details: desk.details
     readonly property MachineDetail one: desk.detail
+    readonly property bool moving: details.tab === MachineDetail.Transfers
     readonly property bool single: desk.chosen === 1
     signal menuAsked(Item from, real x, real y)
     signal pastScriptsAsked
@@ -77,23 +79,41 @@ Item {
                 color: Theme.muted
             }
         }
-        Flow {
+        Item {
             width: parent.width
-            spacing: 12
+            height: presence.height
             visible: !pane.single
-            Repeater {
-                model: pane.desk.chosenBy
-                UBadge {
-                    required property var modelData
-                    text: qsTr("%1 %2").arg(modelData.machines).arg(modelData.status)
-                    tone: modelData.tone
+            Flow {
+                id: presence
+                width: parent.width - folding.width - 8
+                spacing: 12
+                Repeater {
+                    model: pane.desk.chosenBy
+                    UBadge {
+                        required property var modelData
+                        text: qsTr("%1 %2").arg(modelData.machines).arg(modelData.status)
+                        tone: modelData.tone
+                    }
                 }
+            }
+            UButton {
+                id: folding
+                objectName: "foldAll"
+                visible: !pane.moving
+                anchors {
+                    right: parent.right
+                    rightMargin: -8
+                    verticalCenter: parent.verticalCenter
+                }
+                height: 22
+                kind: "quiet"
+                text: pane.details.allClosed ? qsTr("Open all") : qsTr("Close all")
+                onClicked: pane.details.toggleAll()
             }
         }
         Flow {
             id: buttons
             readonly property string why: pane.desk.whyNot
-            readonly property string whyOne: pane.single ? why : qsTr("For one machine at a time.")
             width: parent.width
             spacing: 4
             UButton {
@@ -107,28 +127,28 @@ Item {
             Tool {
                 objectName: "terminal"
                 glyph: UIcon.Terminal
-                tip: qsTr("Terminal…")
+                tip: pane.single ? qsTr("Terminal…") : qsTr("Terminal on %1 machines…").arg(pane.desk.chosen)
                 why: pane.desk.whyNotTerminal
                 onClicked: pane.desk.terminal()
             }
             Tool {
                 objectName: "desktop"
                 glyph: UIcon.Screen
-                tip: qsTr("Desktop…")
+                tip: pane.single ? qsTr("Desktop…") : qsTr("Desktop on %1 machines…").arg(pane.desk.chosen)
                 why: pane.desk.whyNotDesktop
                 onClicked: pane.desk.desktop()
             }
             Tool {
                 objectName: "manage"
                 glyph: UIcon.Activity
-                tip: qsTr("Services and logs…")
+                tip: pane.single ? qsTr("Services and logs…") : qsTr("Services and logs on %1 machines…").arg(pane.desk.chosen)
                 why: pane.desk.whyNotManage
                 onClicked: pane.desk.manage()
             }
             Tool {
                 objectName: "files"
                 glyph: UIcon.Folder
-                tip: qsTr("Files…")
+                tip: pane.single ? qsTr("Files…") : qsTr("Files on %1 machines…").arg(pane.desk.chosen)
                 why: pane.desk.whyNotFiles
                 onClicked: pane.desk.files()
             }
@@ -143,7 +163,6 @@ Item {
                 objectName: "pastScripts"
                 glyph: UIcon.Clock
                 tip: qsTr("Past scripts")
-                why: pane.single ? "" : buttons.whyOne
                 onClicked: pane.pastScriptsAsked()
             }
             Tool {
@@ -172,7 +191,6 @@ Item {
                 objectName: "machineSettings"
                 glyph: UIcon.Settings
                 tip: qsTr("Settings")
-                why: pane.single ? "" : buttons.whyOne
                 onClicked: pane.settingsAsked()
             }
             Tool {
@@ -229,35 +247,26 @@ Item {
             onObjectRemoved: (at, item) => past.removeItem(item as UMenuItem)
         }
     }
-    Rectangle {
-        anchors {
-            top: head.bottom
-            topMargin: 9
-        }
-        visible: !pane.single
-        width: parent.width
-        height: 1
-        color: Theme.line
-    }
     UChoice {
         id: tabs
         objectName: "tabs"
-        visible: pane.single
+        part: "about"
         anchors {
             top: head.bottom
             topMargin: 6
         }
         x: Theme.pad - 8
         width: parent.width - x
-        name: qsTr("About this machine")
-        readonly property var shown: [MachineDetail.Summary, MachineDetail.Software, MachineDetail.Compliance, ...(pane.one.accounts.told ? [MachineDetail.Accounts] : []), MachineDetail.History, MachineDetail.Transfers, ...(pane.one.vms.total > 0 ? [MachineDetail.Vms] : [])]
-        options: shown.map(tab => [qsTr("Summary"), qsTr("Software"), pane.one.failing > 0 ? qsTr("Compliance (%1)").arg(pane.one.failing) : qsTr("Compliance"), qsTr("Accounts"), qsTr("History"), qsTr("Virtual machines"), qsTr("Transfers")][tab])
-        current: shown.indexOf(pane.one.tab)
-        onPicked: at => pane.one.tab = shown[at]
+        wraps: true
+        name: pane.single ? qsTr("About this machine") : qsTr("About these machines")
+        readonly property var shown: pane.details.tabs
+        options: shown.map(tab => tab.text)
+        current: shown.findIndex(tab => tab.tab === pane.details.tab)
+        onPicked: at => pane.details.tab = shown[at].tab
     }
     Flickable {
         id: page
-        visible: pane.single && pane.one.tab !== MachineDetail.Transfers
+        visible: pane.single && !pane.moving
         anchors {
             left: parent.left
             right: parent.right
@@ -265,63 +274,27 @@ Item {
             bottom: parent.bottom
         }
         clip: true
-        contentHeight: part.implicitHeight + 12
+        contentHeight: shared.implicitHeight + 12
         boundsBehavior: Flickable.StopAtBounds
         T.ScrollBar.vertical: UScroll {}
-        Loader {
-            id: part
+        MachinePart {
+            id: shared
             width: page.width
-            sourceComponent: [summary, software, compliance, people, history, virtuals, null][pane.one.tab]
+            one: pane.one
+            tab: pane.details.tab
             onSourceComponentChanged: page.contentY = 0
         }
     }
+    MachineRows {
+        objectName: "machineRows"
+        visible: !pane.single && !pane.moving
+        anchors.fill: page
+        details: pane.details
+    }
     TransfersPane {
-        visible: pane.single && pane.one.tab === MachineDetail.Transfers
-        anchors {
-            left: parent.left
-            right: parent.right
-            top: tabs.bottom
-            bottom: parent.bottom
-        }
-        desk: pane.one.transfers
+        visible: pane.moving
+        anchors.fill: page
+        desk: pane.details.transfers
         title: ""
-    }
-    Component {
-        id: summary
-        MachineSummary {
-            one: pane.one
-        }
-    }
-    Component {
-        id: software
-        MachineSoftware {
-            one: pane.one
-        }
-    }
-    Component {
-        id: compliance
-        MachineCompliance {
-            one: pane.one
-        }
-    }
-    Component {
-        id: people
-        MachineAccountsView {
-            accounts: pane.one.accounts
-            why: pane.desk.whyNotAccounts
-        }
-    }
-    Component {
-        id: history
-        MachineChanges {
-            one: pane.one
-        }
-    }
-    Component {
-        id: virtuals
-        MachineVmsView {
-            vms: pane.one.vms
-            why: pane.desk.whyNotVms
-        }
     }
 }

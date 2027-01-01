@@ -25,6 +25,7 @@ updraft_add_library(fleet_ui MOC
           include/updraft/fleet_ui/SearchWords.h
           include/updraft/fleet_ui/MachineAbout.h src/MachineAbout.cpp
           include/updraft/fleet_ui/MachineDetail.h src/MachineDetail.cpp
+          include/updraft/fleet_ui/MachineDetails.h src/MachineDetails.cpp
           include/updraft/fleet_ui/MachineFilterModel.h src/MachineFilterModel.cpp
           include/updraft/fleet_ui/MachineInstalls.h include/updraft/fleet_ui/MachineHistory.h src/MachineInstalls.cpp src/MachineHistory.cpp
           include/updraft/fleet_ui/MachineList.h src/MachineList.cpp

@@ -89,16 +89,42 @@ QStringList ChosenMachines::sleepers() const
     return out;
 }
 
-QString ChosenMachines::whyNotOne(fleet::CommandAction a) const
+QString ChosenMachines::whyNotOpen(fleet::CommandAction a) const
 {
     const QStringList chosen = ids();
 
-    if (chosen.size() != 1)
+    if (!m_desk.whyNot().isEmpty())
     {
-        return MachinesDesk::tr("For one machine at a time.");
+        return m_desk.whyNot();
     }
 
-    return m_desk.whyNot().isEmpty() ? MachineLimits::why(machine(chosen.first()), a) : m_desk.whyNot();
+    if (chosen.size() > kMostSessions)
+    {
+        return MachinesDesk::tr("For up to %1 machines at a time.").arg(kMostSessions);
+    }
+
+    for (const QString& id : chosen)
+    {
+        if (const QString why = MachineLimits::why(machine(id), a); !why.isEmpty())
+        {
+            return chosen.size() == 1 ? why : MachinesDesk::tr("%1: %2").arg(names({ id }).first(), why);
+        }
+    }
+
+    return {};
+}
+
+void ChosenMachines::open(fleet::CommandAction a) const
+{
+    if (!whyNotOpen(a).isEmpty())
+    {
+        return;
+    }
+
+    for (const QString& id : ids())
+    {
+        m_core->openSession(a, id, names({ id }).first());
+    }
 }
 
 QString ChosenMachines::whyNotForget() const

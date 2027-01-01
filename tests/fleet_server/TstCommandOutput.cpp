@@ -455,7 +455,7 @@ public:
         REQUIRE(relay.result(install, "applied", false, "2026-12-20T10:00:09Z"));
         REQUIRE(relay.result(pause, "applied", true, "2026-12-20T10:00:10Z")); // pause is not a job
 
-        const Json all = relay.q->jobs("");
+        const Json all = relay.q->jobs({});
 
         UPDRAFT_COMPARE(all["jobs"].size(), std::size_t(2));
 
@@ -475,8 +475,9 @@ public:
         UPDRAFT_COMPARE(script["checks"].size(), std::size_t(1));
         UPDRAFT_COMPARE(script["output_bytes"].asInt(), std::int64_t(3));
         UPDRAFT_COMPARE(script["updated"].asString(), std::string("2026-12-20T10:00:05Z"));
-        UPDRAFT_COMPARE(relay.q->jobs(Relay::kMachine)["jobs"].size(), std::size_t(2));
-        UPDRAFT_COMPARE(relay.q->jobs("ffffffffffffffff")["jobs"].size(), std::size_t(0));
+        UPDRAFT_COMPARE(relay.q->jobs({ Relay::kMachine })["jobs"].size(), std::size_t(2));
+        UPDRAFT_COMPARE(relay.q->jobs({ "ffffffffffffffff" })["jobs"].size(), std::size_t(0));
+        UPDRAFT_COMPARE(relay.q->jobs({ "ffffffffffffffff", Relay::kMachine })["jobs"].size(), std::size_t(2));
 
         const Json text = *relay.q->script(relay.id);
 

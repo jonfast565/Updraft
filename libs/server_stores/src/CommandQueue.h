@@ -2,7 +2,7 @@
 // | File:        CommandQueue.h                                                                      |
 // | Description: The server's side of signed commands.                                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "InstallLogs.h"
@@ -122,7 +122,7 @@ public:
 
     updraft::base::Json list(updraft::base::TimePoint now) const; // {"commands":[...]}
     static constexpr int kMaxJobs = 200;
-    updraft::base::Json jobs(const std::string& machine) const; // machine "" = the whole fleet
+    updraft::base::Json jobs(const std::vector<std::string>& machines) const; // none = the whole fleet
     std::optional<updraft::base::Json> envelope(const std::string& id) const;
     std::optional<updraft::base::Json> script(const std::string& id) const; // nullopt when there is no such command
 

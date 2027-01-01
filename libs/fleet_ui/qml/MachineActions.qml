@@ -27,8 +27,6 @@ UMenu {
     UMenuItem {
         objectName: "menuPastScripts"
         text: qsTr("Past scripts")
-        enabled: menu.one
-        why: qsTr("For one machine at a time.")
         onTriggered: menu.pastScriptsAsked()
     }
     UMenuItem {
@@ -38,28 +36,28 @@ UMenu {
     }
     UMenuItem {
         objectName: "menuTerminal"
-        text: qsTr("Terminal…")
+        text: menu.one ? qsTr("Terminal…") : qsTr("Terminal on %1 machines…").arg(menu.desk.chosen)
         enabled: menu.desk.whyNotTerminal === ""
         why: menu.desk.whyNotTerminal
         onTriggered: menu.desk.terminal()
     }
     UMenuItem {
         objectName: "menuManage"
-        text: qsTr("Services and logs…")
+        text: menu.one ? qsTr("Services and logs…") : qsTr("Services and logs on %1 machines…").arg(menu.desk.chosen)
         enabled: menu.desk.whyNotManage === ""
         why: menu.desk.whyNotManage
         onTriggered: menu.desk.manage()
     }
     UMenuItem {
         objectName: "menuFiles"
-        text: qsTr("Files…")
+        text: menu.one ? qsTr("Files…") : qsTr("Files on %1 machines…").arg(menu.desk.chosen)
         enabled: menu.desk.whyNotFiles === ""
         why: menu.desk.whyNotFiles
         onTriggered: menu.desk.files()
     }
     UMenuItem {
         objectName: "menuDesktop"
-        text: qsTr("Desktop…")
+        text: menu.one ? qsTr("Desktop…") : qsTr("Desktop on %1 machines…").arg(menu.desk.chosen)
         enabled: menu.desk.whyNotDesktop === ""
         why: menu.desk.whyNotDesktop
         onTriggered: menu.desk.desktop()
@@ -81,8 +79,6 @@ UMenu {
     UMenuItem {
         objectName: "menuSettings"
         text: qsTr("Settings")
-        enabled: menu.one
-        why: qsTr("For one machine at a time.")
         onTriggered: menu.settingsAsked()
     }
     UMenuItem {

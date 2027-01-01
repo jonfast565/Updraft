@@ -3,7 +3,7 @@
 // | Description: The machines that are chosen on the page: what they are called, how they are, and   |
 // |              what can't be done with them.                                                       |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet/CommandAction.h"
@@ -42,7 +42,9 @@ public:
     QString wakeText() const;        // one machine is woken at once, several are asked about
     QStringList names(const QStringList& ids) const;
 
-    QString whyNotOne(fleet::CommandAction a) const; // for one machine, and what its system can't do
+    static constexpr int kMostSessions = 8;           // each is a window of its own
+    QString whyNotOpen(fleet::CommandAction a) const; // a session with each: too many, or one's system can't do it
+    void open(fleet::CommandAction a) const;
     QString whyNotForget() const;
 
 private:

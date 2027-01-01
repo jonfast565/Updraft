@@ -188,7 +188,8 @@ QString MachineSettingsDesk::words() const
 
 QString MachineSettingsDesk::reach() const
 {
-    return m_place.scope == u"machine" ? QString() : SettingPlaces::machines(m_among->machinesOf(m_place));
+    return !FleetSettings::machinesOf(m_place).isEmpty() ? QString()
+                                                         : SettingPlaces::machines(m_among->machinesOf(m_place));
 }
 
 // In the order they apply, and the one being looked at even when nothing is set for it yet.
@@ -211,6 +212,10 @@ void MachineSettingsDesk::showPlaces()
         {
             QStringLiteral("machine"),
             tr("Single machines")
+        },
+        {
+            QStringLiteral("machines"),
+            tr("The chosen machines")
         }
     };
 
@@ -259,7 +264,8 @@ QVariantMap MachineSettingsDesk::placeRow(const Place& place, const QString& tit
         { "group", title },
         { "text", place.scope == u"group" ? place.name : m_among->nameOf(place) },
         {
-            "line", count == 0   ? tr("Nothing set")
+            "line", count == 0
+                        ? place.scope == u"machines" ? tr("Nothing the same on all") : tr("Nothing set")
                     : count == 1 ? tr("1 setting")
                                  : tr("%1 settings").arg(count)
         }
@@ -405,6 +411,11 @@ QVariantMap MachineSettingsDesk::rowOf(const Entry& e, const Json& here, const J
         from = tr("All machines");
     }
 
+    if (m_source.differs(m_place, e.path))
+    {
+        from = tr("Not the same on all");
+    }
+
     const QString note = one ? FleetSettings::noteFor(m_source.machine(), path) : QString();
     const bool tells = !note.isEmpty() && (!value.isNull() || note == u"Locked there");
     const QString stands = tells || value.isNull()                        ? QString()
@@ -418,7 +429,7 @@ QVariantMap MachineSettingsDesk::rowOf(const Entry& e, const Json& here, const J
         { "value", valueText(e, value) },
         { "from", from },
         { "note", tells ? note : stands },
-        { "own", !own.isNull() },
+        { "own", !own.isNull() || m_source.differs(m_place, e.path) },
         { "byPerson", e.part == Part::Protected }
     };
 }
@@ -560,7 +571,8 @@ QString MachineSettingsDesk::whyNotClear() const
         return why;
     }
 
-    return !m_chosen.isEmpty() && SettingsSchema::at(m_source.settingsOf(m_place), m_chosen.toStdString()).isNull()
+    return !m_chosen.isEmpty() && SettingsSchema::at(m_source.settingsOf(m_place), m_chosen.toStdString()).isNull() &&
+                   !m_source.differs(m_place, m_chosen.toStdString())
                ? tr("It is not set here.")
            : m_chosen.isEmpty() ? tr("Choose a setting.")
                                 : QString();

@@ -60,7 +60,7 @@ public:
 
     void setShown(bool on);
     void empty(); // somebody else signs in: nothing of it stays
-    void onlyMachine(const QString& machine);
+    void onlyMachines(const QStringList& machines);
     void onlyCommand(const QJsonObject& command); // as the server lists it
 
     bool mayAdd() const { return m_limit == Limit::None; }
@@ -78,10 +78,11 @@ private:
     enum class Limit
     {
         None,
-        Machine,
+        Machines,
         Command
     };
 
+    bool nobody() const;
     void poll();
     void take(int status, const QJsonObject& body);
     void takeResults(int status, const QJsonObject& body);
@@ -100,7 +101,8 @@ private:
     TransferBoard m_board;
     GotFiles m_got;
     Limit m_limit = Limit::None;
-    QString m_only; // the machine, or the command
+    QString m_only; // the command
+    QStringList m_machines;
     QJsonObject m_command;
     QHash<QString, QJsonObject> m_queues;  // by machine
     QHash<QString, QJsonObject> m_results; // of the command, by machine

@@ -1,5 +1,7 @@
 #include "updraft/results/RefusalWords.h"
 
+#include "updraft/files/CodeWords.h"
+
 #include <map>
 
 namespace updraft::results
@@ -248,8 +250,14 @@ std::string RefusalWords::of(const std::string& code)
     };
 
     const auto found = words.find(code);
+    if (found != words.end())
+    {
+        return found->second;
+    }
 
-    return found == words.end() ? code : found->second;
+    const std::string aboutFiles = files::CodeWords::of(code); // a sentence, and it comes into brackets
+
+    return aboutFiles.empty() ? code : aboutFiles.substr(0, aboutFiles.find_last_not_of('.') + 1);
 }
 
 } // namespace updraft::results

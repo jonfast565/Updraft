@@ -73,9 +73,9 @@ public:
         MachinesDesk* machines = bench.desk()->machines();
 
         machines->open(mac);
-        machines->detail()->setTab(MachineDetail::Transfers);
+        machines->details()->setTab(MachineDetail::Transfers);
 
-        TransfersDesk* its = machines->detail()->transfers();
+        TransfersDesk* its = machines->details()->transfers();
 
         UPDRAFT_TRY_COMPARE(its->board()->rows()->count(), 5, 15000);
         UPDRAFT_COMPARE(TransfersQuickBench::row(its, mac + "/7")["far"].toDouble(), 0.25);

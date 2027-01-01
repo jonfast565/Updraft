@@ -603,7 +603,7 @@ public:
         UPDRAFT_TRY(QuickLook::item(world.w(), "first"), 5000);
         REQUIRE(desk->genuine());
         REQUIRE((desk->texts().isEmpty() &&
-                 desk->whyNot().contains("read the script"))); // encrypted for the two who sign it
+                 desk->whyNot().contains("read what it does"))); // encrypted for the two who sign it
         REQUIRE(!QuickLook::enabled(world.w(), "yes"));
         desk->key()->use(QString::fromStdString(world.path("publisher.key"))); // not one of them
         REQUIRE((desk->texts().isEmpty() && desk->whyNot().contains("can't open")));

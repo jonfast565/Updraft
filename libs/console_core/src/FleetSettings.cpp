@@ -150,7 +150,7 @@ void FleetSettings::empty()
     emit changed();
 }
 
-Json FleetSettings::settingsOf(const Place& p) const
+Json FleetSettings::layerOf(const Place& p) const
 {
     const auto hasPlace = [&](const Layer& l)
     {
@@ -160,6 +160,54 @@ Json FleetSettings::settingsOf(const Place& p) const
     const auto it = std::ranges::find_if(m_layers, hasPlace);
 
     return it == m_layers.end() ? Json(Json::Object{}) : it->settings;
+}
+
+FleetSettings::Place FleetSettings::placeOf(const QStringList& machines)
+{
+    return { machines.size() == 1 ? QStringLiteral("machine") : QStringLiteral("machines"), machines.join(u',') };
+}
+
+QStringList FleetSettings::machinesOf(const Place& p)
+{
+    return p.scope == u"machine" || p.scope == u"machines" ? p.name.split(u',', Qt::SkipEmptyParts) : QStringList();
+}
+
+bool FleetSettings::differs(const Place& p, std::string_view path) const
+{
+    const QStringList machines = machinesOf(p);
+
+    const auto valueOf = [&](const QString& machine)
+    {
+        return SettingsSchema::at(layerOf({ QStringLiteral("machine"), machine }), path);
+    };
+
+    const auto other = [&](const QString& machine)
+    {
+        return valueOf(machine) != valueOf(machines.first());
+    };
+
+    return std::ranges::any_of(machines, other);
+}
+
+Json FleetSettings::settingsOf(const Place& p) const
+{
+    if (p.scope != u"machines")
+    {
+        return layerOf(p);
+    }
+
+    const Json first = layerOf({ QStringLiteral("machine"), machinesOf(p).value(0) });
+    Json same = Json::Object{};
+
+    for (const SettingsSchema::Entry* entry : SettingsSchema::in(first))
+    {
+        if (!differs(p, entry->path))
+        {
+            SettingsSchema::set(&same, entry->path, SettingsSchema::at(first, entry->path));
+        }
+    }
+
+    return same;
 }
 
 QStringList FleetSettings::groups() const
@@ -208,12 +256,65 @@ void FleetSettings::send(const QByteArray& method, const QString& path, const Js
 
 void FleetSettings::set(const Place& p, const QString& path, const Json& value, Done heard)
 {
+    if (p.scope == u"machines")
+    {
+        return setEach(machinesOf(p), path, value, std::move(heard));
+    }
+
     send("PUT", kPath,
          Json()
              .set("scope", p.scope.toStdString())
              .set("name", p.name.toStdString())
              .set("set", Json().set(path.toStdString(), value)),
          QStringLiteral("Saved. Machines get it with their next report."), std::move(heard));
+}
+
+// One after the other. The first that is refused ends it, and it says for which machines nothing was saved.
+void FleetSettings::setEach(QStringList machines, const QString& path, const Json& value, Done heard)
+{
+    if (machines.isEmpty())
+    {
+        return;
+    }
+
+    const Place place
+    {
+        QStringLiteral("machine"),
+        machines.takeFirst()
+    };
+
+    if (machines.isEmpty())
+    {
+        return set(place, path, value, std::move(heard));
+    }
+
+    const Json body = Json()
+                          .set("scope", place.scope.toStdString())
+                          .set("name", place.name.toStdString())
+                          .set("set", Json().set(path.toStdString(), value));
+
+    auto next = [self = QPointer(this), turn = m_turn, machines, path, value,
+                 heard = std::move(heard)](int status, const QJsonObject& answer)
+    {
+        if (!self || turn != self->m_turn)
+        {
+            return;
+        }
+
+        if (status == 200)
+        {
+            return self->setEach(machines, path, value, heard);
+        }
+
+        const QString why = tr("Not saved for %1 of the machines: %2")
+                                .arg(machines.size() + 1)
+                                .arg(ServerReason::text(status, answer.value(u"message").toString()));
+
+        heard ? heard(why) : emit self->said(why, Tone::Danger);
+        self->load();
+    };
+
+    m_client->request("PUT", kPath, QByteArray::fromStdString(body.dump()), std::move(next));
 }
 
 void FleetSettings::setOrder(const QStringList& groups)

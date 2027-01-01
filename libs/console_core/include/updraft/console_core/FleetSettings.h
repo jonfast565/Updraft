@@ -3,7 +3,7 @@
 // | Description: The settings the fleet makes for its machines, layer by layer, as the server has    |
 // |              them; and what waits there for a person's signature.                                |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/console_core/Export.h"
@@ -29,7 +29,8 @@ class UPDRAFT_CONSOLE_CORE_EXPORT FleetSettings : public QObject
 {
     Q_OBJECT
 public:
-    // "fleet" with no name, "category" (its tag, "role.kiosk"), "group" and "machine". What comes later wins: all
+    // "fleet" with no name, "category" (its tag, "role.kiosk"), "group", "machine", and "machines" for several of them
+    // at once (their ids with commas between; the server knows only each of them). What comes later wins: all
     // machines, the categories and then the groups in their order, the single machine.
     struct Place
     {
@@ -70,8 +71,12 @@ public:
 
     const std::vector<Layer>& layers() const { return m_layers; }
 
-    base::Json settingsOf(const Place& p) const; // an empty object when that layer says nothing
-    QStringList groups() const;                  // in the order they apply
+    static Place placeOf(const QStringList& machines); // one, or several
+    static QStringList machinesOf(const Place& p);     // none: it is no single machines
+    base::Json settingsOf(const Place& p) const; // an empty object when that layer says nothing; of several machines
+                                                 // what is the same on all
+    bool differs(const Place& p, std::string_view path) const; // several machines, and not all have the same
+    QStringList groups() const;                                // in the order they apply
     SystemReport::States
     statesOf(const QString& machine) const; // how those of the operating system stand there; empty = it didn't say
 
@@ -105,6 +110,8 @@ signals:
     void said(const QString& text, updraft::ui_style::Tone tone);
 
 private:
+    void setEach(QStringList machines, const QString& path, const base::Json& value, Done heard);
+    base::Json layerOf(const Place& p) const;
     static QString q(const std::string& s);
 
     void ask(const QString& path, By by, std::function<void(const base::Json&)> take,

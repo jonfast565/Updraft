@@ -113,7 +113,7 @@ public:
             UPDRAFT_COMPARE(store.count("SELECT COUNT(*) FROM command_results WHERE command = ?", { old }),
                             std::int64_t(0));
             UPDRAFT_COMPARE((*store.queue->results().runs("task", {}))["runs"].size(), std::size_t(1));
-            UPDRAFT_COMPARE(store.queue->jobs(Store::kMachine)["jobs"][0]["task"].asString(), std::string("task"));
+            UPDRAFT_COMPARE(store.queue->jobs({ Store::kMachine })["jobs"][0]["task"].asString(), std::string("task"));
             store.now += std::chrono::days(40);
             store.sweep();
             REQUIRE(!store.has("task"));

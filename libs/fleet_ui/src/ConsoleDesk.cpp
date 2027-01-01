@@ -217,7 +217,7 @@ void ConsoleDesk::connectNotices()
     };
 
     connect(m_core->client(), &QtFleetClient::connectionChanged, this, onConnection);
-    connect(m_machines.detail(), &MachineDetail::ruleWanted, this, &ConsoleDesk::openRule);
+    connect(m_machines.details(), &MachineDetails::ruleWanted, this, &ConsoleDesk::openRule);
     connect(&m_compliance, &ComplianceDesk::machineWanted, this, &ConsoleDesk::openMachine);
     connect(m_keys.approvers(), &ApproversDesk::machineWanted, this, &ConsoleDesk::openMachine);
 }
@@ -315,12 +315,12 @@ void ConsoleDesk::openMachineSettings()
 {
     const QStringList chosen = m_machines.list()->chosen();
 
-    if (chosen.size() != 1)
+    if (chosen.isEmpty())
     {
         return;
     }
 
-    m_machineSettings.open({ QStringLiteral("machine"), chosen.first() });
+    m_machineSettings.open(FleetSettings::placeOf(chosen));
     setMachinesView(SettingsOfMachines);
     setPlace(Machines);
 }
@@ -443,14 +443,7 @@ void ConsoleDesk::showShared(const QString& command)
 
 void ConsoleDesk::showPastScripts()
 {
-    const QStringList chosen = m_machines.list()->chosen();
-
-    if (chosen.size() != 1)
-    {
-        return;
-    }
-
-    m_scripts.showMachine(chosen.first());
+    m_scripts.showMachines(m_machines.list()->chosen());
     setPlace(Scripts);
 }
 

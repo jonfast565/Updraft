@@ -379,6 +379,33 @@ public:
         UPDRAFT_TRY(bench.setting("terminal.enabled", "from") == "Group kiosks", 10000);
         UPDRAFT_TRY_COMPARE(bench.text("whyNotChange"), QString("It is not set here."), 5000);
 
+        // Several machines at once: what is the same on all, and a change for each of them.
+        const auto hall = JoiningQuickBench::q(JoiningQuickBench::kHall);
+        const auto lobby = JoiningQuickBench::q(JoiningQuickBench::kLobby);
+
+        bench.change("terminal.enabled", flag(0));
+        bench.settings()->open(FleetSettings::placeOf({ hall, lobby }));
+        UPDRAFT_COMPARE(bench.settings()->name(), QString("2 machines"));
+        UPDRAFT_COMPARE(bench.setting("terminal.enabled", "from"), QString("Not the same on all"));
+        bench.look("machine-settings-several");
+        bench.change("terminal.enabled", flag(0));
+        UPDRAFT_TRY(bench.setting("terminal.enabled", "from") == "2 machines", 10000);
+        UPDRAFT_COMPARE(bench.setting("terminal.enabled", "value"), QString("On"));
+
+        for (const QString& id : { hall, lobby })
+        {
+            REQUIRE(!SettingsSchema::at(bench.settings()->source()->settingsOf({ "machine", id }), "terminal.enabled")
+                         .isNull());
+        }
+
+        bench.settings()->choose("terminal.enabled");
+        bench.click("clearSetting");
+        bench.click("yes");
+        UPDRAFT_TRY(SettingsSchema::at(bench.settings()->source()->settingsOf({ "machine", lobby }), "terminal.enabled")
+                        .isNull(),
+                    10000);
+        bench.settings()->open({ "machine", hall });
+
         // A category counts more than all machines, and less than a group.
         const auto sorted = bench.s->call(
             "PUT", "/admin/machine-categories", bench.admin,

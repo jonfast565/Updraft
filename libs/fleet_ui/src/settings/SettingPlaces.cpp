@@ -31,14 +31,19 @@ QString SettingPlaces::nameOf(const Place& p) const
         return m_core->sorting()->isValue(p.name) ? m_core->sorting()->label(p.name) : p.name;
     }
 
+    if (p.scope == u"machines")
+    {
+        return machines(machinesOf(p));
+    }
+
     return p.scope == u"group" ? MachineSettingsDesk::tr("Group %1").arg(p.name) : m_core->joinDesk()->nameOf(p.name);
 }
 
 int SettingPlaces::machinesOf(const Place& p) const
 {
-    if (p.scope == u"machine")
+    if (const QStringList named = FleetSettings::machinesOf(p); !named.isEmpty())
     {
-        return 1;
+        return int(named.size());
     }
 
     if (p.scope == u"category")

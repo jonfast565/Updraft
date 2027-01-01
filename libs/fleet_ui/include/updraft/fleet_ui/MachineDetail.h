@@ -1,11 +1,12 @@
 // +--------------------------------------------------------------------------------------------------+
 // | File:        MachineDetail.h                                                                     |
-// | Description: Everything the console says about the one machine that is chosen.                   |
+// | Description: Everything the console says about one machine.                                      |
 // | Author:      Jonathan Fast                                                                       |
 // | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/console_core/MachineAccounts.h"
+#include "updraft/fleet/CommandAction.h"
 #include "updraft/fleet_forms/MachinesModel.h"
 #include "updraft/fleet_ui/Export.h"
 #include "updraft/fleet_ui/MachineHistory.h"
@@ -21,13 +22,13 @@
 namespace updraft::fleet_ui
 {
 
-// Everything the console says about the one machine that is chosen. Another machine starts empty: nothing of the last
+// Everything the console says about one machine. Another machine starts empty: nothing of the last
 // one is shown under its name, and an answer that comes late is dropped.
 class UPDRAFT_FLEET_UI_EXPORT MachineDetail : public QObject
 {
     Q_OBJECT
     QML_ELEMENT
-    QML_UNCREATABLE("made by MachinesDesk")
+    QML_UNCREATABLE("made by MachineDetails")
     Q_PROPERTY(QString machine READ machine NOTIFY changed FINAL) // its id, "" = none
     Q_PROPERTY(QString name READ name NOTIFY changed FINAL)
     Q_PROPERTY(QString about READ about NOTIFY changed FINAL) // "macos-arm64, agent 1.2.0, lab"
@@ -58,7 +59,8 @@ class UPDRAFT_FLEET_UI_EXPORT MachineDetail : public QObject
     Q_PROPERTY(updraft::fleet_ui::MachineHistory* history READ history CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::MachineAccounts* accounts READ accounts CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::MachineVms* vms READ vms CONSTANT FINAL)
-    Q_PROPERTY(updraft::fleet_ui::TransfersDesk* transfers READ transfers CONSTANT FINAL)
+    Q_PROPERTY(QString whyNotAccounts READ whyNotAccounts NOTIFY changed FINAL) // nothing can be done with them
+    Q_PROPERTY(QString whyNotVms READ whyNotVms NOTIFY changed FINAL)
     Q_PROPERTY(int tab READ tab WRITE setTab NOTIFY changed FINAL)
 public:
     enum Tab
@@ -74,7 +76,8 @@ public:
     Q_ENUM(Tab)
     static constexpr int kPassingMs = 150;
     MachineDetail(ConsoleCore* core, QObject* parent = nullptr);
-    void show(const QJsonObject& listed); // as the list has it; asks for the rest. {} = none
+    void show(const QJsonObject& listed);     // as the list has it; asks for the rest. {} = none
+    void showSoon(const QJsonObject& listed); // the same, asked for only when nobody rushes past
     Q_INVOKABLE void ask();
 
     QString machine() const { return m_listed.value(u"id").toString(); }
@@ -118,7 +121,13 @@ public:
 
     int failing() const;
 
-    TransfersDesk* transfers() { return &m_transfers; }
+    bool hasAccounts() const { return m_accounts.told(); }
+
+    bool hasVms() const { return m_vms.total() > 0; }
+
+    QString whyNotAccounts() const { return whyNot(fleet::CommandAction::LocalAccount); }
+
+    QString whyNotVms() const { return whyNot(fleet::CommandAction::Vm); }
 
     MachineInstalls* installs() { return &m_installs; }
 
@@ -139,6 +148,7 @@ signals:
     void ruleWanted(const QString& rule);
 
 private:
+    QString whyNot(fleet::CommandAction action) const;
     void judged(); // the rules are others: so may be what they found here
     void took(const QJsonObject& detail);
     void failed();
@@ -169,7 +179,6 @@ private:
     RowsModel m_software;
     RowsModel m_findings;
     MachineInstalls m_installs;
-    TransfersDesk m_transfers;
     MachineHistory m_changes;
     MachineAccounts m_accounts;
     MachineVms m_vms;

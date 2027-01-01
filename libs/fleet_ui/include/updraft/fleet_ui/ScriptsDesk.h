@@ -3,7 +3,7 @@
 // | Description: The Scripts page: what ran on which machine, newest first, with the chosen one's    |
 // |              text, output and checks.                                                            |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/console_core/ApprovedScripts.h"
@@ -31,7 +31,8 @@ class UPDRAFT_FLEET_UI_EXPORT ScriptsDesk : public QObject
     Q_PROPERTY(int chosen READ chosen NOTIFY changed FINAL)                    // how many
     Q_PROPERTY(int kind READ kind WRITE setKind NOTIFY changed FINAL)
     Q_PROPERTY(QString search READ search WRITE setSearch NOTIFY changed FINAL)
-    Q_PROPERTY(QStringList machines READ machines NOTIFY changed FINAL)        // "All machines", then each
+    Q_PROPERTY(QStringList machines READ machines NOTIFY changed
+                   FINAL) // "All machines", "3 machines" if several are wanted, then each
     Q_PROPERTY(int machine READ machine WRITE setMachine NOTIFY changed FINAL) // into machines
     Q_PROPERTY(int state READ state NOTIFY changed FINAL)
     Q_PROPERTY(QString title READ title NOTIFY changed FINAL) // in place of the rows
@@ -86,9 +87,9 @@ public:
     Q_ENUM(Tab)
     static constexpr int kPollMs = 5000;
     explicit ScriptsDesk(ConsoleCore* core, QObject* parent = nullptr);
-    void setShown(bool on);              // the page is on screen
-    void empty();                        // somebody else signs in: nothing of it stays
-    void showMachine(const QString& id); // "" for all
+    void setShown(bool on);                    // the page is on screen
+    void empty();                              // somebody else signs in: nothing of it stays
+    void showMachines(const QStringList& ids); // none: all
 
     RowsModel* list() { return &m_list; }
 
@@ -206,7 +207,7 @@ private:
     QSet<QString> m_chosen;
     QString m_cursor;
     QString m_anchor;
-    QString m_machine;
+    QStringList m_machines; // only these
     QString m_kept;
     QString m_problem;
     QString m_search;

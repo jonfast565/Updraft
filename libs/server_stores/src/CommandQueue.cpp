@@ -393,16 +393,29 @@ Json CommandQueue::deliverable(const std::string& machine, const std::vector<std
 
 // What the agents reported for each command a machine ran (a script, an install, a fetch...), newest first. The
 // interpreter comes from the stored envelope, which the server cannot verify.
-Json CommandQueue::jobs(const std::string& machine) const
+Json CommandQueue::jobs(const std::vector<std::string>& machines) const
 {
+    std::string only;
+    std::vector<updraft::db::Value> values;
+
+    for (const std::string& machine : machines)
+    {
+        only += only.empty() ? "AND r.machine IN (?" : ", ?";
+        values.emplace_back(machine);
+    }
+
+    only += only.empty() ? "" : ") ";
+    values.emplace_back(std::int64_t(kMaxJobs));
+
     const auto rows = m_db.query(
         "SELECT r.machine, r.received, r.outcome, r.code, COALESCE(r.final, 0), r.exit_code, r.timed_out, r.bytes, r.truncated, r.checks, "
         "(SELECT COALESCE(SUM(size), 0) FROM command_output o WHERE o.command = r.command AND o.machine = r.machine), "
         "(SELECT state FROM install_logs l WHERE l.machine = r.machine AND l.log = r.command), "
         "r.command, c.action, c.product, c.received, c.envelope, c.version, r.signers, r.parent, c.schedule "
         "FROM command_results r JOIN commands c ON c.id = COALESCE(r.parent, r.command) "
-        "WHERE c.action NOT IN ('check-now', 'pause', 'resume', 'job') AND (? = '' OR r.machine = ?) ORDER BY r.received DESC, r.command LIMIT ?",
-        { machine, machine, std::int64_t(kMaxJobs) });
+        "WHERE c.action NOT IN ('check-now', 'pause', 'resume', 'job') " +
+            only + "ORDER BY r.received DESC, r.command LIMIT ?",
+        values);
     Json list = Json::Array{};
 
     for (const updraft::db::Row& q : rows ? *rows : updraft::db::Rows{})

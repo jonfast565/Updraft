@@ -90,15 +90,15 @@ void TransfersDesk::empty()
     restart();
 }
 
-void TransfersDesk::onlyMachine(const QString& machine)
+void TransfersDesk::onlyMachines(const QStringList& machines)
 {
-    if (m_limit == Limit::Machine && m_only == machine)
+    if (m_limit == Limit::Machines && m_machines == machines)
     {
         return;
     }
 
-    m_limit = Limit::Machine;
-    m_only = machine;
+    m_limit = Limit::Machines;
+    m_machines = machines;
     restart();
 }
 
@@ -118,9 +118,15 @@ void TransfersDesk::onlyCommand(const QJsonObject& command)
     }
 }
 
+// It is limited, but not to anything yet.
+bool TransfersDesk::nobody() const
+{
+    return m_limit == Limit::Machines ? m_machines.isEmpty() : m_limit == Limit::Command && m_only.isEmpty();
+}
+
 void TransfersDesk::poll()
 {
-    if (!m_core->client()->configured() || (m_limit != Limit::None && m_only.isEmpty()))
+    if (!m_core->client()->configured() || nobody())
     {
         return;
     }
@@ -182,12 +188,14 @@ void TransfersDesk::takeResults(int status, const QJsonObject& body)
 // Which machines it is about: with the ones first that have something to do, each group by name.
 QStringList TransfersDesk::shown() const
 {
-    if (m_limit == Limit::Machine)
-    {
-        return m_queues.contains(m_only) ? QStringList{ m_only } : QStringList();
-    }
-
     QStringList ids = m_limit == Limit::Command ? m_core->resultsDesk()->machinesOf(m_command) : m_queues.keys();
+
+    const auto other = [this](const QString& id)
+    {
+        return m_limit == Limit::Machines && !m_machines.contains(id);
+    };
+
+    ids.removeIf(other);
 
     const auto isBefore = [this](const QString& a, const QString& b)
     {

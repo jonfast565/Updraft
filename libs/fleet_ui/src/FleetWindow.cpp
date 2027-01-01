@@ -43,6 +43,16 @@ FleetWindow::FleetWindow(ConsoleCore* core, QObject* parent)
 
     connect(m_desk.plan(), &PlanForm::asked, this,
             onAsked); // a script to be staged: the plan is made here
+
+    const auto onSend = [this]
+    {
+        if (!m_window->isActive())
+        {
+            show();
+        }
+    };
+
+    connect(m_desk.sending(), &SendDesk::asked, this, onSend); // the window of a machine's files asks for it too
     connect(m_window.get(), SIGNAL(quitAsked()), this, SIGNAL(quitRequested())); // declared in the QML
 }
 

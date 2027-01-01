@@ -3,14 +3,14 @@
 // | Description: The Machines page without its window: the list with its filters, the machine or     |
 // |              machines chosen, and what can be done with them.                                    |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet/CommandAction.h"
 #include "updraft/fleet_forms/QtFleetClient.h"
 #include "updraft/fleet_ui/Export.h"
 #include "updraft/fleet_ui/MachineAbout.h"
-#include "updraft/fleet_ui/MachineDetail.h"
+#include "updraft/fleet_ui/MachineDetails.h"
 #include "updraft/fleet_ui/MachineList.h"
 
 #include <QSettings>
@@ -34,6 +34,7 @@ class UPDRAFT_FLEET_UI_EXPORT MachinesDesk : public QObject
     QML_UNCREATABLE("made by ConsoleDesk")
     Q_PROPERTY(updraft::fleet_ui::MachineList* list READ list CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::MachineDetail* detail READ detail CONSTANT FINAL)
+    Q_PROPERTY(updraft::fleet_ui::MachineDetails* details READ details CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::MachineAbout* about READ about CONSTANT FINAL)
     Q_PROPERTY(int state READ state NOTIFY changed FINAL)
     Q_PROPERTY(QString problem READ problem NOTIFY changed FINAL)
@@ -66,8 +67,6 @@ class UPDRAFT_FLEET_UI_EXPORT MachinesDesk : public QObject
     Q_PROPERTY(QString whyNotFiles READ whyNotFiles NOTIFY chosenChanged FINAL)
     Q_PROPERTY(QString whyNotManage READ whyNotManage NOTIFY chosenChanged FINAL)
     Q_PROPERTY(QString whyNotDesktop READ whyNotDesktop NOTIFY chosenChanged FINAL)
-    Q_PROPERTY(QString whyNotAccounts READ whyNotAccounts NOTIFY chosenChanged FINAL)
-    Q_PROPERTY(QString whyNotVms READ whyNotVms NOTIFY chosenChanged FINAL)
     Q_PROPERTY(QString whyNot READ whyNot NOTIFY chosenChanged FINAL) // the role doesn't allow changes; "" when it does
 public:
     enum State
@@ -99,7 +98,9 @@ public:
 
     MachineList* list() { return &m_list; }
 
-    MachineDetail* detail() { return &m_detail; }
+    MachineDetails* details() { return &m_details; }
+
+    MachineDetail* detail() { return m_details.one(); } // while only one is chosen
 
     MachineAbout* about() { return &m_about; }
 
@@ -165,17 +166,13 @@ public:
     QString whyNot() const;
 
     // The same for one machine, and what its system can't do.
-    QString whyNotTerminal() const { return whyNotOne(fleet::CommandAction::Terminal); }
+    QString whyNotTerminal() const { return whyNotOpen(fleet::CommandAction::Terminal); }
 
-    QString whyNotFiles() const { return whyNotOne(fleet::CommandAction::Files); }
+    QString whyNotFiles() const { return whyNotOpen(fleet::CommandAction::Files); }
 
-    QString whyNotManage() const { return whyNotOne(fleet::CommandAction::Manage); }
+    QString whyNotManage() const { return whyNotOpen(fleet::CommandAction::Manage); }
 
-    QString whyNotDesktop() const { return whyNotOne(fleet::CommandAction::Desktop); }
-
-    QString whyNotAccounts() const { return whyNotOne(fleet::CommandAction::LocalAccount); }
-
-    QString whyNotVms() const { return whyNotOne(fleet::CommandAction::Vm); }
+    QString whyNotDesktop() const { return whyNotOpen(fleet::CommandAction::Desktop); }
 
     Q_INVOKABLE void sortBy(int column);
     Q_INVOKABLE void setValue(const QString& category, const QString& tag);
@@ -193,6 +190,7 @@ public:
     Q_INVOKABLE void runScript();
     Q_INVOKABLE void wake();
     Q_INVOKABLE void editAbout();
+    // a window for each of the chosen machines
     Q_INVOKABLE void terminal();
     Q_INVOKABLE void files();  // its disks
     Q_INVOKABLE void manage(); // its services, processes and log
@@ -222,7 +220,7 @@ private:
     void gather();
     void sortingChanged();
     void follow();
-    QString whyNotOne(fleet::CommandAction a) const;
+    QString whyNotOpen(fleet::CommandAction a) const;
 
     QJsonObject machine(const QString& id) const { return m_machines.machineAt(m_machines.rowOfId(id)); }
 
@@ -232,7 +230,7 @@ private:
     std::unique_ptr<ConditionSearch> m_condition;
     std::unique_ptr<ValueFilter> m_categories;
     std::unique_ptr<ChosenMachines> m_chosen;
-    MachineDetail m_detail;
+    MachineDetails m_details;
     MachineAbout m_about;
     QString m_search;
     QString m_status;
