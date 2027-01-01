@@ -391,10 +391,6 @@ std::string DoctorCommand::setting(const std::string& code)
             "desktop.enabled"
         },
         {
-            "control-off",
-            "desktop.control"
-        },
-        {
             "macros-off",
             "desktop.macros"
         },

@@ -194,19 +194,11 @@ Portal::Outcome Portal::start(Scope scope, const PortalFacts& facts, const std::
         return Outcome::Failed;
     }
 
-    constexpr std::uint32_t kBoth = PortalFacts::Keyboard | PortalFacts::Pointer;
-    if (control && (readGrant->devices & kBoth) != kBoth)
-    {
-        close();
-
-        *err = "control was not allowed in the desktop's own dialog";
-
-        return Outcome::NoControl;
-    }
-
     *grant = *readGrant;
 
-    return Outcome::Ok;
+    constexpr std::uint32_t kBoth = PortalFacts::Keyboard | PortalFacts::Pointer;
+
+    return control && (readGrant->devices & kBoth) != kBoth ? Outcome::NoControl : Outcome::Ok;
 }
 
 void Portal::listen()

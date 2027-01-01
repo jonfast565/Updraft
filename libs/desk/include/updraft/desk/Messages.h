@@ -2,7 +2,7 @@
 // | File:        Messages.h                                                                          |
 // | Description: What travels inside the sealed records.                                             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/desk/Codec.h"
@@ -75,6 +75,11 @@ struct Messages
         bool on = false;
     }; // whether the person's own mouse and keyboard are to be held (HostSession::Options::hold)
 
+    struct Control
+    {
+        bool on = false;
+    }; // take control, or give it back: input counts only in between
+
     struct Pace
     {
         int fps = 60;
@@ -83,7 +88,7 @@ struct Messages
     // from the machine
     struct Welcome
     {
-        Scope scope = Scope::View;
+        Scope scope = Scope::View; // Control: it may be taken, at any time
         bool macros = false;
         std::uint32_t seconds = 0; // left
         int display = 0;
@@ -91,6 +96,7 @@ struct Messages
         std::vector<Display> displays;
         bool lighter = false; // it takes Moves and Pace; false unless Ready asked, and then this is not sent at all
         bool pointerApart = false; // its pointer is not in the pictures, and comes as PointerLook and PointerAt
+        std::string whyNot;        // control can't be taken: "control-off", "only-see", "no-permission", ...
     };
 
     struct Video
@@ -136,6 +142,11 @@ struct Messages
     {
         LocalInput state = LocalInput::Free;
     }; // what became of it, at each change
+
+    struct Controlled
+    {
+        bool on = false;
+    }; // who has control now: the answer to each Control, and when it changes by itself
 
     struct MacroState
     {

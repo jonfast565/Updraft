@@ -4,6 +4,7 @@ updraft_add_library(session_ui MOC
           include/updraft/session_ui/DeskItem.h src/DeskItem.cpp
           include/updraft/session_ui/DeskKeys.h include/updraft/session_ui/DeskPane.h src/DeskKeys.cpp src/DeskPane.cpp
           include/updraft/session_ui/DesktopDesk.h src/DesktopDesk.cpp
+          include/updraft/session_ui/DeskReasons.h src/DeskReasons.cpp
           include/updraft/session_ui/KeyRecorder.h src/KeyRecorder.cpp
  src/MachineLimits.cpp include/updraft/session_ui/MachineLimits.h
           include/updraft/session_ui/ManageDesk.h src/ManageDesk.cpp

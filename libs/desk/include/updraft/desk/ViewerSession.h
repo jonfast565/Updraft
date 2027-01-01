@@ -2,7 +2,7 @@
 // | File:        ViewerSession.h                                                                     |
 // | Description: The console's side of one session.                                                  |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/ThreadHandle.h"
@@ -67,6 +67,7 @@ public:
         std::function<void(const Messages::MacroState&)> macro;
         std::function<void(LocalInput)>
             held; // the person's own mouse and keyboard there; nothing until something was done
+        std::function<void(bool)> controlled; // control was taken, or is given back; the answer to control()
         // Once, unless the session is destroyed first: the machine's reason, or disconnected, tampered, protocol,
         // not-the-machine (a bad signature), key-changed (another key than the expected one).
         std::function<void(const std::string& reason)> ended;
@@ -131,6 +132,17 @@ public:
         }
     }
 
+    void control(bool take) // input counts only from the machine's yes until it is given back
+    {
+        if (m_trusted)
+        {
+            post(Messages::Control
+            {
+                take
+            });
+        }
+    }
+
     void stopMacro() { post(Messages::StopMacro{}); }
 
     Stats stats() const;
@@ -173,6 +185,14 @@ private:
         if (m_events.held)
         {
             m_events.held(m.state);
+        }
+    }
+
+    void on(const Messages::Controlled& m)
+    {
+        if (m_events.controlled)
+        {
+            m_events.controlled(m.on);
         }
     }
 

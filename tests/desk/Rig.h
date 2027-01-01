@@ -3,7 +3,7 @@
 // | Description: A remote desktop session end to end: pretend screen, relay, host and viewer,        |
 // |              recording what both sides saw and said.                                             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "support/RelayVia.h"
@@ -61,10 +61,13 @@ public:
     // as the viewer heard, and as the machine's side did
     std::vector<LocalInput> held;
     std::vector<LocalInput> heldThere;
+    std::vector<bool> controlled; // the same two
+    std::vector<bool> controlledThere;
     ViewerSession::Shown shown;
     std::shared_ptr<const Pointer::Look> look;
     std::vector<Messages::PointerAt> pointedAt;
     int pictures = 0;
+    bool takes = true; // control, once it may
     bool live = false;
     bool known = false;
     std::function<void(const ViewerSession::Shown&)> onPicture;
@@ -140,6 +143,16 @@ public:
             set(key);
         };
 
+        events.controlled = [this](bool on)
+        {
+            const auto keep = [&]
+            {
+                controlledThere.push_back(on);
+            };
+
+            set(keep);
+        };
+
         events.held = [this](LocalInput s)
         {
             const auto key = [&]
@@ -184,8 +197,23 @@ public:
             set(keepKey);
         };
 
+        events.controlled = [this](bool on)
+        {
+            const auto keep = [&]
+            {
+                controlled.push_back(on);
+            };
+
+            set(keep);
+        };
+
         events.welcome = [this](const Messages::Welcome& w)
         {
+            if (takes && w.scope == Scope::Control && !std::exchange(m_asked, true))
+            {
+                v->control(true);
+            }
+
             const auto keepWelcome = [&]
             {
                 welcome = w;
@@ -316,6 +344,7 @@ private:
         m_changed.notify_all();
     }
 
+    bool m_asked = false;
     std::condition_variable m_changed;
 };
 

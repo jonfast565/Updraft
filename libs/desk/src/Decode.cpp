@@ -87,6 +87,7 @@ Decode::M::Welcome Decode::welcome(Reader& r)
     M::Welcome welcome;
     welcome.scope = r.flag() ? Scope::Control : Scope::View;
     welcome.macros = r.flag();
+    welcome.whyNot = r.text(40);
     welcome.seconds = r.num<std::uint32_t>();
     welcome.display = r.u8(15);
     welcome.backend = r.text(40);
@@ -243,6 +244,11 @@ std::optional<Wire::Any> Decode::fromViewer(int kind, Reader& r)
         {
             r.flag()
         };
+    case kControl:
+        return M::Control
+        {
+            r.flag()
+        };
     default:
         return std::nullopt;
     }
@@ -281,6 +287,11 @@ std::optional<Wire::Any> Decode::fromMachine(int kind, Reader& r)
         return M::Held
         {
             LocalInput(r.u8(int(LocalInput::Cannot)))
+        };
+    case kControlled:
+        return M::Controlled
+        {
+            r.flag()
         };
     default:
         return std::nullopt;

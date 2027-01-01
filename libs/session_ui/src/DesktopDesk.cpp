@@ -6,6 +6,7 @@
 #include "updraft/fleet_forms/PushPlanner.h"
 #include "updraft/fleet_forms/SessionController.h"
 #include "updraft/model/ApproverLabel.h"
+#include "updraft/session_ui/DeskReasons.h"
 
 #include <QDateTime>
 
@@ -55,12 +56,6 @@ DesktopDesk::~DesktopDesk()
     newTurn();
 }
 
-void DesktopDesk::setControl(bool on)
-{
-    m_askControl = on;
-    emit changed();
-}
-
 // A machine that does not know lighter sessions ends one before it begins.
 QString DesktopDesk::reason(const QString& code) const
 {
@@ -70,7 +65,7 @@ QString DesktopDesk::reason(const QString& code) const
             "The session did not begin. The agent there may be too old for lighter sessions: update it, or turn them off in Settings, Screen sharing.");
     }
 
-    return reasonText(code);
+    return DeskReasons::text(code);
 }
 
 void DesktopDesk::setWatched(bool on)
@@ -92,14 +87,16 @@ QString DesktopDesk::howToCompare(const QString& code, const QString& print) con
 
 QString DesktopDesk::liveHint(bool capturing) const
 {
-    if (!m_canControl)
-    {
-        return tr("You see the screen. This session does not control it.");
-    }
-
     if (!verified())
     {
         return tr("Compare the codes first: nothing you do here is sent yet.");
+    }
+
+    if (!m_controls)
+    {
+        const QString why = whyNotControl();
+
+        return why.isEmpty() ? tr("You see the screen. Take control to use its mouse and keyboard.") : why;
     }
 
     return capturing ? tr("Your keyboard goes to %1. Press %2 to get it back.").arg(m_name, DeskPane::releaseKeys())
@@ -111,8 +108,7 @@ fleet::BuiltCommand DesktopDesk::command(const fleet::SessionGrant& common, std:
     DesktopGrant grant;
 
     static_cast<fleet::SessionGrant&>(grant) = common;
-    grant.scope = m_askControl ? DesktopGrant::Scope::Control : DesktopGrant::Scope::View;
-    m_canControl = m_askControl;
+    grant.scope = DesktopGrant::Scope::Control; // at most: the machine says whether it can be taken
     return fleet::CommandBuilder::buildDesktop(grant, m_machine.toStdString(), base::Time::now(), lastSerial,
                                                waitMinutes());
 }
@@ -204,6 +200,16 @@ void DesktopDesk::addInputEvents(desk::ViewerSession::Events* events, int turn)
         later(turn, std::move(when));
     };
 
+    events->controlled = [this, turn](bool on)
+    {
+        auto when = [this, on]
+        {
+            onControlled(on);
+        };
+
+        later(turn, std::move(when));
+    };
+
     events->held = [this, turn](desk::LocalInput input)
     {
         auto when = [this, input]
@@ -227,6 +233,8 @@ void DesktopDesk::connectTo(std::unique_ptr<sealed::Link> link, const fleet::Ses
     options.lighter = m_lighter = settings()->value(kLighter, false).toBool();
 
     m_welcomed = false;
+    m_controls = false;
+    m_whyNot.clear();
     m_held.reset();
     m_code.clear();
     m_displays.clear();
@@ -257,11 +265,6 @@ void DesktopDesk::accepted()
 
     showLive(true);
     showHint();
-
-    if (m_canControl)
-    {
-        emit keyboardWanted();
-    }
 }
 
 void DesktopDesk::hangUp()
@@ -306,7 +309,7 @@ void DesktopDesk::onWelcome(const desk::Messages::Welcome& w)
 {
     m_poll.stop();
     m_welcomed = true;
-    m_canControl = w.scope == DesktopGrant::Scope::Control;
+    m_whyNot = w.scope == DesktopGrant::Scope::Control ? std::string() : w.whyNot.empty() ? "view-only" : w.whyNot;
     m_macrosAllowed = w.macros;
     m_backend = w.backend;
     m_displays.clear();
@@ -320,13 +323,60 @@ void DesktopDesk::onWelcome(const desk::Messages::Welcome& w)
     m_pane.setDisplay(w.display,
                       std::size_t(w.display) < w.displays.size() ? w.displays[std::size_t(w.display)].width : 0);
     m_pane.setPointerApart(w.pointerApart);
-
-    const bool first = !m_live;
-
     showLive(true);
     showHint();
+}
 
-    if (first && acts())
+QString DesktopDesk::whyNotControl() const
+{
+    if (!m_live)
+    {
+        return tr("The machine has not answered yet.");
+    }
+
+    if (!verified())
+    {
+        return tr("Compare the codes first.");
+    }
+
+    return m_whyNot.empty() ? QString() : DeskReasons::text(QString::fromStdString(m_whyNot));
+}
+
+void DesktopDesk::toggleControl()
+{
+    if (!whyNotControl().isEmpty())
+    {
+        return;
+    }
+
+    if (m_controls)
+    {
+        m_pane.releaseAll(); // while it still counts
+    }
+
+    m_session->control(!m_controls);
+}
+
+// The machine's word, not the click here: until then nothing is sent.
+void DesktopDesk::onControlled(bool on)
+{
+    if (!on && m_recorder)
+    {
+        stopRecording();
+    }
+
+    m_controls = on;
+
+    if (!on)
+    {
+        m_held.reset();
+    }
+
+    m_pane.setControl(acts());
+    showHint();
+    emit changed();
+
+    if (acts())
     {
         emit keyboardWanted();
     }
@@ -410,7 +460,7 @@ void DesktopDesk::showStats()
 // As keys, which this computer's own system would keep for itself. There the agent has them pressed, as no program may.
 QString DesktopDesk::holdAct() const
 {
-    if (!m_live || !m_held)
+    if (!acts() || !m_held)
     {
         return {};
     }
@@ -487,12 +537,9 @@ QString DesktopDesk::whyNotRecord() const
         return tr("Recording needs a session that controls the screen.");
     }
 
-    if (!m_canControl)
-    {
-        return tr("This session does not control the screen.");
-    }
+    const QString why = whyNotControl();
 
-    return verified() ? QString() : tr("Compare the codes first.");
+    return !why.isEmpty() || m_controls ? why : tr("Take control first.");
 }
 
 QString DesktopDesk::whyNotPlay() const
@@ -517,7 +564,7 @@ QString DesktopDesk::whyNotPlay() const
         return tr("Stop recording first.");
     }
 
-    return m_macrosAllowed ? m_macro.whyNot() : reasonText(QStringLiteral("macros-off"));
+    return m_macrosAllowed ? m_macro.whyNot() : DeskReasons::text(QStringLiteral("macros-off"));
 }
 
 QString DesktopDesk::whyNotSend() const
@@ -687,170 +734,6 @@ void DesktopDesk::send()
     };
 
     requestHere(built, summary, std::move(done));
-}
-
-QString DesktopDesk::reasonText(const QString& code)
-{
-    static const QString prepare =
-        tr("On Linux, run the script template “Prepare a Linux desktop for remote control” there.");
-    static const QHash<QString, QString> words
-    {
-        {
-            "desktop-off",
-            tr("The machine's owner has not turned screen sharing on (desktop.enabled in its agent's settings).")
-        },
-        {
-            "control-off",
-            tr("The machine's owner allows seeing its screen, but not controlling it (desktop.control).")
-        },
-        {
-            "macros-off",
-            tr("The machine's owner does not allow macros (desktop.macros).")
-        },
-        {
-            "relay-host",
-            tr("The machine only uses a relay on its own fleet server's address.")
-        },
-        {
-            "busy",
-            tr("The machine is already sharing its screen or playing a macro.")
-        },
-        {
-            "no-tray",
-            tr("The Updraft app is not running there. Open it on that machine, and let it start at login.")
-        },
-        {
-            "no-user",
-            tr("Nobody is logged in at the machine's screen.")
-        },
-        {
-            "locked",
-            tr("The machine's screen is locked.")
-        },
-        {
-            "session-unknown",
-            tr("The machine cannot tell whether its screen is locked, so it does not share it.")
-        },
-        {
-            "view-unsupported",
-            tr("The machine's desktop does not support screen sharing. %1").arg(prepare)
-        },
-        {
-            "control-unsupported",
-            tr("The machine's desktop does not support being controlled. Try to only see its screen. %1").arg(prepare)
-        },
-        {
-            "denied",
-            tr("The person at the machine said no.")
-        },
-        {
-            "no-answer",
-            tr("Nobody at the machine answered.")
-        },
-        {
-            "tray-gone",
-            tr("The Updraft app went away on the machine.")
-        },
-        {
-            "no-helper",
-            tr("The machine could not share its screen without anybody there.")
-        },
-        {
-            "helper-gone",
-            tr("The machine stopped sharing its screen. After signing in or out there, connect again.")
-        },
-        {
-            "session-moved",
-            tr("Another person's session came to the machine's screen. Connect again.")
-        },
-        {
-            "ended-here",
-            tr("The person at the machine ended it.")
-        },
-        {
-            "ended-by-viewer",
-            tr("You ended the session.")
-        },
-        {
-            "expired",
-            tr("The time allowed for the session is up.")
-        },
-        {
-            "no-permission",
-            tr("The machine's system did not allow it. On a Mac, Updraft must be allowed in Privacy & Security there.")
-        },
-        {
-            "declined",
-            tr("The person said no when the machine's desktop asked.")
-        },
-        {
-            "no-interaction",
-            tr("The machine's desktop asks too, and control was not allowed there. On GNOME, “Allow Remote Interaction” must be on.")
-        },
-        {
-            "portal-closed",
-            tr("The machine's desktop ended the sharing.")
-        },
-        {
-            "capture",
-            tr("The machine's screen could not be captured. On old Windows, no DOS program may fill the screen. %1")
-                .arg(prepare)
-        },
-        {
-            "disconnected",
-            tr("The connection was lost.")
-        },
-        {
-            "timeout",
-            tr("The machine stopped answering.")
-        },
-        {
-            "unreachable",
-            tr("The desktop relay cannot be reached.")
-        },
-        {
-            "tls",
-            tr("The desktop relay's certificate is not trusted.")
-        },
-        {
-            "refused",
-            tr("The desktop relay does not know this session any more.")
-        },
-        {
-            "taken",
-            tr("Someone else is already in this session.")
-        },
-        {
-            "tampered",
-            tr("The connection was tampered with on its way, so it was ended.")
-        },
-        {
-            "protocol",
-            tr("The other side sent something this console does not understand.")
-        },
-        {
-            "not-the-machine",
-            tr("What answered is not this machine: its signature is wrong. Nothing was sent to it.")
-        },
-        {
-            "codes-differ",
-            tr("The codes differ, so what answered was not this machine. Nothing you typed was sent. Someone may be in between: check the fleet server.")
-        },
-        {
-            "interrupted",
-            tr("The person at the machine used the mouse or keyboard.")
-        },
-        {
-            "input",
-            tr("The machine's system refused the input.")
-        },
-        {
-            "unsupported",
-            tr("The two sides have no video format in common.")
-        }
-    };
-
-    return words.value(code, code.isEmpty() ? tr("The session ended.") : tr("The session ended (%1).").arg(code));
 }
 
 } // namespace updraft::fleet_ui

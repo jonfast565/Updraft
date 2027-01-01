@@ -27,15 +27,21 @@ bool WaylandDesktop::open(Scope scope, std::string* err)
     close();
 
     const Permissions permissions = m_facts.permissions();
-    const std::string& no = scope == Scope::Control ? permissions.control : permissions.view;
 
     m_refusal = "no-permission";
+    m_noInput.clear();
 
-    if (!no.empty())
+    if (!permissions.view.empty())
     {
-        *err = no;
+        *err = permissions.view;
 
         return false;
+    }
+
+    if (scope == Scope::Control && !permissions.control.empty())
+    {
+        m_noInput = "control-unsupported";
+        scope = Scope::View;
     }
 
     const auto portal = openPortal(err);
@@ -53,7 +59,15 @@ bool WaylandDesktop::open(Scope scope, std::string* err)
         return false;
     }
 
-    m_tokens.save(scope, grant.restoreToken);
+    // A screen without control is good enough to go on with, but is asked for anew the next time.
+    if (m_noInput != "no-interaction")
+    {
+        m_tokens.save(scope, grant.restoreToken);
+    }
+    else
+    {
+        scope = Scope::View;
+    }
 
     const auto onClosed = [this]
     {
@@ -121,10 +135,13 @@ bool WaylandDesktop::ask(Scope scope, Portal& portal, PortalGrant* grant, std::s
         outcome = portal.start(scope, m_facts, {}, grant, err);
     }
 
-    m_refusal = outcome == Portal::Outcome::Refused     ? "declined"
-                : outcome == Portal::Outcome::NoControl ? "no-interaction"
-                                                        : "capture";
-    return outcome == Portal::Outcome::Ok;
+    if (outcome == Portal::Outcome::NoControl)
+    {
+        m_noInput = "no-interaction";
+    }
+
+    m_refusal = outcome == Portal::Outcome::Refused ? "declined" : "capture";
+    return outcome == Portal::Outcome::Ok || outcome == Portal::Outcome::NoControl;
 }
 
 #ifdef UPDRAFT_DESK_EI

@@ -76,10 +76,9 @@ bool MacDesktop::open(Scope scope, std::string* err)
 {
     const Permissions currentPermissions = permissions();
 
-    if (!currentPermissions.canAsk &&
-        !(currentPermissions.view.empty() && (scope == Scope::View || currentPermissions.control.empty())))
+    if (!currentPermissions.canAsk && !currentPermissions.view.empty())
     {
-        *err = currentPermissions.view.empty() ? currentPermissions.control : currentPermissions.view;
+        *err = currentPermissions.view;
 
         return false;
     }
@@ -92,12 +91,8 @@ bool MacDesktop::open(Scope scope, std::string* err)
         return false;
     }
 
-    if (scope == Scope::Control && !currentPermissions.control.empty() && !CGRequestPostEventAccess())
-    {
-        *err = currentPermissions.control;
-
-        return false;
-    }
+    m_noInput = scope == Scope::Control && !currentPermissions.control.empty() &&
+                (!currentPermissions.canAsk || !CGRequestPostEventAccess());
 
     wake();
 

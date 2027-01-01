@@ -139,14 +139,22 @@ Rig::Rig(const std::string& desktopSettings, bool relay, bool system, bool vouch
 
 void Rig::live(bool control)
 {
-    ask(control);
+    ask();
     consent(true);
     UPDRAFT_TRY(desk()->live() && pane()->hasPicture(), 10000);
+    REQUIRE(!desk()->acts()); // it begins with looking
 
-    if (desk()->acts())
+    if (control && desk()->whyNotControl().isEmpty())
     {
-        UPDRAFT_TRY(item()->hasActiveFocus(), 3000);
+        take();
     }
+}
+
+void Rig::take() const
+{
+    REQUIRE_MESSAGE(c->click("control"), qPrintable(desk()->whyNotControl()));
+    UPDRAFT_TRY(desk()->acts(), 5000);
+    UPDRAFT_TRY(item()->hasActiveFocus(), 3000);
 }
 
 std::string Rig::history() const

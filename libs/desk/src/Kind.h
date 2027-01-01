@@ -2,7 +2,7 @@
 // | File:        Kind.h                                                                              |
 // | Description: The number that says on the wire which screen sharing message follows.              |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include <cmath>
@@ -32,7 +32,9 @@ enum Kind : std::uint8_t
     kPointerLook,
     kPointerAt,
     kHold,
-    kHeld
+    kHeld,
+    kControl,
+    kControlled
 };
 
 } // namespace updraft::desk

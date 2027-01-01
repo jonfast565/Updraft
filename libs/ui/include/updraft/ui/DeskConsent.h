@@ -2,7 +2,7 @@
 // | File:        DeskConsent.h                                                                       |
 // | Description: Asks the person at this machine whether someone may see or control it.              |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/ui/Export.h"
@@ -25,12 +25,13 @@ class UPDRAFT_UI_EXPORT DeskConsent : public Notice
     Q_PROPERTY(QString question READ question CONSTANT FINAL)
     Q_PROPERTY(QString details READ details CONSTANT FINAL)
     Q_PROPERTY(QString countdown READ countdown NOTIFY counted FINAL)
+    Q_PROPERTY(bool mayNarrow READ mayNarrow CONSTANT FINAL) // the screen alone can be allowed, too
 public:
     struct Ask
     {
         QString name;         // whose signature the request has, as the trust file calls them
         bool verified = true; // false: any program of this user's could have made the request and the name
-        bool control = false; // else only seeing
+        bool control = false; // they may take it at any time; else only seeing
         int minutes = 0;
         QString macro; // set: play this macro instead of sharing the screen
         int steps = 0;
@@ -54,7 +55,17 @@ public:
 
     bool unanswered() const { return m_left <= 0; } // it closed because nobody answered
 
+    bool mayNarrow() const { return m_mayNarrow; }
+
+    bool onlySeeing() const { return m_onlySeeing; } // allowed, but not to control it
+
     Q_INVOKABLE void allow() { end(true); }
+
+    Q_INVOKABLE void allowSeeing()
+    {
+        m_onlySeeing = true;
+        end(true);
+    }
 
     Q_INVOKABLE void deny() { end(false); }
 
@@ -74,6 +85,8 @@ private:
     QString m_details;
     QTimer m_timer;
     int m_left;
+    bool m_mayNarrow;
+    bool m_onlySeeing = false;
     bool m_allowed = false;
     bool m_ended = false;
 };

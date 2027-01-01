@@ -369,12 +369,13 @@ void DeskController::ask()
         }
 
         const bool late = dialog->unanswered();
+        const bool onlySeeing = dialog->onlySeeing();
 
         m_consent = nullptr;
 
         if (allowed)
         {
-            allow();
+            allow(onlySeeing);
         }
         else
         {
@@ -398,8 +399,13 @@ void DeskController::refuse(const std::string& why)
 }
 
 // The banner is up before anything is captured or typed.
-void DeskController::allow()
+void DeskController::allow(bool onlySeeing)
 {
+    if (onlySeeing)
+    {
+        m_offer->whyNotControl = "only-see";
+    }
+
     const bool macro = m_offer->macro();
 
     showBanner(macro ? tr("%1 is playing a macro on this computer").arg(who()) : tr("%1 is connecting…").arg(who()));
@@ -425,6 +431,11 @@ void DeskController::allow()
             runSession();
         }
     };
+
+    if (onlySeeing)
+    {
+        return m_from->allowSeeing(id(), std::move(cancelled));
+    }
 
     m_from->answer(id(), true, {}, std::move(cancelled));
 }
@@ -465,13 +476,12 @@ QString DeskController::shownText() const
         return tr("%1 controls this screen. Your mouse and keyboard are locked. %2").arg(who(), wayOut());
     }
 
-    return m_offer->control() ? tr("%1 sees and controls this screen").arg(who())
-                              : tr("%1 sees this screen").arg(who());
+    return m_controlled ? tr("%1 sees and controls this screen").arg(who()) : tr("%1 sees this screen").arg(who());
 }
 
 void DeskController::runSession()
 {
-    m_held = false;
+    m_held = m_controlled = false;
 
     const desk::HostSession::Options options = desk_helper::OfferedSession::options(*m_offer);
     desk::HostSession::Events events;
@@ -486,6 +496,18 @@ void DeskController::runSession()
         };
 
         later(turn, when);
+    };
+
+    events.controlled = [this, turn = m_turn](bool on)
+    {
+        auto when = [this, on]
+        {
+            m_controlled = on;
+            m_banners->say(shownText());
+            m_from->controls(id(), on);
+        };
+
+        later(turn, std::move(when));
     };
 
     events.held = [this, turn = m_turn](desk::LocalInput s)
@@ -531,7 +553,7 @@ void DeskController::runSession()
 
         if (!error.empty())
         {
-            return sessionEnded({ "failed", 0, 0, 0, 0, 0 });
+            return sessionEnded({ "failed" });
         }
 
         desk_helper::OfferedSession::start(m_session.get(), m_offer->command.desktop, r);

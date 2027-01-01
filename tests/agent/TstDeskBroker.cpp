@@ -38,7 +38,7 @@ public:
         UPDRAFT_COMPARE(code({}, false, S::View), std::string("desktop-off"));
         UPDRAFT_COMPARE(code({}, true, S::View), std::string("desktop-off"));
         UPDRAFT_COMPARE(code({ true, false, false, true, 60, 60 }, false, S::View), std::string());
-        UPDRAFT_COMPARE(code({ true, false, true, true, 60, 60 }, false, S::Control), std::string("control-off"));
+        UPDRAFT_COMPARE(code({ true, false, true, true, 60, 60 }, false, S::Control), std::string()); // seeing
         UPDRAFT_COMPARE(code({ true, true, false, true, 60, 60 }, true, S::View), std::string("macros-off"));
 
         DeskBrokerRig rig;
@@ -106,11 +106,10 @@ public:
         UPDRAFT_COMPARE(rig.broker->start(rig.session()), std::string("no-user"));
         rig.hello("unknown");
         UPDRAFT_COMPARE(rig.broker->start(rig.session()), std::string("session-unknown"));
-        rig.hello("active", "", "unsupported here");
-        UPDRAFT_COMPARE(rig.broker->start(rig.session()), std::string("control-unsupported"));
+        rig.hello("active", "", "unsupported here"); // the screen can still be seen; a macro is nothing without it
         UPDRAFT_COMPARE(rig.broker->start(rig.macro()), std::string("control-unsupported"));
         rig.hello("active", "", "allow Updraft in the settings"); // it could, but nobody turned the switch on yet
-        UPDRAFT_COMPARE(rig.broker->start(rig.session()), std::string("no-permission"));
+        UPDRAFT_COMPARE(rig.broker->start(rig.macro()), std::string("no-permission"));
         rig.clock += std::chrono::seconds(16);
         UPDRAFT_COMPARE(rig.broker->start(rig.session()), std::string("no-tray"));
         rig.hello();
@@ -173,6 +172,52 @@ public:
                 std::string::npos,
             rig.all());
         REQUIRE(!rig.broker->active());
+    }
+
+    // What the owner, the system or the person there doesn't allow leaves a session that sees.
+    void controlIsNarrowedAndWrittenDown()
+    {
+        const auto whyNot = [](const DesktopConfig& config, const std::string& lacking)
+        {
+            DeskBrokerRig rig(config);
+
+            rig.hello("active", "", lacking);
+            UPDRAFT_COMPARE(rig.broker->start(rig.session()), std::string());
+
+            const Json offer = rig.hello("active", "", lacking)["offer"];
+
+            REQUIRE(offer["control"].asBool(false) == offer["why_not_control"].asString().empty());
+            return offer["why_not_control"].asString();
+        };
+
+        UPDRAFT_COMPARE(whyNot({ true, true, true, true, 60, 60 }, ""), std::string());
+        UPDRAFT_COMPARE(whyNot({ true, false, true, true, 60, 60 }, ""), std::string("control-off"));
+        UPDRAFT_COMPARE(whyNot({ true, true, true, true, 60, 60 }, "unsupported here"),
+                        std::string("control-unsupported"));
+        UPDRAFT_COMPARE(whyNot({ true, true, true, true, 60, 60 }, "allow Updraft in the settings"),
+                        std::string("no-permission"));
+
+        for (const bool onlySeeing : { false, true })
+        {
+            DeskBrokerRig rig;
+            const Json controls = Json().set("controls", true);
+
+            rig.hello();
+            UPDRAFT_COMPARE(rig.broker->start(rig.session()), std::string());
+            rig.hello();
+            REQUIRE(!rig.call("deskAnswer", Json().set("allow", true).set("control", !onlySeeing)).failed());
+            REQUIRE(!rig.call("deskSign", Json().set("key", base::Crypto::toBase64(std::string(32, 'h')))).failed());
+            REQUIRE(rig.call("deskNow", controls).failed()); // not before it runs
+            REQUIRE(!rig.call("deskStarted", Json::Object()).failed());
+            REQUIRE(rig.call("deskNow", controls).failed() == onlySeeing);
+            REQUIRE(!rig.call("deskNow", Json().set("controls", false)).failed());
+
+            const std::string all = rig.all();
+
+            REQUIRE_MESSAGE((all.find(": took control") == std::string::npos) == onlySeeing, all);
+            REQUIRE_MESSAGE((all.find(": gave control back") == std::string::npos) == onlySeeing, all);
+            REQUIRE_MESSAGE((all.find("started (see this screen)") != std::string::npos) == onlySeeing, all);
+        }
     }
 
     void noAnswerRefusalAndExpiry()
@@ -369,7 +414,7 @@ public:
         REQUIRE_MESSAGE((before.find("envelope") == std::string::npos && before.find(rig.pass) == std::string::npos),
                         before);
 
-        for (const char* m : { "deskAnswer", "deskSign", "deskStarted", "deskEnded", "deskAttention" })
+        for (const char* m : { "deskAnswer", "deskSign", "deskStarted", "deskNow", "deskEnded", "deskAttention" })
         {
             CHECK_MESSAGE(
                 rig.call(m, Json().set("allow", true).set("key", base::Crypto::toBase64(std::string(32, 'h'))))
@@ -390,7 +435,9 @@ public:
 
         const Json sharing = rig.hello()["sharing"];
 
-        REQUIRE((sharing["live"].asBool(false) && sharing["control"].asBool(false)));
+        REQUIRE((sharing["live"].asBool(false) && !sharing["control"].asBool(true)));
+        rig.helper("deskNow", Json().set("controls", true));
+        REQUIRE(rig.hello()["sharing"]["control"].asBool(false));
         UPDRAFT_COMPARE(sharing["code"].asString(), std::string("123456"));
         REQUIRE(!rig.helperHello("active")["end"].asBool(true));
         REQUIRE(!rig.call("deskEnd", Json::Object()).failed());
@@ -432,7 +479,12 @@ public:
         config.control = false;
         DeskBrokerRig view(config); // the owner's other switches still count
 
-        UPDRAFT_COMPARE(view.broker->start(view.session()), std::string("control-off"));
+        UPDRAFT_COMPARE(view.broker->start(view.session()), std::string());
+
+        const Json seen = view.helperHello("active")["offer"];
+
+        REQUIRE(!seen["control"].asBool(true));
+        UPDRAFT_COMPARE(seen["why_not_control"].asString(), std::string("control-off"));
 
         DeskBrokerRig macro(alone()); // a macro is for a desktop somebody left open
         macro.nobody = true;
@@ -450,7 +502,11 @@ public:
         rig.helper("deskAnswer", Json().set("allow", true));
         rig.helper("deskSign", Json().set("key", base::Crypto::toBase64(std::string(32, 'h'))));
         rig.helper("deskStarted", Json::Object());
+        REQUIRE(rig.helper("deskAttention", Json::Object()).failed()); // they only look so far
+        REQUIRE(!rig.helper("deskNow", Json().set("controls", true)).failed());
         REQUIRE(!rig.helper("deskAttention", Json::Object()).failed());
+        REQUIRE(!rig.helper("deskNow", Json().set("controls", false)).failed());
+        REQUIRE(rig.helper("deskAttention", Json::Object()).failed());
         UPDRAFT_COMPARE(rig.attentions, 1);
     }
 
@@ -571,6 +627,7 @@ UPDRAFT_CASE(TstDeskBroker, ownersSettingsDecide)
 UPDRAFT_CASE(TstDeskBroker, opensTheAppWhenItIsNotRunning)
 UPDRAFT_CASE(TstDeskBroker, trayAppMustBeThereAndAble)
 UPDRAFT_CASE(TstDeskBroker, aSessionFromOfferToEnd)
+UPDRAFT_CASE(TstDeskBroker, controlIsNarrowedAndWrittenDown)
 UPDRAFT_CASE(TstDeskBroker, noAnswerRefusalAndExpiry)
 UPDRAFT_CASE(TstDeskBroker, aSessionNobodyHasIsOver)
 UPDRAFT_CASE(TstDeskBroker, macroHistoryNeverHoldsItsText)

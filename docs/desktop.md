@@ -16,8 +16,8 @@ whole time, and the fleet server passes on only sealed messages.
 | Key | Default | Meaning |
 |---|---|---|
 | `enabled` | `false` | The screen may be seen |
-| `control` | `false` | The mouse and keyboard may be used too |
-| `macros` | `false` | Macros may be played (pushed ones, and in a control session) |
+| `control` | `false` | The operator may take control of mouse and keyboard, at any time. Without it a session only sees |
+| `macros` | `false` | Macros may be played (pushed ones, and while the operator has control) |
 | `ask` | `true` | The person at the machine must press Allow each time. Anything but `false` counts as `true`. `false` works only where the setting cannot be another program's: see [Who may say not to ask](#who-may-say-not-to-ask) |
 | `unattended` | `false` | A session may start and go on where nobody sits: see [Screens nobody sits at](#screens-nobody-sits-at) |
 | `hold_input` | `true` | While somebody controls the machine, its own mouse and keyboard do nothing, where the system allows it: see [Their mouse and keyboard wait](#their-mouse-and-keyboard-wait) |
@@ -43,7 +43,7 @@ Somebody still has to be signed in with the screen unlocked, unless the next set
 
 ### Their mouse and keyboard wait
 
-Two people at one mouse get in each other's way. So from the first thing the operator does until the session ends, the machine's own mouse and keyboard do nothing. Somebody who only looks locks nothing.
+Two people at one mouse get in each other's way. So from the moment the operator takes control until they give it back, the machine's own mouse and keyboard do nothing. Somebody who only looks locks nothing.
 
 - **The way out:** pressing **Esc three times** within two seconds, at the machine, gives everything back at once and ends the session. The question before the session and the red banner say so.
 - **Unlock their input** in the console's window lets the person there type, a password for instance, and **Lock their input** takes it back.
@@ -123,12 +123,13 @@ The relay keeps its sessions in memory: after a server restart, ask to connect a
 
 ## A session
 
-1. In Machines, select one and press **Desktop…**. Choose seeing or controlling, how long, and how long to wait for the
-   machine, and the approval key. The console approves a `desktop` command. The agent gets it with its next
+1. In Machines, select one and press **Desktop…**. Choose how long, and how long to wait for the machine, and the approval key. The console approves a `desktop` command. The agent gets it with its next
    report, so a machine with a long `check_interval_minutes` needs a long wait.
 2. The person at the machine sees what is asked for and the name of your account from the [trust file](central-control.md), with **Deny** as
-   the default. No answer in 30 seconds is Deny.
-3. A red banner on every screen says who sees or controls it, with **End**. The banner and the console show the same six
+   the default. **Allow** lets you take control whenever you want to, **Only see** never. No answer in 30 seconds is Deny.
+3. Every session begins with looking. **Take control** in the bar over the picture gives you mouse and keyboard at once, without another question, and **Give back control** returns them: nothing stays pressed, a macro stops, and their
+   own mouse works again. You can do that as often as you like. Where you can't take control, the button is off and says why: the owner's `control` is off, the person chose Only see, or the system doesn't allow it.
+   A red banner on every screen says who sees or controls it at the moment, with **End**. The banner and the console show the same six
    digits.
 4. **Is it that machine?** When somebody [vouched](central-control.md#machines) for its key and name, there is nothing to do. Otherwise the console says
    *Nobody has vouched for this machine*, and sends nothing you type or click until you press **It matches**. Ask the person at the machine to read you the code in the red banner. With nobody
@@ -159,11 +160,11 @@ can stay down on Windows and X11 until it is pressed once by hand.
 **Old systems.** The clients for [Windows 3.1 to 8.1 and Mac OS 9 and earlier](old-systems.md#seeing-and-controlling-the-screen) do this too, with the same settings, question, digits and limits. They get the command at their next check, and their half of the session's key is
 worked out instead of random, so there is no forward secrecy on their side.
 
-**Refusals** of the command: `desktop-off`, `control-off`, `macros-off`, `relay-host` (the relay is not on the fleet server's
+**Refusals** of the command: `desktop-off`, `macros-off`, `relay-host` (the relay is not on the fleet server's
 host), `no-tray` (the Updraft app is not there, or did not start), `no-user` (nobody is logged in at the screen), `locked`, `session-unknown` (it cannot tell whether the
-screen is locked), `view-unsupported`, `control-unsupported`, `busy`, `denied`, `no-answer`, `expired`; with `unattended` also `no-helper` (it could not be started) and `helper-gone`. How a session went
-is in the machine's history and the command's output, for example "someone at this machine ended it, 184 seconds, 41 key
-presses, 12 clicks". What was typed is never recorded, only how much.
+screen is locked), `view-unsupported`, `control-unsupported` (a macro only), `busy`, `denied`, `no-answer`, `expired`; with `unattended` also `no-helper` (it could not be started) and `helper-gone`. How a session went
+is in the machine's history and the command's output, for example "someone at this machine ended it, 184 seconds, controlled for 95 seconds, 41 key
+presses, 12 clicks". The machine's history also has each time control was taken and given back. What was typed is never recorded, only how much.
 
 ## Macros
 
@@ -204,7 +205,7 @@ A pushed macro needs the owner's `macros`, then the same question, banner and En
 whatever is in front when it arrives, so it is valid for only 15 minutes unless you say otherwise (`--valid-for`, or the wait in
 the console). A machine that reports every few hours will usually miss it. When the person uses their own mouse
 or keyboard it lets go and waits for **Continue**, and ends after 30 seconds without it. (On Wayland no program can see
-that, so the question says that only End stops it.) In a control session the **Macros** panel records what you do on the
+that, so the question says that only End stops it.) While you have control, the **Macros** panel records what you do on the
 picture, lets you edit and check it as text, and plays or pushes it.
 
 The text of a macro travels approved but not encrypted, through the fleet server, like a script. Do not put passwords in one.

@@ -178,6 +178,15 @@ public:
                 "test",
                 { { "One", 1920, 1080, true } },
                 true,
+                true,
+                "only-see"
+            },
+            M::Control
+            {
+                true
+            },
+            M::Controlled
+            {
                 true
             },
             M::Moves

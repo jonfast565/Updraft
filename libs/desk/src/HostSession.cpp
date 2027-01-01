@@ -1,5 +1,6 @@
 #include "updraft/desk/HostSession.h"
 
+#include "ControlTurn.h"
 #include "PictureSender.h"
 #include "PointerFeed.h"
 #include "SessionMacro.h"
@@ -24,8 +25,8 @@ constexpr std::size_t kMaxQueued =
 
 }
 
-// The session as its pictures know it.
-class HostSession::Showing final : public PictureHost
+// The session as its pictures and its input know it.
+class HostSession::Showing final : public PictureHost, public TurnHost
 {
 public:
     explicit Showing(HostSession& session)
@@ -38,9 +39,42 @@ public:
 
     bool usable() override { return m_session.usable(); }
 
+    bool macroRuns() const override { return m_session.m_macro->running(); }
+
+    bool macroWaits() const override { return m_session.m_macro->paused(); }
+
+    void stopMacro() override { m_session.m_macro->stop("ended-by-viewer"); }
+
     void send(const Wire::Any& m) override { m_session.send(m); }
 
+    void answer(const Wire::Any& m) override { m_session.answer(m); }
+
     void end(const std::string& reason) override { m_session.end(reason); }
+
+    void steers(double x, double y) override
+    {
+        const std::lock_guard lock(m_session.m_lock);
+
+        m_session.m_pointer->steered(x, y);
+    }
+
+    void done(const InputEvent& e) override { m_session.count(e); }
+
+    void held(LocalInput state) override
+    {
+        if (m_session.m_events.held)
+        {
+            m_session.m_events.held(state);
+        }
+    }
+
+    void controlled(bool on) override
+    {
+        if (m_session.m_events.controlled)
+        {
+            m_session.m_events.controlled(on);
+        }
+    }
 
 private:
     HostSession& m_session;
@@ -70,6 +104,15 @@ HostSession::HostSession(Desktop& desktop, Options options, Events events)
     m_showing = std::make_unique<Showing>(*this);
     m_pictures = std::make_unique<PictureSender>(*m_showing, m_lock);
     m_pointer = std::make_unique<PointerFeed>();
+    m_turn = std::make_unique<ControlTurn>(
+        m_desktop, *m_showing,
+        ControlTurn::Options
+        {
+            m_opt.scope == Scope::Control,
+            m_opt.whyNotControl,
+            m_opt.hold,
+            m_opt.attention
+        });
     makeMacro();
 }
 
@@ -193,6 +236,11 @@ bool HostSession::prepare()
         return false;
     }
 
+    if (const std::string refusal = m_desktop.controlRefusal(); m_turn->allowed() && !refusal.empty())
+    {
+        m_turn->refuse(refusal);
+    }
+
     const auto onEnded = [this](const std::string& reason)
     {
         end(reason);
@@ -285,7 +333,7 @@ bool HostSession::tick(Clock::time_point now)
 
     m_pictures->check(now);
 
-    if (now - m_checked < milliseconds(400))
+    if (!m_turn->changed() && now - m_checked < milliseconds(400))
     {
         return true;
     }
@@ -321,60 +369,20 @@ bool HostSession::tick(Clock::time_point now)
     }
     else if (stillThere(m_desktop.sessionState(), letGo, now))
     {
-        holdLocal();
+        bool there = false;
+
+        {
+            const std::lock_guard quick(m_lock);
+
+            there = !m_released;
+        }
+
+        m_turn->hold(there);
         return true;
     }
 
     lock.lock();
     return m_reason.empty();
-}
-
-// Not before the viewer does something, which it can't until its person made sure that this is the machine: until then
-// the two compare a code.
-void HostSession::holdLocal()
-{
-    if (!m_opt.hold || m_opt.scope != Scope::Control || !m_controls)
-    {
-        return;
-    }
-
-    bool there = false;
-
-    {
-        const std::lock_guard lock(m_lock);
-
-        there = !m_released;
-    }
-
-    const bool want = there && m_holdWish && !m_macro->paused();
-    LocalInput now = LocalInput::Free;
-
-    if (want || m_holding)
-    {
-        now = m_desktop.holdLocal(want);
-    }
-
-    m_holding = want;
-
-    if (!want && m_holds == LocalInput::Cannot)
-    {
-        now = LocalInput::Cannot; // it still can't
-    }
-
-    if (std::exchange(m_holds, now) == now)
-    {
-        return;
-    }
-
-    send(M::Held
-    {
-        now
-    });
-
-    if (m_events.held)
-    {
-        m_events.held(now);
-    }
 }
 
 bool HostSession::stillThere(SessionState s, bool letGo, Clock::time_point now)
@@ -452,6 +460,7 @@ void HostSession::finish()
         }
 
         m_summary.frames = m_pictures->sent();
+        m_summary.controlled = m_turn->seconds();
         summary = m_summary;
         m_pictures->drop();
     }
@@ -579,51 +588,8 @@ void HostSession::on(const M::Ready& m)
     }
 }
 
-// Input in a view session is refused here, whatever the viewer sends.
-void HostSession::on(const InputEvent& e)
+void HostSession::count(const InputEvent& e)
 {
-    if (m_opt.scope != Scope::Control)
-    {
-        if (!m_toldViewOnly.exchange(true))
-        {
-            send(M::Notice
-            {
-                "view-only"
-            });
-        }
-
-        return;
-    }
-
-    if (m_macro->running() || !usable())
-    {
-        return;
-    }
-
-    m_controls = true;
-
-    if (attends(e))
-    {
-        return;
-    }
-
-    std::string why;
-
-    if (e.kind == InputEvent::Kind::Move)
-    {
-        const std::lock_guard lock(m_lock);
-
-        m_pointer->steered(e.x, e.y); // first: the system may tell of it before inject() is back
-    }
-
-    if (!m_desktop.inject(e, &why))
-    {
-        return answer(M::Notice
-        {
-            "input-refused"
-        });
-    }
-
     const std::lock_guard lock(m_lock);
 
     if (e.kind == InputEvent::Kind::Key && e.down)
@@ -647,6 +613,22 @@ void HostSession::on(const InputEvent& e)
     };
 
     m_summary.characters += int(std::count_if(e.text.begin(), e.text.end(), matches));
+}
+
+void HostSession::on(const InputEvent& e)
+{
+    m_turn->input(e);
+}
+
+void HostSession::on(const M::Control& m)
+{
+    m_turn->take(m.on);
+    m_wake.notify_all();
+}
+
+void HostSession::on(const M::Hold& m)
+{
+    m_turn->wishHold(m.on);
 }
 
 void HostSession::on(const M::Ack& m)
@@ -748,7 +730,7 @@ void HostSession::on(const M::Bye&)
 
 void HostSession::on(const M::PlayMacro& m)
 {
-    if (m_opt.scope != Scope::Control || !m_opt.macros)
+    if (!m_turn->allowed() || !m_opt.macros)
     {
         return answer(M::Notice
         {
@@ -764,7 +746,13 @@ void HostSession::on(const M::PlayMacro& m)
         });
     }
 
-    m_controls = true;
+    if (!m_turn->taken())
+    {
+        return answer(M::Notice
+        {
+            "view-only"
+        });
+    }
 
     std::string why;
     auto macro = fleet::Macro::parse(m.json, &why);
@@ -788,42 +776,6 @@ void HostSession::resumeMacro()
 bool HostSession::usable()
 {
     return m_opt.unattended || m_desktop.sessionState() == SessionState::Active;
-}
-
-bool HostSession::attends(const InputEvent& e)
-{
-    constexpr std::uint16_t kDelete = 0x4C;
-    constexpr std::uint16_t kLeftCtrl = 0xE0;
-    constexpr std::uint16_t kLeftAlt = 0xE2;
-    constexpr std::uint16_t kRight = 4;
-
-    if (!m_opt.attention || e.kind != InputEvent::Kind::Key)
-    {
-        return false;
-    }
-
-    if (e.down)
-    {
-        m_down.insert(e.usage);
-    }
-    else
-    {
-        m_down.erase(e.usage);
-    }
-
-    const auto held = [this](std::uint16_t left)
-    {
-        return m_down.contains(left) || m_down.contains(left + kRight);
-    };
-
-    if (e.usage != kDelete || !e.down || !held(kLeftCtrl) || !held(kLeftAlt))
-    {
-        return false;
-    }
-
-    m_desktop.releaseAll(); // the screen that comes gets no half of it
-    m_opt.attention();
-    return true;
 }
 
 void HostSession::send(const Wire::Any& m)
@@ -982,8 +934,9 @@ bool HostSession::capture(int display)
 void HostSession::welcome()
 {
     M::Welcome welcome;
-    welcome.scope = m_opt.scope;
-    welcome.macros = m_opt.macros && m_opt.scope == Scope::Control;
+    welcome.scope = m_turn->allowed() ? Scope::Control : Scope::View;
+    welcome.whyNot = m_turn->allowed() ? std::string() : m_turn->whyNot();
+    welcome.macros = m_opt.macros && m_turn->allowed();
     welcome.backend = m_desktop.backend();
     welcome.displays = m_desktop.displays();
 

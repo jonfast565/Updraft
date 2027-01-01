@@ -856,12 +856,14 @@ public:
         REQUIRE(!rig.known);
         REQUIRE(!rig.v->trusted());
         REQUIRE(rig.code != real.code()); // the two screens differ, and only the operator can say so
+        rig.v->control(true);
         rig.v->send(InputEvent::type("secret"));
         rig.v->send(InputEvent::press(MouseButton::Left, true));
         rig.v->playMacro(R"({"name":"m","steps":[{"text":"secret"}]})");
         std::this_thread::sleep_for(milliseconds(400));
         REQUIRE(fake.injected().empty());
         rig.v->confirm();
+        rig.v->control(true);
         rig.v->send(InputEvent::key(0x04, true));
 
         const auto hasTypedOnce = [&]
@@ -1602,21 +1604,153 @@ public:
         rig.desktop.setPermissions(permissions);
         REQUIRE(rig.startRelay());
         rig.startHost();
+        rig.startViewer();
 
         const auto done = [&]
         {
-            return !rig.hostEnded.empty();
+            return rig.pictures > 0 && rig.welcome;
         };
 
-        REQUIRE(rig.waitFor(done));
-        UPDRAFT_COMPARE(rig.hostEnded, std::string("no-permission"));
+        REQUIRE_MESSAGE(rig.waitFor(done), rig.said()); // it can still be seen
+        REQUIRE(rig.welcome->scope == Scope::View);
+        UPDRAFT_COMPARE(rig.welcome->whyNot, std::string("no-permission"));
     }
 
-    // Two people at one mouse: the one there waits, from the first thing the other does until the session is over.
+    // Control begins when it is taken and ends when it is given back, as often as they like, on every way through the
+    // relay.
+    void controlIsTakenAndGivenBack()
+    {
+        for (const live::Transport via : test::RelayVia::of(false))
+        {
+            Rig rig;
+            rig.viewerVia = { via };
+            rig.takes = false;
+            rig.host.hold = true;
+
+            REQUIRE(rig.startRelay());
+            rig.startHost();
+            rig.startViewer();
+
+            const auto done = [&]
+            {
+                return rig.pictures > 0 && rig.welcome;
+            };
+
+            REQUIRE_MESSAGE(rig.waitFor(done), rig.said());
+            REQUIRE((rig.welcome->scope == Scope::Control && rig.welcome->whyNot.empty()));
+            rig.v->send(InputEvent::key(0x04, true));
+            rig.v->playMacro(R"({"name":"m","steps":[{"key":"a"}]})");
+
+            const auto toldTwice = [&]
+            {
+                return rig.notices.size() == 2;
+            };
+
+            REQUIRE_MESSAGE(rig.waitFor(toldTwice), rig.said());
+            UPDRAFT_COMPARE(rig.notices, (std::vector<std::string>{ "view-only", "view-only" }));
+            REQUIRE((rig.desktop.injected().empty() && rig.desktop.useLocally()));
+
+            for (std::size_t turn = 0; turn < 2; ++turn)
+            {
+                rig.v->control(true);
+
+                const auto taken = [&]
+                {
+                    return rig.controlled.size() == 2 * turn + 1 && rig.controlledThere == rig.controlled &&
+                           !rig.heldThere.empty() && rig.heldThere.back() == LocalInput::Held;
+                };
+
+                REQUIRE_MESSAGE(rig.waitFor(taken), rig.said());
+                REQUIRE((rig.controlled.back() && !rig.desktop.useLocally()));
+                rig.v->send(InputEvent::key(0xE1, true));
+                rig.v->send(InputEvent::press(MouseButton::Left, true));
+
+                const auto holds = [&]
+                {
+                    return !rig.desktop.holdsNothing();
+                };
+
+                REQUIRE(test::Wait::until(holds));
+                rig.v->playMacro(R"({"name":"m","steps":[{"press":"ctrl"},{"wait":60000},{"release":"ctrl"}]})");
+
+                const auto plays = [&]
+                {
+                    return rig.macros.size() > turn && rig.macros.back().running;
+                };
+
+                REQUIRE_MESSAGE(rig.waitFor(plays), rig.said());
+                rig.v->control(false);
+
+                const auto given = [&]
+                {
+                    return rig.controlled.size() == 2 * turn + 2 && rig.controlledThere == rig.controlled &&
+                           rig.heldThere.back() == LocalInput::Free && !rig.macros.back().running;
+                };
+
+                REQUIRE_MESSAGE(rig.waitFor(given), rig.said());
+                REQUIRE((!rig.controlled.back() && rig.desktop.holdsNothing() && rig.desktop.useLocally()));
+
+                const std::size_t before = rig.desktop.injected().size();
+
+                rig.v->send(InputEvent::key(0x04, true));
+                std::this_thread::sleep_for(milliseconds(150));
+                UPDRAFT_COMPARE(rig.desktop.injected().size(), before);
+            }
+
+            REQUIRE((rig.hostEnded.empty() && rig.viewerEnded.empty())); // the session goes on
+        }
+    }
+
+    // A viewer of another make, where the person there allowed only seeing.
+    void onlySeeingCannotBeGotRound()
+    {
+        Rig rig;
+        rig.takes = false;
+        rig.host.scope = Scope::View;
+        rig.host.whyNotControl = "only-see";
+        rig.host.hold = true;
+
+        REQUIRE(rig.startRelay());
+        rig.startHost();
+        rig.startViewer();
+
+        const auto done = [&]
+        {
+            return rig.pictures > 0 && rig.welcome;
+        };
+
+        REQUIRE_MESSAGE(rig.waitFor(done), rig.said());
+        UPDRAFT_COMPARE(rig.welcome->whyNot, std::string("only-see"));
+
+        for (int i = 0; i < 3; ++i)
+        {
+            rig.v->control(true);
+            rig.v->holdLocal(true);
+            rig.v->send(InputEvent::press(MouseButton::Left, true));
+            rig.v->playMacro(R"({"name":"m","steps":[{"key":"a"}]})");
+        }
+
+        const auto answered = [&]
+        {
+            return rig.controlled.size() == 3 && !rig.notices.empty();
+        };
+
+        REQUIRE_MESSAGE(rig.waitFor(answered), rig.said());
+        std::this_thread::sleep_for(milliseconds(300));
+
+        const std::lock_guard guard(rig.lock);
+
+        REQUIRE(std::ranges::count(rig.controlled, true) == 0);
+        REQUIRE((rig.controlledThere.empty() && rig.heldThere.empty() && rig.macros.empty()));
+        REQUIRE((rig.desktop.injected().empty() && rig.desktop.useLocally()));
+    }
+
+    // Two people at one mouse: the one there waits, from the moment the other takes control until the session is over.
     void theirOwnInputWaitsWhileSomebodyControls()
     {
         Rig rig;
         rig.host.hold = true;
+        rig.takes = false;
 
         REQUIRE(rig.startRelay());
         rig.startHost();
@@ -1641,7 +1775,7 @@ public:
                                                          : "cannot";
         };
 
-        rig.v->send(InputEvent::move(0, 0.5, 0.5));
+        rig.v->control(true);
 
         const auto isHeld = [&]
         {
@@ -1812,5 +1946,7 @@ UPDRAFT_CASE(TstDeskSession, overTls)
 UPDRAFT_CASE(TstDeskSession, relaySurvivesGarbage)
 UPDRAFT_CASE(TstDeskSession, macrosPlayInASession)
 UPDRAFT_CASE(TstDeskSession, notAllowedByTheSystem)
+UPDRAFT_CASE(TstDeskSession, controlIsTakenAndGivenBack)
+UPDRAFT_CASE(TstDeskSession, onlySeeingCannotBeGotRound)
 UPDRAFT_CASE(TstDeskSession, theirOwnInputWaitsWhileSomebodyControls)
 UPDRAFT_CASE(TstDeskSession, theirInputComesBackWithoutTheViewer)

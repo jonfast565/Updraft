@@ -54,11 +54,9 @@ bool KmsDesktop::open(Scope scope, std::string* err)
         return false;
     }
 
-    if (scope == Scope::Control && !m_input.open(err))
-    {
-        return false;
-    }
+    std::string why;
 
+    m_noInput = scope == Scope::Control && !m_input.open(&why);
     m_open = true;
     return true;
 }

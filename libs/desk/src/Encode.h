@@ -2,7 +2,7 @@
 // | File:        Encode.h                                                                            |
 // | Description: Writes each kind of screen sharing message as bytes.                                |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Kind.h"
@@ -58,6 +58,10 @@ struct Encode
     std::string operator()(const M::Hold& m) const { return Writer(kHold).u8(m.on).take(); }
 
     std::string operator()(const M::Held& m) const { return Writer(kHeld).u8(std::uint8_t(m.state)).take(); }
+
+    std::string operator()(const M::Control& m) const { return Writer(kControl).u8(m.on).take(); }
+
+    std::string operator()(const M::Controlled& m) const { return Writer(kControlled).u8(m.on).take(); }
 
     std::string operator()(const M::PointerLook& m) const;
 

@@ -3,7 +3,7 @@
 // | Description: One user's desktop: the only way Updraft sees a screen or sends input, live or from |
 // |              a macro.                                                                            |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/desk/Display.h"
@@ -36,12 +36,18 @@ public:
     virtual SessionState sessionState() = 0;
 
     // Gets ready for `scope` after the person allowed it here, and may let the system ask them too (macOS privacy
-    // settings, a Wayland portal), so it can take minutes. False with a reason when it is not allowed.
+    // settings, a Wayland portal), so it can take minutes. False with a reason when the screen may not be seen. Where
+    // it may be seen but not controlled, it opens all the same, and controlRefusal() says why.
     virtual bool open(Scope scope, std::string* err) = 0;
 
     // Why open() said no, as a session ends with it: "no-permission", "declined" (the system's own question),
-    // "no-interaction" (to control), "capture".
+    // "capture".
     virtual std::string refusal() const { return "no-permission"; }
+
+    // After open(Control): why there is no input all the same, as the viewer is told: "no-permission",
+    // "no-interaction",
+    // "control-unsupported"; "" = it can be controlled.
+    virtual std::string controlRefusal() const { return {}; }
 
     virtual void interrupt() {} // makes a waiting open() return
 

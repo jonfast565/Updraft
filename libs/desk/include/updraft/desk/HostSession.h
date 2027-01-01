@@ -1,10 +1,10 @@
 // +--------------------------------------------------------------------------------------------------+
 // | File:        HostSession.h                                                                       |
 // | Description: The machine's side of one session: it proves which machine it is, shows the screen  |
-// |              to the holder of the grant's key, and lets input through only when the grant and    |
-// |              the owner both say control.                                                         |
+// |              to the holder of the grant's key, and lets input through only while the viewer has  |
+// |              taken control, which the grant, the owner and the person there must all allow.      |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/ThreadHandle.h"
@@ -23,18 +23,19 @@
 #include <memory>
 #include <mutex>
 #include <optional>
-#include <set>
 #include <string>
 
 namespace updraft::desk
 {
 
+class ControlTurn;
 class PictureSender;
 class PointerFeed;
 class SessionMacro;
 
 // The machine's side of one session: it proves which machine it is, shows the screen to the holder of the grant's key,
-// and lets input through only when the grant and the owner both say control. Whatever ends it, held keys and buttons
+// and lets input through only while the viewer has taken control, which the grant, the owner and the person there
+// must all allow. Whatever ends it, held keys and buttons
 // are released first. Everything runs on its own threads; events come on them too.
 class UPDRAFT_DESK_EXPORT HostSession
 {
@@ -44,11 +45,12 @@ public:
         std::string session;
         std::string viewerKey;
         std::string machineId;
-        Scope scope = Scope::View; // the grant's; the agent already checked it against the owner's settings
-        bool macros = false;       // the owner allows macros (they also need Control)
+        Scope scope = Scope::View; // Control: the viewer may take it, at any time; all who have a say agreed
+        std::string whyNotControl = "view-only"; // else what the viewer is told
+        bool macros = false;                     // the owner allows macros (they also need Control)
         int maxFps = 60;
         bool hold =
-            // from the viewer's first input on, the person's own mouse and keyboard do nothing (Desktop::holdLocal)
+            // while the viewer has control, the person's own mouse and keyboard do nothing (Desktop::holdLocal)
             false;
         bool unattended = false; // goes on at the sign-in screen, a locked screen and the system's own prompts
         std::function<void()>
@@ -74,6 +76,7 @@ public:
         int keys = 0;
         int clicks = 0;
         int characters = 0;
+        int controlled = 0; // seconds of it that the viewer had control
         std::uint32_t frames = 0;
     };
 
@@ -82,6 +85,7 @@ public:
         std::function<void()> live;                              // the viewer proved it holds the key
         std::function<void(const MacroPlayer::Progress&)> macro; // a macro the viewer plays in the session
         std::function<void(LocalInput)> held;                    // the person's own mouse and keyboard, at each change
+        std::function<void(bool)> controlled;                    // the viewer took control, or gave it back
         std::function<void(const Summary&)> ended;               // once, unless the session is destroyed first
     };
 
@@ -116,9 +120,7 @@ private:
     void loop();
     void finish();
     bool tick(Clock::time_point now);                                   // the limits; false when the session is over
-    void holdLocal();                                                   // as long as somebody controls it and is there
     bool stillThere(SessionState s, bool letGo, Clock::time_point now); // ends it where it may not go on
-    bool attends(const InputEvent& e); // it was the last key of Ctrl+Alt+Del, and the system has been asked
 
     bool linkFull() const { return m_link->queued() > 4 * Messages::kChunk; } // pictures wait here, not in the network
 
@@ -135,8 +137,8 @@ private:
     void on(const Messages::Bye&);
     void on(const Messages::Moves& m);
     void on(const Messages::Pace& m);
-
-    void on(const Messages::Hold& m) { m_holdWish = m.on; }
+    void on(const Messages::Hold& m);
+    void on(const Messages::Control& m);
 
     template <class T>
     void on(const T&)
@@ -156,6 +158,7 @@ private:
     void answer(const Wire::Any& m); // to something the viewer sent; left out when it does not take what it asks for
     bool usable();                   // the screen may be shown and controlled at this moment
     void welcome();
+    void count(const InputEvent& e); // for the summary
     void makeMacro();
     void tellMacro(const MacroPlayer::Progress& p);
 
@@ -167,12 +170,6 @@ private:
     std::string m_transcript;
     std::string m_code;
     Identity m_identity;
-
-    // the viewer did something; and wants the person's own input held
-    std::atomic<bool> m_controls{ false };
-    std::atomic<bool> m_holdWish{ true };
-    LocalInput m_holds = LocalInput::Free; // the session's thread, as the next
-    bool m_holding = false;
 
     std::mutex m_sendLock; // the channel's order is the network's order
     std::optional<Handshake::Keys> m_secure;
@@ -192,17 +189,16 @@ private:
     Clock::time_point m_heard{};
     Clock::time_point m_checked{};
     Clock::time_point m_knownAt{};
-    std::set<std::uint16_t> m_down; // the link's thread: which keys are held, for attends()
-    bool m_released = false;        // because the viewer went quiet
-    bool m_owesRelease = false;     // the session's thread: let go of everything once the desktop is back
+    bool m_released = false;    // because the viewer went quiet
+    bool m_owesRelease = false; // the session's thread: let go of everything once the desktop is back
     Summary m_summary;
 
     std::unique_ptr<Showing> m_showing;
     std::unique_ptr<PictureSender> m_pictures;
     std::unique_ptr<PointerFeed> m_pointer; // its calls need m_lock
+    std::unique_ptr<ControlTurn> m_turn;
     std::unique_ptr<SessionMacro> m_macro;
     std::atomic<bool> m_silent{ false };
-    std::atomic<bool> m_toldViewOnly{ false };
     base::ThreadHandle m_thread;
 };
 

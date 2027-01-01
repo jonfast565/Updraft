@@ -4,7 +4,7 @@
 // |              command), waits for the machine and the person at it, then shows and, when allowed, |
 // |              controls it.                                                                        |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/desk/MacroRecorder.h"
@@ -31,14 +31,13 @@ class UPDRAFT_SESSION_UI_EXPORT DesktopDesk : public SessionDesk
     QML_UNCREATABLE("made by SessionWindows")
     Q_PROPERTY(updraft::fleet_ui::DeskPane* pane READ pane CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::MacroForm* macro READ macro CONSTANT FINAL)
-    Q_PROPERTY(bool control READ control WRITE setControl NOTIFY changed
-                   FINAL)                                   // what to ask for: to see it, or control it too
     Q_PROPERTY(QString code READ code NOTIFY changed FINAL) // the banner there shows the same
     Q_PROPERTY(QString stats READ stats NOTIFY statsChanged FINAL)
     Q_PROPERTY(QStringList displays READ displays NOTIFY changed FINAL)
     Q_PROPERTY(int display READ display NOTIFY changed FINAL)
-    Q_PROPERTY(bool acts READ acts NOTIFY changed FINAL)          // what is done here is done there
-    Q_PROPERTY(bool attends READ attends NOTIFY changed FINAL)    // Ctrl+Alt+Del can be pressed there
+    Q_PROPERTY(bool acts READ acts NOTIFY changed FINAL) // control is taken: what is done here is done there
+    Q_PROPERTY(QString whyNotControl READ whyNotControl NOTIFY changed FINAL) // why it can't be taken
+    Q_PROPERTY(bool attends READ attends NOTIFY changed FINAL)                // Ctrl+Alt+Del can be pressed there
     Q_PROPERTY(QString holdAct READ holdAct NOTIFY changed FINAL) // a button's; "" = there is nothing to say yet
     Q_PROPERTY(QString whyNotHold READ whyNotHold NOTIFY changed FINAL)
     Q_PROPERTY(bool watched READ watched WRITE setWatched FINAL) // the window is there to be seen
@@ -54,15 +53,10 @@ public:
                 QObject* parent = nullptr);
     ~DesktopDesk() override;
     static constexpr auto kLighter = "desk/lighter"; // the setting: less data, off unless somebody turned it on
-    static QString reasonText(const QString& code);  // why it did not start, or how it ended
 
     DeskPane* pane() { return &m_pane; }
 
     MacroForm* macro() { return &m_macro; }
-
-    bool control() const { return m_askControl; }
-
-    void setControl(bool on);
 
     QString code() const { return m_code; }
 
@@ -74,7 +68,9 @@ public:
 
     bool live() const override { return m_live; }
 
-    bool acts() const { return m_live && m_canControl && verified(); }
+    bool acts() const { return m_live && m_controls && verified(); }
+
+    QString whyNotControl() const;
 
     bool attends() const { return acts() && m_backend == "windows-system"; }
 
@@ -95,6 +91,7 @@ public:
     void setWatched(bool on);
 
     Q_INVOKABLE void select(int display);
+    Q_INVOKABLE void toggleControl(); // takes it, or gives it back
     Q_INVOKABLE void pressAttention();
     Q_INVOKABLE void toggleHold(); // the person's own mouse and keyboard there
     QString holdAct() const;
@@ -129,6 +126,7 @@ private:
 
     desk::ViewerSession::Events events();
     void addInputEvents(desk::ViewerSession::Events* events, int turn); // the pointer, macros, who holds the input
+    void onControlled(bool on);
     void onWelcome(const desk::Messages::Welcome& w);
     void onPicture(const desk::ViewerSession::Shown& s); // on the session's thread
     void showPicture();
@@ -152,9 +150,9 @@ private:
     int m_display = 0;
     std::string m_backend;
     std::optional<desk::LocalInput> m_held; // as the machine says; nothing until something was done there
-    bool m_askControl = false;
+    std::string m_whyNot;                   // control can't be taken, as the machine says
     bool m_live = false;
-    bool m_canControl = false;
+    bool m_controls = false;
     bool m_macrosAllowed = false;
     bool m_playing = false;
     bool m_lighter = false;

@@ -221,6 +221,16 @@ void DeskHelper::runSession()
         later(turn);
     };
 
+    e.controlled = [this](bool on)
+    {
+        const auto turn = [this, on]
+        {
+            m_client.controls(m_offer->command.id, on);
+        };
+
+        later(turn);
+    };
+
     e.ended = [this](const desk::HostSession::Summary& s)
     {
         auto turn = [this, s]
@@ -239,7 +249,7 @@ void DeskHelper::runSession()
         {
             const auto turn = [this]
             {
-                ended({ "failed", 0, 0, 0, 0, 0 });
+                ended({ "failed" });
             };
 
             return later(turn);

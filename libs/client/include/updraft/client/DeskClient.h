@@ -2,7 +2,7 @@
 // | File:        DeskClient.h                                                                        |
 // | Description: The tray app's side of the agent's desktop socket (agent::DeskBroker).              |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
@@ -70,8 +70,10 @@ public:
     void endShared() { call("deskEnd", base::Json(base::Json::Object{}), {}); }
 
     void answer(const std::string& id, bool allow, const std::string& why, Done done);
+    void allowSeeing(const std::string& id, Done done); // and not controlling
     void sign(const std::string& id, const std::string& hostKey, const std::string& code, Done done);
     void started(const std::string& id);
+    void controls(const std::string& id, bool on); // the viewer took control, or gave it back
 
     void pressAttention() { call("deskAttention", base::Json(base::Json::Object{}), {}); } // a helper's: Ctrl+Alt+Del
 

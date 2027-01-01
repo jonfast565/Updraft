@@ -12,7 +12,8 @@ QString DeskConsent::questionText(const Ask& a)
         return tr("Let the macro “%1” run on this computer?").arg(a.macro);
     }
 
-    return a.control ? tr("Let someone see and control this screen?") : tr("Let someone see this screen?");
+    return a.control ? tr("Let someone see this screen, and control it when they want to?")
+                     : tr("Let someone see this screen?");
 }
 
 // Who asks, no more surely than it is known.
@@ -47,8 +48,9 @@ QString DeskConsent::detailText(const Ask& a)
 
         if (a.control)
         {
-            lines << (a.holds ? tr("They can also move the mouse and type. Yours may be locked meanwhile.")
-                              : tr("They can also move the mouse and type."));
+            lines << (a.holds
+                          ? tr("When they take control they move the mouse and type. Yours may be locked meanwhile.")
+                          : tr("When they take control they move the mouse and type."));
         }
 
         lines << (a.holds ? tr("A banner stays on screen all the time. Press End in it, or Esc three times, to stop.")
@@ -71,7 +73,8 @@ DeskConsent::DeskConsent(const Ask& ask, int answerSeconds, QObject* parent)
       m_title(ask.macro.isEmpty() ? tr("Share your screen?") : tr("Let a macro run?")),
       m_question(questionText(ask)),
       m_details(detailText(ask)),
-      m_left(answerSeconds)
+      m_left(answerSeconds),
+      m_mayNarrow(ask.control && ask.macro.isEmpty())
 {
     make("DeskConsentView", "notice");
     window()->setProperty("_q_showWithoutActivating", false); // it waits for an answer

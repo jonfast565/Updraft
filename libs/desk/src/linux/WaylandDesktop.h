@@ -3,7 +3,7 @@
 // | Description: Linux: shares a Wayland session through the desktop's portal, with its own dialog   |
 // |              for consent.                                                                        |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "LinuxSession.h"
@@ -45,6 +45,8 @@ public:
     SessionState sessionState() override { return m_session.state(); }
 
     std::string refusal() const override { return m_refusal; }
+
+    std::string controlRefusal() const override { return m_noInput; }
 
     // The desktop's own dialog comes up here, unless it gave a token that lets it be skipped.
     bool open(Scope scope, std::string* err) override;
@@ -133,7 +135,8 @@ private:
     std::unique_ptr<EisInput> m_eis;
 #endif
 
-    std::string m_refusal = "no-permission"; // of the last open(), whose thread reads it
+    std::string m_refusal = "no-permission"; // of the last open(), whose thread reads it, as the next
+    std::string m_noInput;
     const PortalFacts m_facts;
     TokenStore m_tokens;
     LinuxSession m_session;

@@ -53,6 +53,11 @@ std::string DeskEnding::Counts::text() const
         out += ", " + plural(seconds, "second");
     }
 
+    if (controlled > 0)
+    {
+        out += ", controlled for " + plural(controlled, "second");
+    }
+
     if (characters > 0)
     {
         out += ", typed " + plural(characters, "character");

@@ -9,6 +9,7 @@ You can use a command line on a machine, or see and control its screen. Both are
 3. Choose how long, and approve with your key.
 4. If nobody has vouched for the machine yet, compare the fingerprint you are shown with the one read on the machine itself.
 5. Wait for the machine. For the screen, the person there is asked first.
+6. On the screen you begin by looking. Press **Take control** to use its mouse and keyboard, and **Give back control** when you are done.
 
 Press **End…** when you are done.
 
@@ -17,6 +18,10 @@ Press **End…** when you are done.
 ### Does the person there notice?
 
 Yes. They are asked first, unless the settings say otherwise, and a banner stays on their screen the whole time. They can end it at once: by pressing Esc three times while you control it.
+
+### Take control is grey
+
+The machine's settings allow only seeing, the person there chose **Only see**, or its system doesn't allow more. Point at the button to read which.
 
 ### Their mouse doesn't work
 

@@ -3,7 +3,7 @@
 // | Description: How a desktop session or macro can end: the outcome that is reported, and the words |
 // |              for the history.                                                                    |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet/Export.h"
@@ -32,7 +32,8 @@ struct UPDRAFT_FLEET_EXPORT DeskEnding
         std::int64_t characters = 0;
         std::int64_t keys = 0;
         std::int64_t clicks = 0;
-        std::string text() const; // ", 184 seconds, 41 key presses, 12 clicks"
+        std::int64_t controlled = 0; // seconds of it with control
+        std::string text() const;    // ", 184 seconds, controlled for 60 seconds, 41 key presses, 12 clicks"
     };
 
     static std::string plural(std::int64_t n, const std::string& one)

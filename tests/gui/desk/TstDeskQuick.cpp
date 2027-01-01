@@ -22,6 +22,7 @@
 #include "updraft/model/KeyFingerprint.h"
 #include "updraft/model/Signature.h"
 #include "updraft/session_ui/DeskItem.h"
+#include "updraft/session_ui/DeskReasons.h"
 #include "updraft/session_ui/DesktopDesk.h"
 #include "updraft/ui/DeskController.h"
 #include "updraft/ui/QuitSignals.h"
@@ -35,6 +36,7 @@
 
 using namespace updraft;
 using desk::TestDesktop;
+using fleet_ui::DeskReasons;
 using fleet_ui::DesktopDesk;
 using fleet_ui::MacroForm;
 using test::QuickLook;
@@ -67,7 +69,7 @@ public:
 
         const QString tip = "Prepare a Linux desktop for remote control";
 
-        REQUIRE(DesktopDesk::reasonText("view-unsupported").contains(tip));
+        REQUIRE(DeskReasons::text("view-unsupported").contains(tip));
 
         // The machine says so by itself: the server turns the request away, or the button is off already.
         const std::string machine = rig.agent->engine().machineId();
@@ -86,7 +88,7 @@ public:
 
         if (rig.desk()->whyNot().isEmpty())
         {
-            rig.ask(true);
+            rig.ask();
             UPDRAFT_TRY(rig.desk()->problem().contains(tip), 10000);
         }
         else
@@ -116,9 +118,11 @@ public:
 
             Rig rig(kAll);
 
-            rig.ask(true);
+            rig.ask();
             rig.consent(true);
             UPDRAFT_TRY(rig.desk()->live() && rig.pane()->hasPicture(), 10000);
+            REQUIRE(!shown(rig)); // not for somebody who only looks
+            rig.take();
             UPDRAFT_COMPARE(shown(rig), helper);
 
             if (!helper)
@@ -155,9 +159,10 @@ public:
 
         UPDRAFT_COMPARE(QuickLook::unnamed(window), QString());
         QuickLook::snapBoth(window, "session-20-desktop-ask");
-        rig.ask(true);
+        rig.ask();
         UPDRAFT_TRY(rig.tray->consent() != nullptr, 10000);
-        UPDRAFT_COMPARE(rig.tray->consent()->question(), QString("Let someone see and control this screen?"));
+        UPDRAFT_COMPARE(rig.tray->consent()->question(),
+                        QString("Let someone see this screen, and control it when they want to?"));
         REQUIRE_MESSAGE(
             rig.tray->consent()->details().startsWith("Asked by Alex from IT. This computer checked their signature."),
             qPrintable(rig.tray->consent()->details()));
@@ -170,8 +175,17 @@ public:
                     5000); // the machine may ask before this console has joined
         rig.consent(true);
         UPDRAFT_TRY(rig.desk()->live() && rig.pane()->hasPicture(), 10000);
-        UPDRAFT_TRY(rig.tray->banner() && rig.tray->banner()->text() == "Alex from IT sees and controls this screen",
-                    5000);
+        UPDRAFT_TRY(rig.tray->banner() && rig.tray->banner()->text() == "Alex from IT sees this screen", 5000);
+        REQUIRE((!rig.desk()->capturing() && rig.c->text("hint").startsWith("You see the screen. Take control")));
+        UPDRAFT_COMPARE(rig.c->text("control"), QString("Take control"));
+        rig.clickScreen();
+        rig.key(Qt::Key_A);
+        test::Wait::wait(300);
+        REQUIRE(rig.screen.injected().empty());
+        QuickLook::snapBoth(window, "session-20-desktop-seeing");
+        rig.take();
+        UPDRAFT_COMPARE(rig.c->text("control"), QString("Give back control"));
+        UPDRAFT_TRY(rig.tray->banner()->text() == "Alex from IT sees and controls this screen", 5000);
         UPDRAFT_COMPARE(rig.c->text("code"), rig.tray->banner()->code());
         UPDRAFT_COMPARE(rig.desk()->displays().size(), 2);
         UPDRAFT_COMPARE(QuickLook::unnamed(rig.tray->banner()->window()), QString());
@@ -221,7 +235,7 @@ public:
         UPDRAFT_TRY(rig.c->text("stats").contains("fps"), 5000);
         rig.desk()->macro()->load(
             macro(R"({"name":"Save","steps":[{"key":"ctrl+s"},{"wait":300},{"text":"licence"}]})"));
-        REQUIRE(rig.c->click("macros"));
+        REQUIRE(rig.c->click("macrosTool"));
         REQUIRE(rig.c->text("macroLength").startsWith("3 steps"));
         rig.desk()->macro()->setChosen(rig.desk()->macro()->steps()->rows()[0].value("key").toString());
         UPDRAFT_COMPARE(QuickLook::unnamed(window), QString());
@@ -235,11 +249,12 @@ public:
         UPDRAFT_TRY(!rig.desk()->live(), 5000);
         REQUIRE((rig.screen.holdsNothing() && !rig.screen.capturing()));
         UPDRAFT_TRY(rig.tray->banner() == nullptr, 5000);
-        UPDRAFT_COMPARE(rig.c->text("problemText"), DesktopDesk::reasonText("ended-here"));
+        UPDRAFT_COMPARE(rig.c->text("problemText"), DeskReasons::text("ended-here"));
         UPDRAFT_TRY(rig.history().find("someone at this machine ended it") != std::string::npos, 5000);
 
         const std::string history = rig.history();
 
+        REQUIRE_MESSAGE(history.find("Alex from IT: took control") != std::string::npos, history);
         REQUIRE_MESSAGE(history.find("Alex from IT: started (see and control this screen), allowed at this machine") !=
                             std::string::npos,
                         history);
@@ -253,14 +268,14 @@ public:
         Rig rig(kAll);
         QQuickWindow* window = rig.c->w();
 
-        rig.ask(true);
+        rig.ask();
         UPDRAFT_TRY(rig.tray->consent() != nullptr, 10000);
         REQUIRE((rig.tray->consent()->details().contains("Esc three times") &&
                  rig.tray->consent()->details().contains("locked")));
         rig.consent(true);
         UPDRAFT_TRY(rig.desk()->live() && rig.pane()->hasPicture(), 10000);
-        REQUIRE((!rig.c->shown("hold") && rig.screen.useLocally())); // nothing was done yet
-        rig.clickScreen();
+        REQUIRE((!rig.c->shown("hold") && rig.screen.useLocally())); // they only look so far
+        rig.take();
         UPDRAFT_TRY(rig.c->shown("hold") && rig.c->text("hold") == "Unlock their input", 10000);
         REQUIRE(!rig.screen.useLocally());
         UPDRAFT_TRY(
@@ -287,16 +302,16 @@ public:
 
         REQUIRE(rig.screen.useLocally());
         UPDRAFT_TRY(!rig.desk()->live(), 5000);
-        UPDRAFT_COMPARE(rig.c->text("problemText"), DesktopDesk::reasonText("ended-here"));
+        UPDRAFT_COMPARE(rig.c->text("problemText"), DeskReasons::text("ended-here"));
         REQUIRE(rig.screen.holdsNothing());
 
         Rig other(kAll); // a system that can't
 
         other.screen.cannotHold();
-        other.ask(true);
+        other.ask();
         other.consent(true);
         UPDRAFT_TRY(other.desk()->live() && other.pane()->hasPicture(), 10000);
-        other.clickScreen();
+        other.take();
         UPDRAFT_TRY(other.c->shown("hold"), 10000);
         REQUIRE((!QuickLook::enabled(other.c->w(), "hold") && other.desk()->whyNotHold().contains("can't be locked")));
         UPDRAFT_COMPARE(other.tray->banner()->text(), QString("Alex from IT sees and controls this screen"));
@@ -306,32 +321,79 @@ public:
     {
         Rig rig(R"({"enabled":true})");
 
-        rig.ask(true);
-        UPDRAFT_TRY(rig.c->problem() == DesktopDesk::reasonText("control-off"), 15000);
-        REQUIRE(rig.tray->consent() == nullptr);
-        rig.ask(false);
+        rig.ask();
+        UPDRAFT_TRY(rig.tray->consent() != nullptr, 10000);
+        UPDRAFT_COMPARE(rig.tray->consent()->question(), QString("Let someone see this screen?"));
+        REQUIRE(!rig.tray->consent()->mayNarrow()); // it is all they may
+        REQUIRE(!QuickLook::item(rig.tray->consent()->window(), "allowSeeing"));
         rig.consent(false);
-        UPDRAFT_TRY(rig.c->problem() == DesktopDesk::reasonText("denied"), 15000);
+        UPDRAFT_TRY(rig.c->problem() == DeskReasons::text("denied"), 15000);
         REQUIRE(rig.tray->banner() == nullptr);
-        rig.live(false);
+        rig.live(true);
+        REQUIRE((!QuickLook::enabled(rig.c->w(), "control") &&
+                 rig.desk()->whyNotControl() == DeskReasons::text("control-off")));
+        QuickLook::snapBoth(rig.c->w(), "session-27-desktop-only-seeing");
         rig.clickScreen();
         rig.key(Qt::Key_A);
         test::Wait::wait(200);
         REQUIRE(rig.screen.injected().empty());
-        REQUIRE(rig.c->text("hint").startsWith("You see the screen."));
-        REQUIRE(rig.c->click("macros"));
+        UPDRAFT_COMPARE(rig.c->text("hint"), DeskReasons::text("control-off"));
+        REQUIRE(rig.c->click("macrosTool"));
         REQUIRE((!QuickLook::enabled(rig.c->w(), "play") && !QuickLook::enabled(rig.c->w(), "record")));
-        UPDRAFT_COMPARE(rig.c->text("recordWhy"), QString("This session does not control the screen."));
+        UPDRAFT_COMPARE(rig.c->text("recordWhy"), DeskReasons::text("control-off"));
         REQUIRE(rig.c->click("end"));
         UPDRAFT_COMPARE(rig.desk()->sure()->title(), QString("End the session?"));
         rig.c->answer(true);
-        UPDRAFT_TRY(rig.c->problem() == DesktopDesk::reasonText("ended-by-viewer"), 5000);
+        UPDRAFT_TRY(rig.c->problem() == DeskReasons::text("ended-by-viewer"), 5000);
         UPDRAFT_TRY(rig.tray->banner() == nullptr, 5000);
 
         const std::string history = rig.history();
 
-        REQUIRE_MESSAGE(history.find("refused (control-off)") != std::string::npos, history);
         REQUIRE_MESSAGE(history.find("it was refused at this machine") != std::string::npos, history);
+    }
+
+    // Once at the start, and then as often as they like; whoever sits there sees each change.
+    void controlIsTakenAndGivenBack()
+    {
+        Rig rig(kAll);
+
+        rig.live(true);
+        QTest::keyPress(rig.c->w(), Qt::Key_Shift);
+        UPDRAFT_TRY(!rig.screen.holdsNothing() && !rig.screen.useLocally(), 5000);
+        REQUIRE(rig.c->click("control"));
+        UPDRAFT_TRY(!rig.desk()->acts() && rig.screen.holdsNothing() && rig.screen.useLocally(), 5000);
+        UPDRAFT_TRY(rig.tray->banner()->text() == "Alex from IT sees this screen", 5000);
+        REQUIRE((!rig.c->shown("hold") && !rig.desk()->capturing()));
+
+        const std::size_t before = rig.screen.injected().size();
+
+        rig.clickScreen();
+        rig.key(Qt::Key_A);
+        test::Wait::wait(300);
+        UPDRAFT_COMPARE(rig.screen.injected().size(), before);
+        rig.take();
+        REQUIRE(rig.tray->consent() == nullptr); // no second question
+        rig.key(Qt::Key_A);
+        UPDRAFT_TRY(rig.screen.injected().size() > before, 5000);
+        UPDRAFT_TRY(rig.history().find("gave control back") != std::string::npos, 5000);
+    }
+
+    void thePersonThereAllowsOnlySeeing()
+    {
+        Rig rig(kAll);
+
+        rig.ask();
+        rig.consent("allowSeeing");
+        UPDRAFT_TRY(rig.desk()->live() && rig.pane()->hasPicture(), 10000);
+        REQUIRE(!QuickLook::enabled(rig.c->w(), "control"));
+        UPDRAFT_COMPARE(rig.desk()->whyNotControl(), DeskReasons::text("only-see"));
+        rig.desk()->toggleControl();
+        rig.clickScreen();
+        rig.key(Qt::Key_A);
+        test::Wait::wait(300);
+        REQUIRE((rig.screen.injected().empty() && rig.screen.useLocally()));
+        UPDRAFT_COMPARE(rig.tray->banner()->text(), QString("Alex from IT sees this screen"));
+        UPDRAFT_TRY(rig.history().find("started (see this screen)") != std::string::npos, 5000);
     }
 
     void aMachineWithAnotherKeyIsNotAsked()
@@ -341,7 +403,7 @@ public:
         rig.poll.stop();
         test::TestMachines::swapKey(*rig.server, rig.c->machine.toStdString(),
                                     base::Crypto::generateKeyPair().publicKey);
-        rig.ask(false);
+        rig.ask();
         UPDRAFT_TRY(rig.c->shown("problemText"), 15000);
         REQUIRE_MESSAGE(rig.c->problem().contains("does not follow from the one"), qPrintable(rig.c->problem()));
         REQUIRE((!rig.c->shown("verify") && !rig.pane()->hasPicture() && rig.tray->consent() == nullptr &&
@@ -353,7 +415,7 @@ public:
     {
         Rig rig(R"({"enabled":true,"ask":false})");
 
-        rig.ask(false);
+        rig.ask();
         UPDRAFT_TRY(rig.desk()->live(), 15000);
         REQUIRE((rig.tray->consent() == nullptr && !rig.c->shown("verify")));
         UPDRAFT_TRY(rig.tray->banner() && rig.tray->banner()->isVisible(), 3000); // up even without asking
@@ -457,7 +519,7 @@ public:
         Rig rig(kAll);
 
         rig.live(true);
-        REQUIRE(rig.c->click("macros"));
+        REQUIRE(rig.c->click("macrosTool"));
         UPDRAFT_COMPARE(rig.c->text("record"), QString("Record"));
         REQUIRE(rig.c->click("record"));
         UPDRAFT_TRY(rig.item()->hasActiveFocus(), 3000);
@@ -542,11 +604,11 @@ public:
     {
         Rig rig(kAll, true, true, false);
 
-        rig.ask(true);
+        rig.ask();
         rig.consent(true);
         UPDRAFT_TRY(rig.c->shown("verify"), 10000); // when the codes differ
         REQUIRE(rig.c->click("differ"));
-        UPDRAFT_COMPARE(rig.c->problem(), DesktopDesk::reasonText("codes-differ"));
+        UPDRAFT_COMPARE(rig.c->problem(), DeskReasons::text("codes-differ"));
         UPDRAFT_TRY(rig.tray->banner() == nullptr && !rig.desk()->live(), 5000);
         REQUIRE(!rig.c->vouched());
 
@@ -559,7 +621,7 @@ public:
         REQUIRE_MESSAGE((text.startsWith("Nobody has vouched for this machine.") && text.contains(code) &&
                          text.contains(QString::fromStdString(KeyFingerprint::of(rig.key())))),
                         qPrintable(text));
-        REQUIRE(rig.c->click("macros"));
+        REQUIRE(rig.c->click("macrosTool"));
         REQUIRE((!rig.desk()->capturing() && !QuickLook::enabled(rig.c->w(), "record") &&
                  rig.c->text("recordWhy") == "Compare the codes first."));
         UPDRAFT_COMPARE(QuickLook::unnamed(rig.c->w()), QString());
@@ -571,7 +633,7 @@ public:
         REQUIRE(rig.c->click("match"));
         REQUIRE((!rig.c->shown("verify") && rig.desk()->verified()));
         UPDRAFT_TRY(rig.c->vouched(), 5000); // and nobody else has to compare it
-        UPDRAFT_TRY(rig.item()->hasActiveFocus(), 3000);
+        rig.take();
         rig.key(Qt::Key_A);
         UPDRAFT_TRY(!rig.screen.injected().empty(), 5000);
     }
@@ -634,7 +696,7 @@ public:
     {
         Rig rig(kAll, false);
 
-        rig.ask(false);
+        rig.ask();
         UPDRAFT_TRY(rig.c->problem().contains("--desk"), 10000);
     }
 
@@ -823,7 +885,7 @@ public:
     {
         Rig rig(R"({"enabled":true,"ask":false})", true, false);
 
-        rig.ask(false);
+        rig.ask();
         UPDRAFT_TRY(rig.tray->consent() != nullptr, 10000);
         REQUIRE(rig.tray->consent()->details().startsWith("Asked by a program running under your account"));
 
@@ -843,7 +905,7 @@ public:
         QuickLook::snapBoth(rig.tray->consent()->window(), "desk-5-consent-own-account");
         REQUIRE(!rig.screen.capturing());
         rig.consent(false);
-        UPDRAFT_TRY(rig.c->problem() == DesktopDesk::reasonText("denied"), 15000);
+        UPDRAFT_TRY(rig.c->problem() == DeskReasons::text("denied"), 15000);
     }
 
     void aFakeAgentGetsNothingWithoutThePerson()
@@ -1100,6 +1162,8 @@ UPDRAFT_CASE(TstDeskQuick, aDesktopThatIsPreparedLater)
 UPDRAFT_CASE(TstDeskQuick, theKeysOnlyAServiceMayPress)
 UPDRAFT_CASE(TstDeskQuick, aControlSessionFromAskingToEnd)
 UPDRAFT_CASE(TstDeskQuick, viewOnlyDeniedAndOwnersRefusal)
+UPDRAFT_CASE(TstDeskQuick, controlIsTakenAndGivenBack)
+UPDRAFT_CASE(TstDeskQuick, thePersonThereAllowsOnlySeeing)
 UPDRAFT_CASE(TstDeskQuick, aMachineWithAnotherKeyIsNotAsked)
 UPDRAFT_CASE(TstDeskQuick, withoutAskingIsWrittenDown)
 UPDRAFT_CASE(TstDeskQuick, aSentMacroAsksPausesAndEnds)

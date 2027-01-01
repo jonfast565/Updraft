@@ -3,7 +3,7 @@
 // | Description: Haiku: captures the screen and puts in the remote person's keyboard and mouse       |
 // |              input.                                                                              |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "InputPost.h"
@@ -40,6 +40,8 @@ public:
 
     bool open(Scope scope, std::string* err) override;
 
+    std::string controlRefusal() const override { return m_noInput ? "control-unsupported" : ""; }
+
     void close() override
     {
         stopCapture();
@@ -73,6 +75,7 @@ private:
     std::mutex m_lock;
     HeldInput m_held;
     std::atomic<bool> m_open{ false };
+    std::atomic<bool> m_noInput{ false }; // of the last open()
     std::atomic<bool> m_capturing{ false };
     base::ThreadHandle m_thread;
     EndedFn m_ended;

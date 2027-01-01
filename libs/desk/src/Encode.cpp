@@ -62,6 +62,7 @@ std::string Encode::operator()(const M::Welcome& m) const
 
     writer.u8(m.scope == Scope::Control)
         .u8(m.macros)
+        .text(m.whyNot)
         .u32(m.seconds)
         .u8(std::uint8_t(m.display))
         .text(m.backend)

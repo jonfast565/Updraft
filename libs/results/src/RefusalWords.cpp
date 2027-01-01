@@ -122,10 +122,6 @@ std::string RefusalWords::of(const std::string& code)
             "screen sharing is off there"
         },
         {
-            "control-off",
-            "controlling the screen is off there"
-        },
-        {
             "macros-off",
             "macros are off there"
         },

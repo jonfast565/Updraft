@@ -14,7 +14,8 @@ desk::HostSession::Options OfferedSession::options(const client::DeskOffer& offe
     desk::HostSession::Options options;
     options.session = grant.session;
     options.viewerKey = grant.viewerKey;
-    options.scope = grant.scope;
+    options.scope = offer.control() ? desk::Scope::Control : desk::Scope::View;
+    options.whyNotControl = offer.whyNotControl;
     options.macros = offer.macros;
     options.maxFps = offer.fps;
     options.hold = offer.hold;
@@ -48,7 +49,8 @@ Json OfferedSession::summary(const desk::HostSession::Summary& s)
         .set("seconds", s.seconds)
         .set("keys", s.keys)
         .set("clicks", s.clicks)
-        .set("characters", s.characters);
+        .set("characters", s.characters)
+        .set("controlled", s.controlled);
 }
 
 } // namespace updraft::desk_helper

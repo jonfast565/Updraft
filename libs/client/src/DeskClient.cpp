@@ -163,6 +163,20 @@ void DeskClient::answer(const std::string& id, bool allow, const std::string& wh
     call("deskAnswer", json.set("id", id).set("allow", allow).set("why", why), std::move(done));
 }
 
+void DeskClient::allowSeeing(const std::string& id, Done done)
+{
+    Json json;
+
+    call("deskAnswer", json.set("id", id).set("allow", true).set("control", false), std::move(done));
+}
+
+void DeskClient::controls(const std::string& id, bool on)
+{
+    Json json;
+
+    call("deskNow", json.set("id", id).set("controls", on), {});
+}
+
 void DeskClient::sign(const std::string& id, const std::string& hostKey, const std::string& code, Done done)
 {
     Json json;

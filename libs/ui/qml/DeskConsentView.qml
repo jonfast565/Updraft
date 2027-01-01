@@ -24,6 +24,12 @@ UNotice {
         onClicked: view.notice.deny()
     }
     UButton {
+        objectName: "allowSeeing"
+        visible: view.notice.mayNarrow
+        text: qsTr("Only see")
+        onClicked: view.notice.allowSeeing()
+    }
+    UButton {
         objectName: "allow"
         text: qsTr("Allow")
         onClicked: view.notice.allow()

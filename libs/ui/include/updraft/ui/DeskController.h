@@ -4,7 +4,7 @@
 // |              them, keeps the banner up for as long as anything runs, and does the work the agent |
 // |              cannot.                                                                             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/client/DeskClient.h"
@@ -75,7 +75,7 @@ private:
     void begin(client::DeskClient* from, const base::Json& offer);
     void ask();
     void refuse(const std::string& why);
-    void allow();
+    void allow(bool onlySeeing = false);
     void runSession();
     void runMacro();
     void showBanner(const QString& text);
@@ -105,6 +105,7 @@ private:
     client::DeskClient* m_shared = nullptr; // whose helper shows this screen; the banner is for that then
     client::DeskClient* m_from = nullptr;   // who offered m_offer
     std::optional<client::DeskOffer> m_offer;
+    bool m_controlled = false;    // the viewer has control now
     bool m_held = false;          // the person's own mouse and keyboard, by the session
     int m_turn = 0;               // counts offers
     std::set<std::string> m_seen; // the commands dealt with: each is good for once
