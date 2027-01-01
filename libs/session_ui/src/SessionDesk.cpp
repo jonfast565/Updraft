@@ -4,6 +4,7 @@
 
 #include "updraft/session_ui/MachineLimits.h"
 
+#include "updraft/base/BuildVersion.h"
 #include "updraft/console_core/CommandSender.h"
 #include "updraft/desk_net/RelayLink.h"
 #include "updraft/fleet/CommandContext.h"
@@ -484,6 +485,15 @@ void SessionDesk::onEnded(const QString& reason)
     m_sure.takeBack(m_asksEnd);
     drop();
     m_verifying = false;
+
+    const QString older = reason == u"protocol" ? MachineLimits::older(m_core->client()->machine(m_machine), m_name,
+                                                                       QString::fromLatin1(base::BuildVersion::text()))
+                                                : QString();
+    if (!older.isEmpty())
+    {
+        return fail(older);
+    }
+
     fail(
         reason == u"key-changed"
             ? tr("Something else than %1 answered: it has another key than the machine you asked. Nothing was sent to it.")

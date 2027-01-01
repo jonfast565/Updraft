@@ -18,6 +18,7 @@
 #include "updraft/help/HelpPages.h"
 #include "updraft/quick_style/HelpDoor.h"
 #include "updraft/quick_style/PaneSizes.h"
+#include "updraft/session_ui/MachineLimits.h"
 #include "updraft/session_ui/TerminalDesk.h"
 #include "updraft/ui_style/Icons.h"
 
@@ -823,6 +824,20 @@ public:
 
         world.clickRow(FleetWindowWorld::kLow, Qt::ControlModifier);
         REQUIRE(world.machines()->whyNotTerminal().startsWith("Build Mac: ")); // one of them can't
+    }
+
+    // Two sides that don't understand each other have different versions: the older one is named, not "something".
+    void theOlderSideIsNamed()
+    {
+        const auto machine = [](const char* version)
+        {
+            return QJsonObject{ { "agent", version } };
+        };
+
+        REQUIRE(MachineLimits::older(machine("0.43.0"), "Lab", "0.37.0").endsWith("Update the console."));
+        REQUIRE(MachineLimits::older(machine("0.37.0"), "Lab", "0.43.0").endsWith("Update it there."));
+        UPDRAFT_COMPARE(MachineLimits::older(machine("0.43.0"), "Lab", "0.43.0"), QString());
+        UPDRAFT_COMPARE(MachineLimits::older({}, "Lab", "0.43.0"), QString());
     }
 
     void aViewerSeesWhatIsOffAndWhy()
@@ -1939,6 +1954,7 @@ public:
 };
 
 UPDRAFT_CASE(TstFleetWindow, whatAMachineCanNotDoIsOff)
+UPDRAFT_CASE(TstFleetWindow, theOlderSideIsNamed)
 UPDRAFT_CASE(TstFleetWindow, signingInAndOut)
 UPDRAFT_CASE(TstFleetWindow, itGoesWhileItIsInFront)
 UPDRAFT_CASE(TstFleetWindow, aViewerLooksAtRolloutsOnly)

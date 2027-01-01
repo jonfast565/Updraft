@@ -229,6 +229,12 @@ public:
         REQUIRE_MESSAGE(send->problem().startsWith("Not sent: "), qPrintable(send->problem()));
         UPDRAFT_COMPARE(bench.sent(), 0);
 
+        // what machines report may come in only now: the reason stays
+        const QString why = send->problem();
+
+        test::Wait::wait(500);
+        UPDRAFT_COMPARE(send->problem(), why);
+
         // a folder is deleted for good, and that is asked about
         form->setKind(int(Kind::Delete));
         form->setPath("C:\\Temp\\old files\\");

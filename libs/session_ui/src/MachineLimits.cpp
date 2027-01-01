@@ -1,5 +1,6 @@
 #include "updraft/session_ui/MachineLimits.h"
 
+#include "updraft/base/Version.h"
 #include "updraft/fleet/Abilities.h"
 #include "updraft/qt_convert/QtJson.h"
 
@@ -33,6 +34,25 @@ QString MachineLimits::why(const QJsonObject& machine, fleet::CommandAction a)
     }
 
     return {};
+}
+
+QString MachineLimits::older(const QJsonObject& machine, const QString& name, const QString& here)
+{
+    const auto there = base::Version::parse(machine.value(u"agent").toString().toStdString());
+    const auto mine = base::Version::parse(here.toStdString());
+
+    if (!there || !mine || *there == *mine)
+    {
+        return {};
+    }
+
+    const QString other = QString::fromStdString(there->toString());
+
+    return *mine < *there
+               ? tr("This console is too old for %1: it is %2, and the machine has %3. Update the console.")
+                     .arg(name, here, other)
+               : tr("Updraft on %1 is too old for this console: it is %2, and the console is %3. Update it there.")
+                     .arg(name, other, here);
 }
 
 } // namespace updraft::fleet_ui

@@ -218,6 +218,7 @@ private:
     QStringList m_lost; // what was acknowledged
     QString m_counted;
     QString m_problem;
+    bool m_learning = false; // what machines report comes in: no edit
     std::unique_ptr<ParcelPost> m_post;
 };
 

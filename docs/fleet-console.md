@@ -822,6 +822,7 @@ A machine says what its system can't do, and the console switches that off for i
 - The server refuses such a command, too, when it names only machines that can't do it. So `updraftctl` and AI clients get the reason at once.
 - What a machine's owner has **switched off** isn't in here, and neither is what passes, such as a locked screen: the machine answers with that when it is asked.
 - A machine that says nothing, because its agent is older than 0.39, is offered everything as before.
+- **Console and machine with different versions:** where one doesn't understand the other in a session, the console names the older side, which has to be updated. A console before 0.43 can't show the screen of a machine with 0.43 or later.
 
 ## Desktop
 

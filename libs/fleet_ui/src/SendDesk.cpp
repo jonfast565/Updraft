@@ -29,6 +29,7 @@
 #include "updraft/session_ui/MachineLimits.h"
 
 #include <QCoreApplication>
+#include <QScopedValueRollback>
 #include <QSet>
 
 #include <algorithm>
@@ -198,9 +199,11 @@ void SendDesk::begin(const Request& r)
 }
 
 // The list the console polls does not say what machines report about themselves; that comes a moment later, for the
-// choices.
+// choices. Nobody edited anything by that, so what was said of the last attempt stays.
 void SendDesk::know(const QJsonArray& machines)
 {
+    const QScopedValueRollback learning(m_learning, true);
+
     m_machines = machines;
 
     for (SendForm* f : std::as_const(m_forms))
@@ -225,7 +228,11 @@ void SendDesk::edited()
         m_understood = false;
     }
 
-    m_problem.clear();
+    if (!m_learning)
+    {
+        m_problem.clear();
+    }
+
     emit changed();
 }
 
