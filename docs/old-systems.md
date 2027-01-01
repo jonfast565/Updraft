@@ -290,6 +290,8 @@ It gets them with the answer to a report, so **at its next check**, and only whi
 | Old Mac OS X | Resource forks stay behind |
 | RISC OS | A file's type is lost when it is got. Shown are the disc of the home folder, the one Updraft is on, and hard discs 4 to 7: no USB sticks |
 
+**Tried** with a real fleet server, every operation by command and a live session, files compared byte by byte: Windows 95, Mac OS 9.2 and RISC OS 5.30 in emulators, and the client for old Mac OS X on a new Mac.
+
 ## Seeing and controlling the screen
 
 The console's [Desktop](desktop.md) window works with these clients as with the agent: `"desktop": {"enabled": true, "control": true}` in the settings, off by default, with `ask`, `max_minutes`, `max_fps` and `locks` as there.

@@ -36,7 +36,8 @@ Guides with a list of their own are at the end.
 
 - Operating system updates really installed, hidden or forced by Updraft on Windows and macOS: [packages.md](packages.md).
 - Screens with several monitors, a computer without any, and H.264 by a graphics card on Linux: [desktop.md](desktop.md#screens-nobody-sits-at).
-- [Sound](desktop.md#sound) in a screen session, with real devices: only made-up ones have been heard. The code for Linux was only compiled, by itself on Debian; the one for Windows not even that.
+- [Sound](desktop.md#sound) in a screen session, with real devices: only made-up ones have been heard. The code for Linux and Windows was only compiled.
+- [Files on machines](files.md) on Windows NT, Windows 3.1 and a 68K Mac, and by people in an everyday fleet. Fifty machines at once were made-up ones on one computer.
 - Hyper-V. Copies of Windows machines. Suspending a machine on Fusion and UTM: [vms.md](vms.md#what-is-verified).
 - Starting a real computer over the network: [netboot.md](netboot.md).
 

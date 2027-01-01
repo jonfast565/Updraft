@@ -193,7 +193,7 @@ Every action a person can approve ([commands.md](commands.md)), by its name in `
 |---|---|---|---|---|---|---|
 | `check-now`, `pause`, `resume`, `install`, `rollback`, `uninstall`, `message`, `collect` | Yes | Yes | Yes | Yes | Yes | Yes (4) |
 | `run-script`, `job` (scheduled scripts only) | Yes | Yes | Yes | Yes | Part (1) | No |
-| [`files`, `file-job`](old-systems.md#files) | Untried | Yes | Untried | Yes | Yes | Untried |
+| [`files`, `file-job`](old-systems.md#files) | Untried | Yes | Untried | Yes | Yes | Yes |
 | `desktop`: see the screen | Untried | Yes | Yes | No | Yes (2) | No |
 | `desktop`: control it | Untried | Yes | Part (3) | No | Yes (2) | No |
 | All others | No | No | No | No | No | No |
