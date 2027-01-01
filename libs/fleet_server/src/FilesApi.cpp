@@ -94,6 +94,11 @@ void FilesApi::one(const ResponderPtr& s, const Request& r, const std::vector<st
         return s->sendJson(200, Json().set("parcels", m_shelf.back(id)).set("ok", true));
     }
 
+    if (r.method == "GET" && parts.size() == 5 && id == "queue")
+    {
+        return s->sendJson(200, m_queues.queue(parts[4]).set("ok", true));
+    }
+
     if (r.method == "GET" && parts.size() == 7)
     {
         if (parts[5] == "0")

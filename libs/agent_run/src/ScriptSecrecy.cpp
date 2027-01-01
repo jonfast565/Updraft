@@ -1,7 +1,9 @@
 #include "updraft/agent_run/ScriptSecrecy.h"
 
 #include "updraft/base/Crypto.h"
+#include "updraft/base/Platform.h"
 #include "updraft/base/Sha256.h"
+#include "updraft/fleet/SealedFileJob.h"
 #include "updraft/fleet/SealedScript.h"
 
 namespace updraft::agent
@@ -13,6 +15,11 @@ std::string ScriptSecrecy::open(fleet::Command* c, std::string* why) const
     {
         return m_identity.open(about, letter);
     };
+
+    if (c->action == fleet::CommandAction::FileJob)
+    {
+        return fleet::SealedFileJob::openIn(c, base::Platform::osName(base::Platform::currentOs()), now, why);
+    }
 
     return fleet::SealedScript::openIn(c, now, why);
 }

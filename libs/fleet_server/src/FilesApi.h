@@ -8,6 +8,7 @@
 #include "AuditLog.h"
 #include "Caller.h"
 #include "CommandQueue.h"
+#include "FileQueueStore.h"
 #include "FileShelf.h"
 #include "updraft/base/Json.h"
 #include "updraft/fleet/Command.h"
@@ -25,6 +26,7 @@
 //   POST   /admin/files {"name", "size"}                 -> {"have": chunks}; the same one again goes on
 //   PUT    /admin/files/<name>/<chunk>                   whole chunks from there on -> {"have"}; 409: from there
 //   instead DELETE /admin/files/<name>                           gives up, before a command names it
+//   GET    /admin/files/queue/<machine>                  -> {"received", "open", "thousandths", "sealed"}
 //   GET    /admin/files/<command>                        -> {"parcels": [{machine, size, have, ready, letter}]}
 //   GET    /admin/files/<command>/<machine>/<chunk>/<count>   the bytes of these chunks
 //
@@ -40,8 +42,9 @@ public:
     using ResponderPtr = updraft::http::ResponderPtr;
     using Request = updraft::http::Request;
 
-    FilesApi(FileShelf& shelf, CommandQueue& commands, AuditLog& audit)
+    FilesApi(FileShelf& shelf, FileQueueStore queues, CommandQueue& commands, AuditLog& audit)
         : m_shelf(shelf),
+          m_queues(queues),
           m_commands(commands),
           m_audit(audit)
     {}
@@ -65,6 +68,7 @@ private:
     static std::optional<std::uint64_t> number(const std::string& text);
 
     FileShelf& m_shelf;
+    FileQueueStore m_queues;
     CommandQueue& m_commands;
     AuditLog& m_audit;
 };

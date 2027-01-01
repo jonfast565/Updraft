@@ -26,6 +26,8 @@ add_library(updraft_server_stores STATIC
   src/DiskStore.h
   src/ExceptionStore.cpp
   src/ExceptionStore.h
+  src/FileQueueStore.cpp
+  src/FileQueueStore.h
   src/FileShelf.cpp
   src/FileShelf.h
   src/FleetFields.cpp

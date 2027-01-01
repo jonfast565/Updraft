@@ -3,13 +3,14 @@
 // | Description: This machine's line to its fleet server: its key, joining, what is on its way       |
 // |              there, and the live line on which the server says that something waits.             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/Voice.h"
 #include "updraft/agent_config/AgentConfig.h"
 #include "updraft/base/Json.h"
 #include "updraft/discover_net/Seeker.h"
+#include "updraft/files/Shelf.h"
 #include "updraft/fleet/Abilities.h"
 #include "updraft/io/HttpClient.h"
 #include "updraft/io/Scheduler.h"
@@ -24,6 +25,7 @@
 namespace updraft::agent
 {
 
+class FileLine;
 class Joining;
 class MachineIdentity;
 class ReportOutbox;
@@ -79,6 +81,8 @@ public:
 
     ReportOutbox& outbox() const { return *m_outbox; }
 
+    std::shared_ptr<files::Shelf> shelf(const std::string& command) const; // any thread
+
     std::string machine() const; // what reports call this machine
 
 private:
@@ -99,6 +103,7 @@ private:
     std::chrono::steady_clock::time_point m_joinNotBefore{}; // after a code that did not work
     std::string m_serverRefusal;                             // why the server turned the last request down, said once
     std::unique_ptr<ReportOutbox> m_outbox;
+    std::shared_ptr<FileLine> m_files;
     std::unique_ptr<WakeLine> m_wake; // after the outbox it uses
 };
 

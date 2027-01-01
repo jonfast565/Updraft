@@ -3,7 +3,7 @@
 // | Description: An agent that reports to `server` and takes commands: each check (checkNow) asks    |
 // |              the relay for new ones.                                                             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "../../libs/fleet_server/src/FleetServer.h"
@@ -53,7 +53,11 @@ struct CommandRig
         return approved;
     }
 
-    FleetServer server{ serverOptions() };
+    explicit CommandRig(const FleetServer::Options& options = serverOptions())
+        : server(options)
+    {}
+
+    FleetServer server;
     Fixture f;
     AgentConfig cfg;
     std::string me;

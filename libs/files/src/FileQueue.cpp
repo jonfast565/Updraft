@@ -40,6 +40,8 @@ FileQueue::FileQueue(Disk& disk, Options options)
         m_disk.remove(half);
     }
 
+    m_began = m_book.revision();
+
     const int workers = std::clamp(m_options.atOnce, 1, 16) + 1;
     for (int i = 0; i < workers; ++i)
     {

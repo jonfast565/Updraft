@@ -1,5 +1,7 @@
 #include "updraft/agent/JobCommand.h"
 
+#include "updraft/agent_run/MachineFiles.h"
+
 namespace updraft::agent
 {
 
@@ -8,7 +10,9 @@ namespace updraft::agent
 CommandResult JobCommand::run(const CommandOrder& order)
 {
     const fleet::JobControl& job = order.command.job;
-    const WorkAnswer answer = m_work.control(job.op, { job.command, 0 }, order.command.expires);
+    const std::string work =
+        job.operation > 0 ? std::string(MachineFiles::kWork) + std::to_string(job.operation) : job.command;
+    const WorkAnswer answer = m_work.control(job.op, { work, 0 }, order.command.expires);
 
     return CommandResult::unless(answer.refusal, answer.pending ? "pending" : "");
 }

@@ -3,7 +3,7 @@
 // | Description: Does the file operations of a machine, several at once, and keeps them on the disk, |
 // |              so that a restart loses none.                                                       |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/ThreadHandle.h"
@@ -52,6 +52,8 @@ public:
     std::uint64_t revision() const override;
     bool busy() const;
 
+    std::uint64_t began() const { return m_began; } // the revision it started with: what was there before
+
 private:
     void work(base::ThreadHandle* self, bool smallOnly);
     bool change(const std::function<bool(FileBook&)>& how);
@@ -64,6 +66,7 @@ private:
     Options m_options;
     mutable std::mutex m_lock;
     FileBook m_book;
+    std::uint64_t m_began = 0;
     std::uint64_t m_kept = 0; // the revision that is on the disk
     std::mutex m_writing;
     std::deque<base::ThreadHandle> m_workers;

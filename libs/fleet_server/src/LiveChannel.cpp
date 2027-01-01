@@ -68,6 +68,10 @@ const EntryTopics& LiveChannel::topicsOf(const std::string& type)
             { "assignments" }
         },
         {
+            "files",
+            {}
+        },
+        {
             "help_request",
             { "help" }
         },
@@ -273,6 +277,14 @@ void LiveChannel::reported(const std::string& machine, const Json& report)
         if (topics.command && !command.empty() && command.size() <= 64)
         {
             bump("command:" + command);
+        }
+
+        for (const Json& job : entry["type"].asString() == "files" ? entry["jobs"].array() : Json::Array{})
+        {
+            if (const std::string& its = job["command"].asString(); !its.empty() && its.size() <= 64)
+            {
+                bump("command:" + its);
+            }
         }
     }
 

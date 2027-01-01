@@ -3,7 +3,7 @@
 // | Description: The file operations of this machine, whoever asked for them, and what may be        |
 // |              touched here.                                                                       |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent_config/FilesConfig.h"
@@ -66,6 +66,8 @@ public:
     // Any thread. The courier of whoever is connected carries what they asked for; null: nobody is there now.
     void carry(const std::string& account, std::shared_ptr<files::Courier> courier);
 
+    void carryJobs(std::shared_ptr<files::Courier> courier); // the same for what commands asked for
+
     void wake() { m_queue->wake(); }
 
     std::vector<files::FileBook::Row> rows() const { return m_queue->rows(); }
@@ -88,6 +90,7 @@ private:
     mutable std::mutex m_lock;
     std::string m_account;
     std::shared_ptr<files::Courier> m_courier;
+    std::shared_ptr<files::Courier> m_jobs;
     std::uint64_t m_seen = 0; // the revision up to which the history has them
     std::shared_ptr<int> m_alive = std::make_shared<int>(0);
     io::Timer m_timer;

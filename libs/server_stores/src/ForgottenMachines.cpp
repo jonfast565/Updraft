@@ -25,7 +25,8 @@ bool ForgottenMachines::forget(const std::string& machine, updraft::base::TimePo
              "machine_trust", "machine_wake", "machine_disks", "machine_system", "machine_lacks", "help_requests",
              "machine_accounts", "machine_admin_terms", "machine_known", "machine_changes", "machine_software",
              "software_requests", "software_declined", "assignment_machines", "machine_about", "enrolled_machines",
-             "settings_files", "settings_seen", "rule_exceptions", "alerts", "alert_silences", "machine_lines"
+             "settings_files", "settings_seen", "rule_exceptions", "alerts", "alert_silences", "machine_lines",
+             "machine_files", "file_progress"
          })
     {
         if (!m_db.execute(std::string("DELETE FROM ") + table + " WHERE machine = ?", { machine }))

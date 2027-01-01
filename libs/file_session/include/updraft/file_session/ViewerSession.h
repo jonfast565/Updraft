@@ -7,11 +7,11 @@
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/file_session/Export.h"
-#include "updraft/file_session/MutexLatch.h"
 #include "updraft/file_session/Transfers.h"
 #include "updraft/files/Exchange.h"
 #include "updraft/files/Listed.h"
 #include "updraft/files/Messages.h"
+#include "updraft/files/MutexLatch.h"
 #include "updraft/files/Wire.h"
 #include "updraft/session/ViewerLine.h"
 

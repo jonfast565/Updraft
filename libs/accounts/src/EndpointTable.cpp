@@ -385,17 +385,24 @@ const std::vector<Endpoint>& EndpointTable::all()
         },
         {
             "GET",
+            "/admin/files/queue/*",
+            Access::Operator,
+            Proof::Machine,
+            "MachineLetter: the operations by the machine's vouched key. How many there are and how far in all is only the server's word"
+        },
+        {
+            "GET",
             "/admin/files/*",
             Access::Operator,
-            Proof::Shown,
-            "which machines left files. A parcel opens only with the key in its letter"
+            Proof::Machine,
+            "MachineLetter: the key of each parcel, by the machine's vouched key. Who has left one yet is only the server's word"
         },
         {
             "GET",
             "/admin/files/*/*/*/*",
             Access::Operator,
-            Proof::Shown,
-            "files::Parcel: each piece opens only with the key that the machine locked it with, in its place. Whose files they are is what the server says, and what is in them counts for nothing"
+            Proof::Machine,
+            "files::Parcel: each piece opens only in its place and with the key from the machine's letter"
         },
         {
             "POST",

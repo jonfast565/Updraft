@@ -14,6 +14,7 @@ updraft_add_library(agent_run
 
 
           src/ScriptSecrecy.cpp include/updraft/agent_run/ScriptSecrecy.h
+          src/FileJobs.cpp include/updraft/agent_run/FileJobs.h
           src/MachineFiles.cpp include/updraft/agent_run/MachineFiles.h
   PUBLIC_LIBS Updraft::base Updraft::files Updraft::io Updraft::agent_config Updraft::fleet Updraft::model
               Updraft::mac_apps)

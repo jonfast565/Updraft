@@ -2,18 +2,18 @@
 // | File:        MutexLatch.h                                                                        |
 // | Description: The lock of a session where there are threads.                                      |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/files/Latch.h"
 
 #include <mutex>
 
-namespace updraft::file_session
+namespace updraft::files
 {
 
 // The lock of a session where there are threads.
-class MutexLatch : public files::Latch
+class MutexLatch : public Latch
 {
 public:
     void lock() override { m_lock.lock(); }
@@ -24,4 +24,4 @@ private:
     std::mutex m_lock;
 };
 
-} // namespace updraft::file_session
+} // namespace updraft::files

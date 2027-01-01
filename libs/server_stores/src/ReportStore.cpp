@@ -3,6 +3,7 @@
 #include "AccountStore.h"
 #include "AdminTermStore.h"
 #include "DiskStore.h"
+#include "FileQueueStore.h"
 #include "FleetFields.h"
 #include "ForgottenMachines.h"
 #include "HelpStore.h"
@@ -44,7 +45,8 @@ bool ReportStore::createTables(std::string* err) const
             installed TEXT, channel TEXT, install_mode TEXT, ready TEXT, ready_reason TEXT, install_at TEXT, delivery TEXT,
             PRIMARY KEY (machine, product)))") &&
                     ForgottenMachines(m_db).createTables() && HelpStore(m_db).createTables() &&
-                    AdminTermStore(m_db).createTables() && MachineChanges(m_db).createTables();
+                    FileQueueStore(m_db).createTables() && AdminTermStore(m_db).createTables() &&
+                    MachineChanges(m_db).createTables();
     if (!ok)
     {
         if (err)
@@ -150,6 +152,11 @@ bool ReportStore::storeOne(const Json& o, const std::string& now) const
     if (type == "accounts")
     {
         return AccountStore(m_db).store(o, now);
+    }
+
+    if (type == "files")
+    {
+        return FileQueueStore(m_db).store(o, now);
     }
 
     if (type == "machine_wake")

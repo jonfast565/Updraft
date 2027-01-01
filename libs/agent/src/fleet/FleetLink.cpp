@@ -1,5 +1,7 @@
 #include "FleetLink.h"
 
+#include "../files/FileLine.h"
+
 #include "ServerFinder.h"
 
 #include "../StateDbReportStore.h"
@@ -45,7 +47,13 @@ FleetLink::FleetLink(const Around& around, Host host)
           })),
       m_joining(std::make_unique<Joining>(*m_identity, std::make_unique<io::ScopedHttpClient>(m_sharedHttp),
                                           m_config.report.url, m_config.github.userAgent)),
-      m_outbox(makeOutbox())
+      m_outbox(makeOutbox()),
+      m_files(std::make_shared<FileLine>(m_scheduler, std::make_unique<io::ScopedHttpClient>(m_sharedHttp), *m_identity,
+                                         FileLine::Options
+                                         {
+                                             m_config.report.url,
+                                             m_config.github.userAgent
+                                         }))
 {}
 
 FleetLink::~FleetLink() = default;
@@ -70,6 +78,11 @@ void FleetLink::tryNow()
     }
 
     flushSoon();
+}
+
+std::shared_ptr<files::Shelf> FleetLink::shelf(const std::string& command) const
+{
+    return m_files->shelf(command);
 }
 
 std::string FleetLink::machine() const

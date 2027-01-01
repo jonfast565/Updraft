@@ -64,8 +64,8 @@ void CommandInbox::one(const std::string& envelope)
     if (const std::string code = m_told->secrecy().open(&*taken.command, &why); !code.empty())
     {
         m_voice.record("warn", {},
-                       "command " + taken.command->id + " (run-script): refused (" + code + ")" +
-                           (why.empty() ? "" : ": " + why));
+                       "command " + taken.command->id + " (" + fleet::CommandCodec::actionName(taken.command->action) +
+                           "): refused (" + code + ")" + (why.empty() ? "" : ": " + why));
         m_results.tell(taken.command->id, "refused", code, taken.approvedBy);
         m_link.flushSoon();
         return;

@@ -93,6 +93,10 @@ constexpr KindName kKinds[] =
     {
         DocumentKind::Address,
         "address"
+    },
+    {
+        DocumentKind::Files,
+        "files"
     }
 };
 

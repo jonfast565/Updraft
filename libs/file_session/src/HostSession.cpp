@@ -20,7 +20,7 @@ struct HostSession::Carrier
         : exchange(latch, std::move(events))
     {}
 
-    MutexLatch latch;
+    files::MutexLatch latch;
     Exchange exchange;
 };
 

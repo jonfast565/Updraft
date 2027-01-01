@@ -2,7 +2,7 @@
 // | File:        FilesWork.h                                                                         |
 // | Description: The operations with files of this machine, each on its own.                         |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/Work.h"
@@ -36,7 +36,7 @@ public:
 private:
     static constexpr std::size_t kListed = 50;
 
-    static std::uint64_t number(const WorkRef& work); // 0: it is none of these
+    std::uint64_t number(const WorkRef& work) const; // by its own number, or that of its command; 0: none of these
     static base::Json shown(const files::FileBook::Row& row);
 
     const std::unique_ptr<MachineFiles>& m_files;

@@ -4,6 +4,7 @@
 #include "AccountCommand.h"
 #include "CollectCommand.h"
 #include "FetchCommand.h"
+#include "FileJobCommand.h"
 #include "MessageCommand.h"
 #include "NetbootCommand.h"
 #include "PackagesCommand.h"
@@ -30,6 +31,7 @@ void CommandTable::fill(CommandDesk& desk, const Around& around)
     desk.add(std::make_shared<JobCommand>(around.work));
     desk.add(std::make_shared<ScriptCommand>(parts.scripts, parts.tasks));
     desk.add(std::make_shared<FetchCommand>(parts.fetches));
+    desk.add(std::make_shared<FileJobCommand>(parts.files, parts.fileJobs, around.trust));
     desk.add(std::make_shared<NetbootCommand>(parts.netboot));
     desk.add(std::make_shared<PackagesCommand>(parts.packages));
     desk.add(std::make_shared<VmCommand>(parts.vms));

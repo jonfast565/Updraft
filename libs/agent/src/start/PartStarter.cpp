@@ -71,6 +71,8 @@ void PartStarter::end()
     m_parts.adminTerms.reset();
     m_parts.accountKeeper.reset();
     m_parts.sessions.reset();
+    m_parts.queueReports.reset();
+    m_parts.fileJobs.reset();
     m_parts.files.reset();
     m_parts.bundles.reset();
     m_parts.scripts.reset();
@@ -86,7 +88,7 @@ void PartStarter::start()
     PackageStart::start(m_context, m_parts.packages, m_around.access.packageTools, m_around.software,
                         m_around.catalogue, m_around.policy, m_around.releases);
     VmStart::start(m_context, m_parts.vms, m_parts.reports);
-    FilesStart::start(m_context, m_parts.files, m_around.trust);
+    FilesStart::start(m_context, m_parts, m_around.trust);
     SessionStart::start(m_context, m_parts.sessions, m_around.trust, m_around.access.relay, m_around.access.machine,
                         m_parts.files.get());
     RestartStart::start(m_context, m_parts.restarts, m_around.access.restarter);

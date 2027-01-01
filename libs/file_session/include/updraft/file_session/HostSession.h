@@ -2,14 +2,14 @@
 // | File:        HostSession.h                                                                       |
 // | Description: The machine's side of a session with its files.                                     |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/ThreadHandle.h"
 #include "updraft/file_session/Export.h"
-#include "updraft/file_session/MutexLatch.h"
 #include "updraft/files/Exchange.h"
 #include "updraft/files/HostTalk.h"
+#include "updraft/files/MutexLatch.h"
 #include "updraft/session/HostLine.h"
 
 #include <atomic>

@@ -128,7 +128,7 @@ AgentEngine::AgentEngine(AgentConfig config, AgentIo io)
             *m_installs,
             m_fleet->inbox()
         });
-    CommandTable::fill(m_commands, { m_config, m_voice, *m_commandSide, *m_work, *m_parts });
+    CommandTable::fill(m_commands, { m_config, m_voice, *m_commandSide, *m_work, *m_parts, *m_trust });
     m_attended =
         std::make_unique<AttendedInstall>(m_config, m_voice, m_installs, m_releases, m_software->products(), *m_grants);
     m_answers = std::make_unique<AgentAnswers>(

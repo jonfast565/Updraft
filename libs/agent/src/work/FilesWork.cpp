@@ -13,11 +13,19 @@ namespace updraft::agent
 using files::FileBook;
 using State = FileBook::State;
 
-std::uint64_t FilesWork::number(const WorkRef& work)
+std::uint64_t FilesWork::number(const WorkRef& work) const
 {
     const std::string_view text = work.command;
 
     std::uint64_t one = 0;
+
+    for (const FileBook::Row& row : m_files && !work.job ? m_files->rows() : std::vector<FileBook::Row>{})
+    {
+        if (!text.empty() && row.op.command == text && !row.over())
+        {
+            return row.op.number;
+        }
+    }
 
     return !work.job && text.starts_with(MachineFiles::kWork) &&
                    base::Text::toUInt64(text.substr(MachineFiles::kWork.size()), &one)

@@ -358,7 +358,8 @@ void FleetServer::makeApis()
         m_bodies.push_back(body);
     };
 
-    m_filesApi = std::make_unique<FilesApi>(*m_stores.shelf, *m_stores.commands, *m_stores.audit);
+    m_filesApi =
+        std::make_unique<FilesApi>(*m_stores.shelf, FileQueueStore(*m_stores.db), *m_stores.commands, *m_stores.audit);
     m_machineDoor = std::make_unique<MachineDoor>(
         MachineDoor::Around
         {

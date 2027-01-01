@@ -1,5 +1,7 @@
 #include "ResultStore.h"
 
+#include "FileQueueStore.h"
+
 #include "CommandQueue.h"
 #include "updraft/base/Text.h"
 #include "updraft/fleet/TaskRun.h"
@@ -245,10 +247,16 @@ std::optional<Json> ResultStore::machines(const std::string& id) const
         "FROM command_results r WHERE r.command = ? ORDER BY r.machine",
         { id });
     Json list = Json::Array{};
+    const auto files = about->text(0) == "file-job" ? FileQueueStore(m_db).progress(id) : std::map<std::string, Json>{};
 
     for (const updraft::db::Row& q : rows ? *rows : updraft::db::Rows{})
     {
         Json json = resultJson(q).set("signers", approversJson(q.text(12)));
+
+        if (const auto it = files.find(q.text(0)); it != files.end())
+        {
+            json.set("files", it->second);
+        }
 
         if (!q.text(13).empty())
         {

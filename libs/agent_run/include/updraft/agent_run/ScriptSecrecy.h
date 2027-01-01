@@ -1,9 +1,10 @@
 // +--------------------------------------------------------------------------------------------------+
 // | File:        ScriptSecrecy.h                                                                     |
-// | Description: The machine's side of encrypted scripts: opens the script of a verified command     |
-// |              with this machine's own key, and seals its output for whoever signed it.            |
+// | Description: The machine's side of encrypted scripts and file operations: opens what a verified  |
+// |              command has with this machine's own key, and seals its output for whoever signed    |
+// |              it.                                                                                 |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent_config/MachineIdentity.h"
@@ -20,8 +21,8 @@
 namespace updraft::agent
 {
 
-// The machine's side of encrypted scripts: opens the script of a verified command with this machine's own key, and
-// seals its output for whoever signed it. Engine thread only.
+// The machine's side of encrypted scripts and file operations: opens what a verified command has with this machine's
+// own key, and seals its output for whoever signed it. Engine thread only.
 class UPDRAFT_AGENT_RUN_EXPORT ScriptSecrecy
 {
 public:
@@ -30,7 +31,7 @@ public:
           m_machine(std::move(machine))
     {}
 
-    // SealedScript::openIn with this machine's key.
+    // SealedScript::openIn, or SealedFileJob::openIn, with this machine's key.
     std::string open(fleet::Command* c, std::string* why) const;
 
     // The output of the one script that runs, for those who signed it.

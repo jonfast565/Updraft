@@ -64,6 +64,7 @@ MachineFiles::MachineFiles(io::Scheduler& scheduler, Options options, Host host)
     };
 
     m_queue = std::make_unique<files::FileQueue>(*m_disk, std::move(queue));
+    m_seen = m_queue->began(); // the history has the rest since last time
 
     if (!m_opt.config.change)
     {
@@ -107,7 +108,19 @@ std::shared_ptr<files::Courier> MachineFiles::courierFor(const Operation& op) co
 {
     const std::lock_guard lock(m_lock);
 
-    return op.command.empty() && op.account == m_account ? m_courier : nullptr;
+    if (!op.command.empty())
+    {
+        return m_jobs;
+    }
+
+    return op.account == m_account ? m_courier : nullptr;
+}
+
+void MachineFiles::carryJobs(std::shared_ptr<files::Courier> courier)
+{
+    const std::lock_guard lock(m_lock);
+
+    m_jobs = std::move(courier);
 }
 
 // What ended goes into the history, once; the windows hear of everything.

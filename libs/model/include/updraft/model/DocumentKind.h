@@ -2,7 +2,7 @@
 // | File:        DocumentKind.h                                                                      |
 // | Description: What a signed document is.                                                          |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/model/Export.h"
@@ -31,7 +31,8 @@ enum class DocumentKind
     Catalog,
     Grant,
     StepBack,
-    Address
+    Address,
+    Files
 };
 
 } // namespace updraft

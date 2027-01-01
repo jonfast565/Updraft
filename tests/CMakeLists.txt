@@ -582,6 +582,7 @@ updraft_add_test(tst_command_reports SOURCES agent/TstCommandReports.cpp LIBS up
 updraft_add_test(tst_fleet_summary SOURCES agent/TstFleetSummary.cpp LIBS updraft_fleet_server)
 target_compile_definitions(tst_fleet_summary PRIVATE FLEET_SUMMARY_ANSWERS="${CMAKE_CURRENT_SOURCE_DIR}/agent/fleet-summary.txt")
 updraft_add_test(tst_fleet PARTS 18 29 30 SOURCES agent/CommandRig.cpp agent/TstFleet.cpp LIBS Updraft::sealed_script Updraft::io_curl Updraft::agent Updraft::package Updraft::uds_lang updraft_fleet_server updraft_testsupport)
+updraft_add_test(tst_file_jobs SOURCES agent/CommandRig.cpp agent/TstFileJobs.cpp agent/FileJobRig.h LIBS Updraft::sealed_script Updraft::files Updraft::io_curl Updraft::agent Updraft::package Updraft::uds_lang updraft_fleet_server updraft_testsupport)
 target_compile_definitions(tst_fleet PRIVATE UPDRAFTCTL_EXE="$<TARGET_FILE:updraftctl>" CMAKE_COMMAND_PATH="${CMAKE_COMMAND}")
 add_dependencies(tst_fleet updraftctl)
 if(NOT WIN32)
