@@ -19,6 +19,7 @@ updraft_add_library(fleet_ui MOC
           include/updraft/fleet_ui/FleetTray.h src/FleetTray.cpp
           include/updraft/fleet_ui/FleetWindow.h src/FleetWindow.cpp
           include/updraft/fleet_ui/SetupSteps.h src/SetupSteps.cpp
+          include/updraft/fleet_ui/FoundServers.h src/FoundServers.cpp
           include/updraft/fleet_ui/ServersDesk.h src/ServersDesk.cpp
           include/updraft/fleet_ui/SchedulesDesk.h src/SchedulesDesk.cpp
           include/updraft/fleet_ui/SearchWords.h
@@ -53,7 +54,7 @@ updraft_add_library(fleet_ui MOC
           include/updraft/fleet_ui/SettingsDesk.h src/SettingsDesk.cpp
           include/updraft/fleet_ui/SignInModel.h src/SignInModel.cpp
           include/updraft/fleet_ui/StagedDesk.h src/StagedDesk.cpp
-  PUBLIC_LIBS Updraft::people_ui Updraft::catalog_ui Updraft::session_ui Updraft::console_core Updraft::fleet_forms Updraft::packager_ui Updraft::packager Updraft::pictures Updraft::software_ui Updraft::settings_ui Updraft::ide_ui Updraft::code_edit Updraft::keys Updraft::fleet_setup Updraft::certs Updraft::bundle Updraft::sealed_script Updraft::results Updraft::desk Updraft::desk_net Updraft::terminal Updraft::manage Updraft::terminal_screen Updraft::fleet_client Updraft::fleet Updraft::rollout Updraft::publish Updraft::qt_convert Updraft::io_qt Updraft::ui_style Updraft::quick_style Updraft::notify Qt6::Widgets Qt6::Quick
+  PUBLIC_LIBS Updraft::people_ui Updraft::catalog_ui Updraft::session_ui Updraft::console_core Updraft::fleet_forms Updraft::packager_ui Updraft::packager Updraft::pictures Updraft::software_ui Updraft::settings_ui Updraft::ide_ui Updraft::code_edit Updraft::keys Updraft::fleet_setup Updraft::fleet_find Updraft::certs Updraft::bundle Updraft::sealed_script Updraft::results Updraft::desk Updraft::desk_net Updraft::terminal Updraft::manage Updraft::terminal_screen Updraft::fleet_client Updraft::fleet Updraft::rollout Updraft::publish Updraft::qt_convert Updraft::io_qt Updraft::ui_style Updraft::quick_style Updraft::notify Qt6::Widgets Qt6::Quick
   PRIVATE_LIBS Updraft::accounts)
 file(GLOB _qml RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/qml/*.qml")
 updraft_add_qml(fleet_ui URI Updraft.Fleet QML ${_qml} NEEDS fleet_forms console_core session_ui catalog_ui people_ui quick_style packager_ui code_edit software_ui settings_ui USES Updraft.Fleet.Forms Updraft.Fleet.Core Updraft.Fleet.Sessions Updraft.Fleet.Catalog Updraft.Fleet.People Updraft.Packager Updraft.Code Updraft.Software Updraft.Settings)

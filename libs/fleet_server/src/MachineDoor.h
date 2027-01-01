@@ -9,6 +9,7 @@
 #include "AlertDesk.h"
 #include "CommandQueue.h"
 #include "DeskRelay.h"
+#include "FleetTrust.h"
 #include "LiveChannel.h"
 #include "MachineRegister.h"
 #include "MachineStore.h"
@@ -29,7 +30,8 @@
 #include <vector>
 
 // What machines ask under /v1/: joining, the next key, reports with the answers to them, and the live channel. All but
-// joining is signed with the machine's key, and who it is comes from that alone. The server's lock is held.
+// joining, and the fleet's papers for who joins, is signed with the machine's key, and who it is comes from that alone.
+// The server's lock is held.
 class MachineDoor
 {
 public:
@@ -50,6 +52,7 @@ public:
         DeskRelay& desk;
         UpdateFolder& updates;
         LiveChannel& live;
+        FleetTrust& trust;
         std::function<void(const std::string& body)> took; // tests: every body that was accepted; may be empty
     };
 
@@ -63,6 +66,9 @@ public:
 
 private:
     OwnKey::Answer takeReport(const Request& r, const std::string& machine);
+    OwnKey::Answer papers(const std::string& code, updraft::base::TimePoint now) const; // discover::FleetPapers
+    OwnKey::Answer papersFor(const std::string& question) const;
+    OwnKey::Answer papersWith(const std::string& check) const;
     void answerFor(const std::string& machine, const Json& sent, Json* answer);
     Json ticketsFor(const Json& commands); // of the sessions these commands open
 

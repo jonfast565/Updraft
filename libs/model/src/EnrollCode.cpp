@@ -101,6 +101,16 @@ bool EnrollCode::checks(std::string_view value, std::string_view secret, std::st
     return secret.size() == kHalf && Crypto::sha256(value) == Crypto::sha256(check(secret, machine, publicKey));
 }
 
+std::string EnrollCode::rootCheck(std::string_view secret, std::string_view root)
+{
+    return Crypto::toHex(Crypto::hmacSha256(labelled("enrol-root", root), secret));
+}
+
+bool EnrollCode::vouchesFor(std::string_view root, std::string_view check) const
+{
+    return Crypto::sha256(check) == Crypto::sha256(rootCheck(m_secret, root));
+}
+
 Crypto::KeyPair EnrollCode::keyFor(std::string_view machine) const
 {
     return Crypto::keyPairFrom(Crypto::hmacSha256(labelled("enrol-key", machine), m_secret));

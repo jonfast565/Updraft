@@ -830,6 +830,13 @@ const std::map<std::string, Read>& table()
             &nothing
         },
         {
+            "report.find",
+            [](const C& c) -> Json
+            {
+                return c.report.find;
+            }
+        },
+        {
             "report.url",
             [](const C& c)
             {

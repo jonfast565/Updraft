@@ -105,6 +105,7 @@ struct UPDRAFT_AGENT_CONFIG_EXPORT AgentConfig
             // report this machine's hardware addresses, and that it is on this network, so that it can be woken; "" =
             // off
             wakeNetwork;
+        bool find = true;      // look for the server on the local network when it does not answer (ServerFinder)
         std::string label;     // admin-chosen display name, sent only with identify
         bool software = false; // which packages of the catalogue were chosen here, and which catalogue this machine has
         bool requests =

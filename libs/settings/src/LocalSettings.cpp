@@ -47,6 +47,7 @@ const std::vector<Entry>& LocalSettings::entries()
     {
         // which fleet, and what this machine is to it
         fixed("report.url", kJoined),
+        one("report.find", T::Flag),
         fixed("root_certificate", kJoined),
         one("machine_id", T::Text, 0, 200),
         // the way to updates

@@ -166,7 +166,7 @@ USheet {
                 verticalCenter: others.verticalCenter
             }
             about: qsTr("other computers")
-            words: qsTr("They reach the server over https, so it needs a name or address they can find, and a certificate for it that they trust. Without this, only this computer can join. Both can be changed later in the server's settings file.")
+            words: qsTr("They reach the server at this address, and find it again on this network when the address changes. Without this, only this computer can join.")
         }
     }
     FormField {
@@ -215,6 +215,19 @@ USheet {
                 Accessible.name: chosen.called
                 onClicked: chosen.wanted()
             }
+        }
+    }
+    Row {
+        visible: others.visible && sheet.desk.open
+        UText {
+            height: Theme.control
+            verticalAlignment: Text.AlignVCenter
+            text: qsTr("Optional, for computers on other networks:")
+            color: Theme.muted
+        }
+        UInfo {
+            about: qsTr("the certificate")
+            words: qsTr("Without one, the server makes its own, and the fleet's main key vouches for it. Only computers on this network can join then. With a certificate for a public name, computers anywhere can.")
         }
     }
     Chosen {

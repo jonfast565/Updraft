@@ -76,7 +76,7 @@ function(updraft_old_roots target folder)
 endfunction()
 
 # The export headers the main build generates; nothing is exported here.
-foreach(_lib IN ITEMS base model fleet day_rules script_text rule_lang stuffit package bundle legacy uds_lang uds_runtime sealed desk live settings)
+foreach(_lib IN ITEMS base model fleet day_rules script_text rule_lang stuffit package bundle legacy uds_lang uds_runtime sealed desk live settings discover)
   string(TOUPPER ${_lib} _upper)
   file(WRITE "${_gen}/updraft/${_lib}/Export.h.in" "#pragma once\n#define UPDRAFT_${_upper}_EXPORT\n#define UPDRAFT_${_upper}_NO_EXPORT\n")
   configure_file("${_gen}/updraft/${_lib}/Export.h.in" "${_gen}/updraft/${_lib}/Export.h" COPYONLY)
@@ -93,6 +93,10 @@ foreach(_f IN ITEMS Decimal Json Parser Writer Grammar Version VersionRange Buil
 endforeach()
 foreach(_f IN ITEMS AcceptedSerials AccountReport AssignedRecord AssignedSoftware Catalog CatalogReader CatalogText Grant GrantNumbers CatalogKeeper EnrollCode InstallGate InstallPermit Clock InstallSchedule MaintenanceWindow MachineKey MachineProof MachineName ComputerDetails DiskReport FleetAdvice HelpRequest HelpState SettingsFile SettingsKeeper Check InstallerSpec Manifest PackageParser PackagePolicy Policy ProductParser ResolveContext PolicyTarget Rollout RootChain SealedLetter SealedFiles SealedOutput SealedPost SettingsSchema KeyFingerprint Signature Signatures ApproverLabel SoftwareIcon SoftwareOffer GoingBack StepBack Trust Account AccountCertificate Right TrustFile TrustFileReader UndoRule SystemItem SystemItems SystemRecord SystemState SystemKeeper ReportTables SystemReport SystemWords)
   list(APPEND _core "${UPDRAFT_ROOT}/libs/model/src/${_f}.cpp")
+endforeach()
+# Where the fleet server is, when it has moved.
+foreach(_f IN ITEMS Answer FleetPapers FoundPlace Place Question)
+  list(APPEND _core "${UPDRAFT_ROOT}/libs/discover/src/${_f}.cpp")
 endforeach()
 # How commands are read and checked: the agent's own code.
 foreach(_f IN ITEMS Abilities AccountChange Collect Command CommandCodec CommandField CommandJson Fetch FetchReader JobControl Script ScriptCheck ScriptReader CommandDoor CommandEnvelope CommandSigner CommandVerifier SentCommand SerialsJson VerifiedCommand DeskEnding DesktopGrant ManageGrant RelayTicket SessionGrant SessionProof TerminalGrant KeyCombo Keys Macro MacroReader MacroStep BootPlaceholders ExampleNames GuestTools Netboot ProfileCheck ProfileReader ProfilesFile SealedScript ApprovedBy Approver Rights ScheduledTask TaskBook TaskJson TaskRun TaskSchedule TaskScheduleReader Written UserMessage Words EntryCheck EntryReader Vms Wake)
@@ -111,7 +115,7 @@ foreach(_f IN ITEMS Charset StuffIt Unpacker stuffit/Archive stuffit/ClassicArch
   list(APPEND _core "${UPDRAFT_ROOT}/libs/stuffit/src/${_f}.cpp")
 endforeach()
 list(APPEND _core "${UPDRAFT_ROOT}/libs/bundle/src/BundlePack.cpp")
-foreach(_f IN ITEMS OwnInstaller Paths Address Entry Proxy ProxySettings RandomPool Download Host Blocks Files Config Reader Attempt CommandsReader MemberReader MessagesReader ProductReader SelfServiceReader SoftwareReader State StateFile Commands Collector StoredZstd Desk DeskLink DeskSession ScreenTiles WholeClicks Membership CentralSettings Release Catalogue Arguments Engine engine/AboutPage engine/BesideChange engine/Choices engine/ChosenSoftware engine/ClientEngine engine/Common engine/Fetcher engine/HelpDesk engine/Installs engine/MsiChange engine/OfferFinder engine/Orders engine/OwnChange engine/OwnComputer engine/PolicyCheck engine/Record engine/Reports engine/SoftwareRemoval engine/StatusWords engine/SystemCare FileSettings RegistrySettings ServiceSettings SystemSettings Ace NtRights SoftwareIcons Cli OwnFile SettingsBook MacBinary RiscOsFileType PackManFiles IniReader View Shelf Contents HelpText Programs Running Bars Progress ProgressFile Payload)
+foreach(_f IN ITEMS OwnInstaller Paths Address Entry Proxy ProxySettings RandomPool Download Host Blocks Files Config Reader Attempt CommandsReader MemberReader MessagesReader ProductReader SelfServiceReader SoftwareReader State StateFile Commands Collector StoredZstd Desk DeskLink DeskSession ScreenTiles WholeClicks Membership ServerSearch JoinByCode CentralSettings Release Catalogue Arguments Engine engine/AboutPage engine/BesideChange engine/Choices engine/ChosenSoftware engine/ClientEngine engine/Common engine/Fetcher engine/HelpDesk engine/Installs engine/MsiChange engine/OfferFinder engine/Orders engine/OwnChange engine/OwnComputer engine/PolicyCheck engine/Record engine/Reports engine/SoftwareRemoval engine/StatusWords engine/SystemCare FileSettings RegistrySettings ServiceSettings SystemSettings Ace NtRights SoftwareIcons Cli OwnFile SettingsBook MacBinary RiscOsFileType PackManFiles IniReader View Shelf Contents HelpText Programs Running Bars Progress ProgressFile Payload)
   list(APPEND _core "${UPDRAFT_ROOT}/libs/legacy/src/${_f}.cpp")
 endforeach()
 foreach(_f IN ITEMS RegValue Registry setup/InstallLog setup/Leftovers setup/Setup setup/Ground setup/Trail setup/Journal setup/PackageFile setup/Script setup/script/FileChanges setup/script/FileCommands setup/script/FlowCommands setup/script/ProgramCommands setup/script/RegistryChanges setup/script/RegistryCommands setup/script/ScriptCheck setup/script/ScriptCommands setup/script/ScriptState setup/script/SystemCommands setup/script/TextCommands InstallerBox JoinFile setup/ClientFolder setup/MsiSteps setup/Installation setup/Removal setup/SetupWork)
@@ -148,7 +152,7 @@ endforeach()
 configure_file("${UPDRAFT_ROOT}/cmake/updraft_version.h.in" "${_version}/updraft_version.h" @ONLY)
 target_compile_definitions(updraft_legacy_core PRIVATE UPDRAFT_SETTINGS_PLAIN)
 target_include_directories(updraft_legacy_core PUBLIC "${UPDRAFT_ROOT}/libs/base/include" "${UPDRAFT_ROOT}/libs/model/include"
-  "${UPDRAFT_ROOT}/libs/legacy/include" "${UPDRAFT_ROOT}/libs/settings/include"
+  "${UPDRAFT_ROOT}/libs/legacy/include" "${UPDRAFT_ROOT}/libs/settings/include" "${UPDRAFT_ROOT}/libs/discover/include"
   "${UPDRAFT_ROOT}/libs/fleet/include" "${UPDRAFT_ROOT}/libs/day_rules/include" "${UPDRAFT_ROOT}/libs/script_text/include" "${UPDRAFT_ROOT}/libs/rule_lang/include" "${UPDRAFT_ROOT}/libs/stuffit/include" "${UPDRAFT_ROOT}/libs/bundle/include" "${UPDRAFT_ROOT}/libs/package/include" "${UPDRAFT_ROOT}/libs/uds_lang/include" "${UPDRAFT_ROOT}/libs/uds_runtime/include" "${UPDRAFT_ROOT}/libs/legacy/cross" "${_gen}"
   "${UPDRAFT_ROOT}/libs/sealed/include" "${UPDRAFT_ROOT}/libs/live/include" "${UPDRAFT_ROOT}/libs/desk/include" "${_version}")
 target_link_libraries(updraft_legacy_core PUBLIC legacy_sodium legacy_utf8proc legacy_mbedtls legacy_zlib)

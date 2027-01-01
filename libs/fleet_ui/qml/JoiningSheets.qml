@@ -162,7 +162,7 @@ Item {
             FormField {
                 visible: sheets.form.command !== ""
                 width: parent.width
-                label: qsTr("On the machine, with the root certificate as root.pem")
+                label: qsTr("On a machine on the server's network")
                 USelectable {
                     objectName: "command"
                     width: parent.width
@@ -170,6 +170,19 @@ Item {
                     font.family: Theme.mono
                     wrapMode: TextEdit.WrapAnywhere
                     Accessible.name: qsTr("The command for the machine")
+                }
+            }
+            FormField {
+                visible: sheets.form.farCommand !== ""
+                width: parent.width
+                label: qsTr("Elsewhere, with the root certificate as root.pem")
+                USelectable {
+                    objectName: "farCommand"
+                    width: parent.width
+                    text: sheets.form.farCommand
+                    font.family: Theme.mono
+                    wrapMode: TextEdit.WrapAnywhere
+                    Accessible.name: qsTr("The command for a machine on another network")
                 }
             }
             Flow {

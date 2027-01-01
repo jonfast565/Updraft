@@ -24,7 +24,7 @@
 //   POST /v1/enroll {"code", "statement", "check"}   -> {"realm", "certificate"?}      code: the open half, base64
 //   (EnrollCode) POST /v1/renew {"statement"}                     -> {"certificate"?}              the next key, signed
 //   with the present one GET  /admin/enrollment                            -> {"codes": [...], "machines": [...]}
-//   POST /admin/enrollment/codes {"hash", "label", "uses", "until", "machine"?, "old"?}
+//   POST /admin/enrollment/codes {"hash", "label", "uses", "until", "machine"?, "old"?, "root"?}
 //   DELETE /admin/enrollment/codes/<hash>
 //   POST /admin/machines/<id>/vouch {"vouch"}        signed by a person; kept for the other consoles, which check it
 //   POST /admin/machines/<id>/access {"access": "open" | "shut" | "again"}            again: it may join anew with a
@@ -77,6 +77,10 @@ public:
     Answer list(TimePoint now) const;
     std::optional<Json> entry(const std::string& machine) const; // one of its machines (certs::EnrolledMachine)
     Answer addCode(const Json& body, const std::string& who, TimePoint now);
+    std::vector<std::string> openCodes(TimePoint now) const; // the hashes of those that have not ended
+    // For a machine with such a code that knows no root yet: what the code's maker said of the fleet's root
+    // (EnrollCode::rootCheck). "" = nothing; nullopt = there is no such code.
+    std::optional<std::string> rootCheck(const std::string& hash, TimePoint now) const;
     Answer removeCode(const std::string& hash, TimePoint now);
     Answer vouch(const std::string& machine, const Json& body, TimePoint now);
     Answer access(const std::string& machine, const Json& body, TimePoint now);

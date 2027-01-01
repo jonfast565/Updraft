@@ -206,6 +206,15 @@ std::optional<Address> Address::redirected(std::string_view location, std::strin
     return address;
 }
 
+Address Address::on(const Address& other) const
+{
+    Address out = *this;
+    out.m_server = other.m_server;
+    out.m_port = other.m_port;
+
+    return out;
+}
+
 Address Address::under(std::string_view name) const
 {
     Address address = *this;

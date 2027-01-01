@@ -127,6 +127,7 @@ Only the agent has these: [packages.md](packages.md). A client for an old system
 | | macOS | Windows | Linux | Haiku |
 |---|---|---|---|---|
 | Join, report its state, take settings | Yes | Yes | Yes | Yes |
+| [Find the server](finding-servers.md): with only a code, and when it has moved | Yes | Untried | Yes | Untried |
 | Hear of changes at once ([live channel](live.md)) | Yes | Yes | Yes | Yes |
 | Telemetry, list of software | Yes | Yes | Yes | Yes |
 | Computer details (maker, serial number, addresses, ...) | Yes | Yes | Part (1) | Part (1) |
@@ -146,6 +147,7 @@ Only the agent has these: [packages.md](packages.md). A client for an old system
 | | NT | 95 | 3.1 | Mac OS X | Classic Mac | RISC OS |
 |---|---|---|---|---|---|---|
 | Join, report its state | Yes | Yes | Untried | Yes | Yes | Yes |
+| [Find the server](finding-servers.md): with only a code, and when it has moved | Untried | Yes | Untried | Untried | Yes | Untried |
 | Take settings | Part (1) | Part (1) | Part (1) | Part (1) | Part (1) | Part (1) |
 | Hear of changes at once | No | No | No | No | No | No |
 | Telemetry: versions of client and system only | Yes | Yes | Yes | Yes | Yes | Yes |

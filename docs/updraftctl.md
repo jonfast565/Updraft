@@ -59,7 +59,10 @@ updraftctl policy schedule acme-app --group lab --days sat --at 03:00 --duration
 
 ```
 updraftctl fleet enroll-code --uses 20 --label "Office laptops"      # a code to join with, shown once
-updraftd enroll --code CODE --server URL --root root.pem             # on the machine
+updraftd enroll --code CODE                                          # on the machine, in the server's network
+updraftd enroll --code CODE --server URL --root root.pem             # on a machine elsewhere
+updraftctl fleet find [--json]                                       # the fleet servers on this network
+updraftctl fleet find --server URL                                   # that one has another address by now
 updraftctl fleet enrolled                                            # who joined
 updraftctl fleet vouch ID --fingerprint 1a2b3c4d                    # this key and name are that machine
 updraftctl fleet shut-out ID | let-in ID | join-again ID

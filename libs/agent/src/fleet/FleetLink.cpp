@@ -1,5 +1,7 @@
 #include "FleetLink.h"
 
+#include "ServerFinder.h"
+
 #include "../StateDbReportStore.h"
 #include "updraft/agent/TrustKeeper.h"
 
@@ -28,12 +30,47 @@ FleetLink::FleetLink(const Around& around, Host host)
       m_trust(around.trust),
       m_host(std::move(host)),
       m_identity(std::make_unique<MachineIdentity>(m_config.stateDir)),
+      m_finder(
+          std::make_unique<ServerFinder>(ServerFinder::Around
+          {
+              m_config,
+              m_trust,
+              m_voice,
+              m_scheduler,
+              around.seek,
+              [this]
+              {
+                  tryNow();
+              }
+          })),
       m_joining(std::make_unique<Joining>(*m_identity, std::make_unique<io::ScopedHttpClient>(m_sharedHttp),
                                           m_config.report.url, m_config.github.userAgent)),
       m_outbox(makeOutbox())
 {}
 
 FleetLink::~FleetLink() = default;
+
+void FleetLink::open()
+{
+    m_finder->load();
+}
+
+void FleetLink::trustChanged()
+{
+    m_finder->trustChanged();
+}
+
+void FleetLink::tryNow()
+{
+    m_joinNotBefore = {};
+
+    if (m_wake)
+    {
+        m_wake->again();
+    }
+
+    flushSoon();
+}
 
 std::string FleetLink::machine() const
 {
@@ -87,6 +124,11 @@ std::unique_ptr<ReportOutbox> FleetLink::makeOutbox()
     hooks.warn = [this](const std::string& m)
     {
         m_voice.log("warn", {}, m);
+    };
+
+    hooks.heard = [this](bool there)
+    {
+        m_finder->heard(there);
     };
 
     hooks.settled = [this](bool taken)
@@ -167,6 +209,8 @@ void FleetLink::join()
 
     auto done = [this, file](const Joining::Result& r)
     {
+        m_finder->heard(r.ok || !r.code.empty());
+
         if (!r.ok)
         {
             m_joinNotBefore = std::chrono::steady_clock::now() + std::chrono::minutes(5);
@@ -214,6 +258,11 @@ void FleetLink::listen()
     hooks.wake = [this](std::optional<WakeLine::Clock::time_point> check)
     {
         m_host.hinted(check);
+    };
+
+    hooks.heard = [this](bool there)
+    {
+        m_finder->heard(there);
     };
 
     const auto authorizeRequest = [this](const std::string& m, const std::string& u, const std::string& b)

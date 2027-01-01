@@ -91,6 +91,8 @@ public:
     std::string realPath(const std::string& folder) const override;
     std::string printed(const std::string& output) const override; // DOS characters
     std::unique_ptr<legacy::Stream> connect(const std::string& server, int port, std::string* why) override;
+
+    std::unique_ptr<legacy::Datagrams> datagrams() override;
     std::string refusal(const InstallerSpec& spec, const std::string& extension) const override;
 
     legacy::Charset::Name charset() const override { return legacy::Charset::Name::Windows1252; }

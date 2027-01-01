@@ -62,16 +62,22 @@ void FleetSide::makeLink()
     const auto& [config, db, voice, scheduler, http, access, trust, rounds, commands, parts, catalogue, policy,
                  installs, releases, work] = m_around;
 
-    m_link =
-        std::make_unique<FleetLink>(FleetLink::Around
-        {
-            config,
-            db,
-            voice,
-            scheduler,
-            http,
-            trust
-        }, std::move(host));
+    const auto seek = [this](const auto& question, const auto& enough, const auto& stop)
+    {
+        return m_around.access.seek(question, enough, stop); // a test may have put another one there by then
+    };
+
+    m_link = std::make_unique<FleetLink>(FleetLink::Around
+    {
+        config,
+        db,
+        voice,
+        scheduler,
+        http,
+        trust,
+        seek
+    },
+                                         std::move(host));
     m_results = std::make_unique<CommandResults>(config, *m_link, installs);
     m_nearby = std::make_unique<NearbyDesk>(config, voice, scheduler, trust, *m_link, installs);
 }
@@ -178,6 +184,7 @@ void FleetSide::trustTaken(bool newer)
 
     if (newer)
     {
+        m_link->trustChanged();
         m_parts.reports->trust(); // only then: what is queued here goes out at once
     }
 }

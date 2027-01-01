@@ -66,6 +66,7 @@ struct UPDRAFT_LEGACY_EXPORT Config
     struct Report
     {
         std::optional<Address> server;
+        bool find = true;       // looks for it on this network when it does not answer
         bool state = true;      // what is installed here and how installs ended
         bool telemetry = false; // the system's version and how long it runs
         bool identify = false;  // what this computer is called

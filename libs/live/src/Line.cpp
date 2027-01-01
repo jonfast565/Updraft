@@ -124,6 +124,22 @@ void Line::stop()
     setUp(false);
 }
 
+void Line::again()
+{
+    if (!m_on)
+    {
+        return;
+    }
+
+    drop();
+    setUp(false);
+    m_step = 0;
+    m_failures = 0;
+    m_unknown = 0;
+    m_offers.clear();
+    openIn(milliseconds(0));
+}
+
 // The connection goes, whatever it is; nothing it still says is heard.
 void Line::drop()
 {
@@ -485,6 +501,11 @@ void Line::ended(int status)
     if (refused && m_hooks.refused)
     {
         m_hooks.refused(status);
+    }
+
+    if (status == 0 && !m_greeted && m_hooks.unanswered)
+    {
+        m_hooks.unanswered();
     }
 }
 

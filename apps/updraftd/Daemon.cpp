@@ -176,36 +176,79 @@ int Daemon::command(const base::CommandLine& c, const std::string& name)
 
 bool Daemon::joinFleet(const AgentConfig& cfg, const std::string& code, std::string* why)
 {
+    bool joined = false;
+
+    const auto work = [&](io::EventLoop&, io::HttpClient& http, const std::function<void()>& done)
+    {
+        const auto onJoined = [&, done](const std::string& w)
+        {
+            *why = w;
+
+            joined = w.empty();
+            done();
+        };
+
+        Enrollment::join(cfg, code, std::make_unique<io::ScopedHttpClient>(http), onJoined);
+    };
+
+    online(AgentService::proxyFor(cfg), work);
+    return joined;
+}
+
+void Daemon::online(const std::optional<io::Proxy>& proxy, const Online& work)
+{
     io::EventLoop loop;
     io::CurlHttpClient http(loop);
 
-    if (const auto px = AgentService::proxyFor(cfg))
+    if (proxy)
     {
-        http.setProxy(*px);
+        http.setProxy(*proxy);
     }
     else
     {
         http.setProxyResolver(&io::SystemProxy::forUrl);
     }
 
-    bool done = false;
-
     const auto path = [&]
     {
-        const auto onJoined = [&](const std::string& w)
+        const auto done = [&loop]
         {
-            *why = w;
-
-            done = true;
             loop.stop();
         };
 
-        Enrollment::join(cfg, code, std::make_unique<io::ScopedHttpClient>(http), onJoined);
+        work(loop, http, done);
     };
 
     loop.post(path);
     loop.run();
-    return done && why->empty();
+}
+
+// Everything from the code: who made it answers on the local network.
+std::optional<FleetByCode::Found> Daemon::findFleet(const Enrollment::Request& request, std::string* why)
+{
+    std::optional<FleetByCode::Found> result;
+    std::unique_ptr<FleetByCode> finder;
+
+    const auto work = [&](io::EventLoop& loop, io::HttpClient& http, const std::function<void()>& done)
+    {
+        finder = std::make_unique<FleetByCode>(loop, std::make_unique<io::ScopedHttpClient>(http),
+                                               &discover::Seeker::askAll);
+
+        const auto onFound = [&, done](const std::optional<FleetByCode::Found>& found, const std::string& w)
+        {
+            result = found;
+
+            *why = w;
+
+            done();
+        };
+
+        finder->find(request.code, Enrollment::machineIdOf(request), onFound);
+    };
+
+    std::cerr << "Looking for the fleet server...\n";
+    online({}, work);
+    return result;
 }
 
 int Daemon::enroll(const base::CommandLine& c, Scope scope)
@@ -236,9 +279,28 @@ int Daemon::enroll(const base::CommandLine& c, Scope scope)
         return 1;
     }
 
+    const bool search = Enrollment::onlyCode(request);
+    const auto found = search ? findFleet(request, &why) : std::nullopt;
+
+    if (search && !found)
+    {
+        std::cerr << "error: " << why << (asked ? "" : " (--server, --root)") << "\n";
+        return 1;
+    }
+
+    if (found)
+    {
+        Enrollment::take(*found, &request);
+    }
+
     const auto cfg = Enrollment::prepare(request, &why);
 
-    if (!cfg)
+    if (cfg && found)
+    {
+        why = Enrollment::keep(*found, *cfg);
+    }
+
+    if (!cfg || !why.empty())
     {
         std::cerr << "error: " << why << "\n";
         return 1;

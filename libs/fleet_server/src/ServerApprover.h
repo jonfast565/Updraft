@@ -3,13 +3,15 @@
 // | Description: The fleet server's own account: a service account with a key made here, which never |
 // |              leaves.                                                                             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "OwnKey.h"
 #include "updraft/accounts/RateLimiter.h"
 #include "updraft/base/Json.h"
 #include "updraft/certs/Issuer.h"
+#include "updraft/discover/Answer.h"
+#include "updraft/discover/Question.h"
 #include "updraft/model/SettingsFile.h"
 #include "updraft/publish/PolicyPublisher.h"
 
@@ -70,6 +72,10 @@ public:
     // and what it shares with a machine's key, "" when `mine` is not one of its own.
     std::string presentKey(TimePoint now) const;
     std::string agree(const std::string& mine, const std::string& theirs) const;
+    // Where this server is, for whoever looks for it nearby: the one thing it signs that nobody asked for with an
+    // account, and nothing but an address to try. "" without a certificate.
+    std::string sayWhere(const updraft::discover::Question& question, const updraft::discover::Answer::About& about,
+                         const std::string& codeHash, TimePoint now) const;
     Answer changePolicy(const Json& body, const std::string& who, TimePoint now);
     Answer changeCatalog(const Json& body, const std::string& who, TimePoint now);
     // Settings for one machine, which SettingsDesk put together. nullopt when that needs a person's key instead.

@@ -30,7 +30,13 @@ public:
               scheduler(),
               {}
           })
-    {}
+    {
+        // No suite asks the network it runs in.
+        machine().seek = [](const auto&, const auto&, const auto&)
+        {
+            return std::vector<updraft::discover::Answer>();
+        };
+    }
 
     void log(const std::string& level, const std::string& product, const std::string& message)
     {

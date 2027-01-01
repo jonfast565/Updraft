@@ -486,6 +486,15 @@ std::string ServerApprover::agree(const std::string& mine, const std::string& th
     return {};
 }
 
+std::string ServerApprover::sayWhere(const updraft::discover::Question& question,
+                                     const updraft::discover::Answer::About& about, const std::string& codeHash,
+                                     TimePoint now) const
+{
+    const auto key = own(now) ? m_key.secret() : updraft::keys::KeyRing::Loaded();
+
+    return key.ok() ? updraft::discover::Answer::make(question, about, key.key, codeHash) : std::string();
+}
+
 ServerApprover::Answer ServerApprover::changePolicy(const Json& body, const std::string& who, TimePoint now)
 {
     return change(Paper::policy(), body, who, now);

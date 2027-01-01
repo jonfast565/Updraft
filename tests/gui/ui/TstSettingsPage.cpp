@@ -388,6 +388,15 @@ public:
         form.begin();
         form.setServer("http://fleet.example.org");
         REQUIRE((!form.serverProblem().isEmpty() && !form.whyNot().isEmpty()));
+        form.setServer({});
+        form.setCode(QString::fromStdString(code)); // alone: the agent looks for the server
+        REQUIRE(form.whyNot().isEmpty());
+        form.send();
+        UPDRAFT_TRY(form.refused() == "the code was used already", 5000);
+        UPDRAFT_COMPARE(SettingsPageAgent::json(jobs.back().text).size(), std::size_t(1));
+        jobs.clear();
+        form.setServer("https://fleet.example.org"); // half of the other way is none
+        REQUIRE(!form.whyNot().isEmpty());
         form.setCode("ABC");
         REQUIRE(!form.codeProblem().isEmpty());
         form.choose();

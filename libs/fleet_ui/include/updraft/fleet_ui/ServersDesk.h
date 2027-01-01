@@ -3,13 +3,14 @@
 // | Description: The list of fleet servers without its window: their names and addresses, whether    |
 // |              each can be reached, and the form that adds or changes one.                         |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_client/SignIn.h"
 #include "updraft/fleet_ui/Export.h"
 #include "updraft/fleet_forms/KnownServers.h"
 #include "updraft/fleet_forms/QtFleetClient.h"
+#include "updraft/fleet_ui/FoundServers.h"
 #include "updraft/quick_style/RowsModel.h"
 
 #include <QObject>
@@ -33,6 +34,7 @@ class UPDRAFT_FLEET_UI_EXPORT ServersDesk : public QObject
     Q_PROPERTY(QString chosen READ chosen WRITE choose NOTIFY changed FINAL)
     Q_PROPERTY(QString whyNotSignIn READ whyNotSignIn NOTIFY changed FINAL)
     Q_PROPERTY(QString whyNotRemove READ whyNotRemove NOTIFY changed FINAL)
+    Q_PROPERTY(bool looking READ looking NOTIFY changed FINAL)        // for others on this network
     Q_PROPERTY(bool editing READ editing NOTIFY editingChanged FINAL) // the form is there instead of the list
     Q_PROPERTY(bool adding READ adding NOTIFY editingChanged FINAL)
     Q_PROPERTY(QString name READ name WRITE setName NOTIFY changed FINAL)
@@ -42,6 +44,11 @@ class UPDRAFT_FLEET_UI_EXPORT ServersDesk : public QObject
     Q_PROPERTY(bool canSave READ canSave NOTIFY changed FINAL)
 public:
     explicit ServersDesk(QtFleetClient* client, QObject* parent = nullptr);
+
+    FoundServers* nearby() { return &m_nearby; }
+
+    bool looking() const { return m_nearby.looking(); }
+
     ~ServersDesk() override;
 
     quick_style::RowsModel* servers() { return &m_rows; }
@@ -116,7 +123,10 @@ private:
     void fill();
     void form(bool on, const QUrl& was);
 
+    const FoundServers::Found* foundAt(const QUrl& url) const; // not on the list, but on this network
+
     QtFleetClient* m_client;
+    FoundServers m_nearby;
     quick_style::RowsModel m_rows;
     QStringList m_here; // that run on this computer
     std::map<QString, Probe> m_probes;

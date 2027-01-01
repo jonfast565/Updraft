@@ -1,6 +1,7 @@
 #include "updraft/tls_openssl/OpenSsl.h"
 
 #include "Handles.h"
+#include "updraft/base/Crypto.h"
 
 #include <openssl/pem.h>
 
@@ -62,7 +63,29 @@ ssl_ctx_st* OpenSsl::serverContext(const std::string& certFile, const std::strin
     return ctx.release();
 }
 
-bool OpenSsl::writeSelfSigned(const std::string& certFile, const std::string& keyFile, std::string* err, KeyType type)
+std::string OpenSsl::keyHash(const std::string& certFile)
+{
+    const Handles::Bio file(BIO_new_file(certFile.c_str(), "r"));
+    const Handles::Cert cert(file ? PEM_read_bio_X509(file.get(), nullptr, nullptr, nullptr) : nullptr);
+
+    ERR_clear_error();
+
+    if (!cert)
+    {
+        return {};
+    }
+
+    unsigned char* der = nullptr;
+    const int size = i2d_X509_PUBKEY(X509_get_X509_PUBKEY(cert.get()), &der);
+    const std::string key =
+        size > 0 ? std::string(reinterpret_cast<const char*>(der), std::size_t(size)) : std::string();
+
+    OPENSSL_free(der);
+    return key.empty() ? std::string() : base::Crypto::sha256Hex(key);
+}
+
+bool OpenSsl::writeSelfSigned(const std::string& certFile, const std::string& keyFile, std::string* err, KeyType type,
+                              int days)
 {
     Handles::Key key(type == KeyType::Ec ? EVP_EC_gen("P-256") : EVP_RSA_gen(2048));
     Handles::Cert cert(X509_new());
@@ -77,7 +100,7 @@ bool OpenSsl::writeSelfSigned(const std::string& certFile, const std::string& ke
     X509_set_version(cert.get(), 2);
     ASN1_INTEGER_set(X509_get_serialNumber(cert.get()), 1);
     X509_gmtime_adj(X509_getm_notBefore(cert.get()), -3600);
-    X509_gmtime_adj(X509_getm_notAfter(cert.get()), 30L * 24 * 3600);
+    X509_gmtime_adj(X509_getm_notAfter(cert.get()), long(days) * 24 * 3600);
     X509_set_pubkey(cert.get(), key.get());
 
     X509_NAME* name = X509_get_subject_name(cert.get());

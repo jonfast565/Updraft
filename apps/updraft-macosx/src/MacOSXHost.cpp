@@ -3,6 +3,7 @@
 #include "AppInstaller.h"
 #include "CodeSign.h"
 #include "Tcp.h"
+#include "updraft/legacy/BsdDatagrams.h"
 
 #include <cerrno>
 #include <climits>
@@ -281,6 +282,16 @@ std::string MacOSXHost::systemVersion() const
 
     at += std::strlen("<string>");
     return std::string(at, std::strspn(at, "0123456789."));
+}
+
+std::unique_ptr<legacy::Datagrams> MacOSXHost::datagrams()
+{
+    const auto pause = [this]
+    {
+        return goesOn();
+    };
+
+    return std::make_unique<legacy::BsdDatagrams>(pause);
 }
 
 std::unique_ptr<legacy::Stream> MacOSXHost::connect(const std::string& server, int port, std::string* why)

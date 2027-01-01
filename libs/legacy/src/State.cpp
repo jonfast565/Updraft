@@ -120,6 +120,11 @@ void State::writeFleet(Json* all) const
         all->set("member", MemberReader::write(member));
     }
 
+    if (!found.empty())
+    {
+        all->set("found", found);
+    }
+
     if (!settings.empty())
     {
         all->set("settings", settings);
@@ -229,6 +234,7 @@ std::optional<State> State::fromJson(std::string_view json, std::string* error)
     }
 
     state.member = MemberReader::read((*doc)["member"]);
+    state.found = (*doc)["found"].asString();
     state.settings = (*doc)["settings"].asString();
     state.kept = (*doc)["kept"].asString();
     state.system = (*doc)["system"].asString();

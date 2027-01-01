@@ -8,6 +8,7 @@
 #pragma once
 #include "updraft/base/Fs.h"
 #include "updraft/legacy/Address.h"
+#include "updraft/legacy/Datagrams.h"
 #include "updraft/legacy/Host.h"
 #include "updraft/legacy/Screen.h"
 #include "updraft/legacy/SetupWork.h"
@@ -75,6 +76,10 @@ public:
     }
 
     std::function<std::unique_ptr<legacy::Stream>(const std::string&, int, std::string*)> onConnect;
+
+    std::unique_ptr<legacy::Datagrams> datagrams() override { return onDatagrams ? onDatagrams() : nullptr; }
+
+    std::function<std::unique_ptr<legacy::Datagrams>()> onDatagrams;
 
     legacy::Charset::Name charset() const override { return characters; }
 

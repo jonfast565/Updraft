@@ -263,7 +263,12 @@ QString JoinDesk::otherKey(const Machine& m)
                            : QStringLiteral("Another key asked to join as this machine on %1").arg(day(m.asked));
 }
 
-QString JoinDesk::command(const QString& code) const
+QString JoinDesk::command(const QString& code)
+{
+    return QStringLiteral("updraftd enroll --code %1").arg(code);
+}
+
+QString JoinDesk::farCommand(const QString& code) const
 {
     return QStringLiteral("updraftd enroll --server %1 --root root.pem --code %2")
         .arg(server().toString(QUrl::StripTrailingSlash), code);

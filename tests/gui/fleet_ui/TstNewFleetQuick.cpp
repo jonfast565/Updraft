@@ -96,10 +96,12 @@ struct TstNewFleetQuick
         world.look("new-fleet-6-replaces");
         world.click("replaceIt");
         REQUIRE(QuickLook::enabled(world.w(), "yes"));
-        world.click("openToOthers"); // then it takes an address and a certificate
+        world.click("openToOthers"); // then it takes an address
         REQUIRE(!QuickLook::enabled(world.w(), "yes"));
         world.type("newHostField", "https://fleet.example.com");
         REQUIRE(!world.desk()->hostProblem().isEmpty());
+        world.type("newHostField", "fleet.example.com");
+        REQUIRE(QuickLook::enabled(world.w(), "yes")); // the server makes a certificate itself
         world.look("new-fleet-7-others");
     }
 };

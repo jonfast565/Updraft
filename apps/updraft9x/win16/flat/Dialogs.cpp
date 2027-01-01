@@ -185,6 +185,19 @@ extern "C"
         return int(number(N16("RECV")(W(s), P(to), W(unsigned(n > 0x4000 ? 0x4000 : n)), W(unsigned(how)))));
     }
 
+    int WINAPI near_sendto(SOCKET s, const char* from, int n, int how, const sockaddr* to, int size)
+    {
+        return number(N16("SENDTO")(W(s), P(from), W(unsigned(n)), W(unsigned(how)), P(to), W(unsigned(size))));
+    }
+
+    // Its numbers are two bytes long over there.
+    int WINAPI near_setsockopt(SOCKET s, int level, int name, const char* value, int)
+    {
+        short v = short(*reinterpret_cast<const int*>(value));
+
+        return number(N16("SETSOCKOPT")(W(s), W(unsigned(level)), W(unsigned(name)), P(&v), W(unsigned(sizeof v))));
+    }
+
     int WINAPI near_closesocket(SOCKET s)
     {
         return number(N16("CLOSESOCKET")(W(s)));
@@ -269,7 +282,7 @@ static const Export s_version[] = { OF(GetFileVersionInfoA), OF(GetFileVersionIn
 static const Export s_sockets[] =
 {
     OF(WSAGetLastError), OF(WSAStartup), OF(closesocket), OF(connect), OF(gethostbyname), OF(htons), OF(inet_addr),
-    OF(ioctlsocket), OF(recv), OF(select), OF(send), OF(socket)
+    OF(ioctlsocket), OF(recv), OF(select), OF(send), OF(sendto), OF(setsockopt), OF(socket)
 };
 
 const Exports kDialogs =

@@ -31,6 +31,7 @@ A dot is a level: `report.state` is `{"report": {"state": true}}`. A test checks
 |---|---|---|
 | `root_certificate` **F** | required | the fleet's root: the one thing a machine is told to believe |
 | `report.url` **F** | none | the fleet server: `https://fleet.example.com/v1/report` |
+| `report.find` **F** | on | looks for the fleet server on this network when it doesn't answer: [finding-servers.md](finding-servers.md) |
 | `enroll_code` **F** | none | joins with this code, then goes out of the file. The same as `updraftd enroll` |
 | `min_policy_serial` **F** | 0 | older policies are refused, on a fresh machine, too |
 

@@ -90,6 +90,11 @@ std::optional<MachineDesk::Code> MachineDesk::newCode(const CodeFor& what, TimeP
                     .set("uses", what.uses)
                     .set("until", Time::toIso(now + std::chrono::hours(24) * what.days));
 
+    if (const auto root = m_fleet.root())
+    {
+        body.set("root", EnrollCode::rootCheck(code->secret(), root->der())); // so the code alone is enough to join
+    }
+
     if (!what.machine.empty())
     {
         body.set("machine", what.machine);

@@ -2,7 +2,7 @@
 // | File:        Line.h                                                                              |
 // | Description: The client's end of the live channel.                                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/io/HttpCall.h"
@@ -67,6 +67,7 @@ public:
         std::function<void(const Topics& changed, Ms after)> news;
         std::function<void(bool up)> changed; // the server has been heard on this line, or the line broke; may be empty
         std::function<void(int status)> refused; // 401 or 403; it goes on trying, ever more slowly; may be empty
+        std::function<void()> unanswered;        // nobody was there, however it was tried; may be empty
         std::function<bool()> allowed;           // false: not now (a metered connection); may be empty
     };
 
@@ -79,6 +80,7 @@ public:
     void watch(const std::vector<std::string>& topics);
     void start();
     void stop();
+    void again(); // at once and from the start: the network is another one, or the server is somewhere else
 
     bool up() const { return m_up; }
 

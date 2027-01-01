@@ -26,6 +26,7 @@
 // /v1/report and /v1/renew, and the machine's side of a desktop session at the relay (/v1/desk/<session>/agent), sealed
 // /between the machine's key and this server's (model::SealedPost). The update folder is there too, if there is one.
 //
+//   POST /v1/fleet  the fleet's root and trust file for whoever has a code (discover::FleetPapers), not sealed
 //   GET  /v1/old  -> {"key"}      this server's key; the client asks its trust file whether that is one of the fleet's
 //   servers POST /v1/old  sealed request  -> sealed answer, always 200; an error outside of it only says that nothing
 //   could be opened

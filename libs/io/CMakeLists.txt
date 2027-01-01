@@ -12,7 +12,7 @@ updraft_add_library(io STATIC_TWIN
   SOURCES ${_system} src/system/Waker.cpp src/HeaderList.cpp src/HttpClient.cpp src/HttpRequest.cpp src/HttpResponse.cpp include/updraft/io/HttpCall.h include/updraft/io/HttpClient.h include/updraft/io/HttpHeader.h include/updraft/io/HttpRequest.h include/updraft/io/HttpResponse.h include/updraft/io/Proxy.h src/EventLoop.cpp include/updraft/io/EventLoop.h
           src/Termination.cpp include/updraft/io/Termination.h
           include/updraft/io/Scheduler.h include/updraft/io/Reactor.h src/Timer.cpp include/updraft/io/Timer.h include/updraft/io/Task.h include/updraft/io/TaskPromise.h include/updraft/io/TaskPromiseBase.h src/Fetch.cpp src/Sleep.cpp include/updraft/io/Fetch.h include/updraft/io/FetchResult.h include/updraft/io/Sleep.h
-          src/PublicAddress.cpp src/Range.cpp include/updraft/io/PublicAddress.h
+          src/Detours.cpp include/updraft/io/Detours.h src/PublicAddress.cpp src/Range.cpp include/updraft/io/PublicAddress.h
           src/ScopedHttpClient.cpp src/ScopedScheduler.cpp include/updraft/io/ScopedHttpClient.h include/updraft/io/ScopedScheduler.h
           src/ProxyRules.cpp include/updraft/io/ProxyChoice.h include/updraft/io/ProxyRules.h include/updraft/io/ProxySettings.h src/SystemProxy.cpp include/updraft/io/SystemProxy.h
           src/Metered.cpp include/updraft/io/Metered.h

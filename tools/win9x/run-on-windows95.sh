@@ -8,6 +8,7 @@
 # QEMU=1 runs it in QEMU (qemu-system-i386) instead, with a picture of the screen in FOLDER/result/screen.png at the end.
 # SERVE="80:8445 70:7070", with QEMU=1: 10.0.2.100 answers there on port 80 with this Mac's port 8445, and so on. The machine
 # reaches nothing else.
+# OPEN=1, with QEMU=1: it reaches this Mac and whatever this Mac reaches, and what it says to everybody arrives at 127.0.0.1.
 # KEYS="60:ret 70:ret", with QEMU=1: presses Return after so many seconds, as to sign in.
 # SLOWER=2 gives it twice the time, for a computer that has other work to do.
 # CONF=<dosbox-x configuration> gives the copy the hardware that Windows was set up on; DISK2=<image> becomes drive D:.
@@ -40,7 +41,7 @@ if [ -n "${QEMU:-}" ]; then
   FORWARD=
   for pair in ${SERVE:-}; do FORWARD+=",guestfwd=tcp:10.0.2.100:${pair%%:*}-cmd:nc 127.0.0.1 ${pair##*:}"; done
   # as UTM sets it up, with a network card that reaches nothing: Windows stops at a warning when the one it knows is gone
-  (cd "$WORK" && exec qemu-system-i386 -M pc,acpi=off -cpu pentium -m 64 -vga cirrus -rtc base=localtime -device ne2k_isa,netdev=n,iobase=0x300,irq=10 -netdev "user,id=n,restrict=on$FORWARD" -display none -monitor unix:mon,server,nowait \
+  (cd "$WORK" && exec qemu-system-i386 -M pc,acpi=off -cpu pentium -m 64 -vga cirrus -rtc base=localtime -device ne2k_isa,netdev=n,iobase=0x300,irq=10 -netdev "user,id=n$([ -n "${OPEN:-}" ] || echo ,restrict=on)$FORWARD" -display none -monitor unix:mon,server,nowait \
     -drive file=c.img,format=raw ${DISK2:+-drive file="$DISK2",format=raw} >"$WORK/dosbox.log" 2>&1) &
 else
   {

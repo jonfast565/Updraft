@@ -6,10 +6,14 @@
 // | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "updraft/agent/Enrollment.h"
+#include "updraft/agent/FleetByCode.h"
 #include "updraft/agent_config/AgentConfig.h"
 #include "updraft/agent_sessions/SessionAccess.h"
 #include "updraft/base/CommandLine.h"
 #include "updraft/io/EventLoop.h"
+#include "updraft/io/HttpClient.h"
+#include "updraft/io/Proxy.h"
 
 #include <functional>
 
@@ -32,6 +36,11 @@ private:
     static int prepareState(const base::CommandLine& c);
     static std::string configFile(const base::CommandLine& c); // --config, else where the installers put it
     static bool joinFleet(const updraft::agent::AgentConfig& cfg, const std::string& code, std::string* why);
+    // Runs a loop with a client for it until `work` says that it is done.
+    using Online = std::function<void(io::EventLoop& loop, io::HttpClient& http, std::function<void()> done)>;
+    static void online(const std::optional<io::Proxy>& proxy, const Online& work);
+    static std::optional<updraft::agent::FleetByCode::Found> findFleet(const Enrollment::Request& request,
+                                                                       std::string* why);
     static int enroll(const base::CommandLine& c, Scope scope);
     static int fingerprint(const std::string& configPath);
     static updraft::agent::RelayConnector relayFor(const updraft::agent::AgentConfig& c);

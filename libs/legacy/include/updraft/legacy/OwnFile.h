@@ -39,14 +39,16 @@ public:
     // The same with the settings file of a fleet: whom to trust, its server and the code to join with. What this
     // computer has decided by itself stays.
     static std::string join(Host& host, const std::string& folder, const std::string& file, const std::string& sha256);
+    static std::string joinAs(Host& host, const std::string& folder, const Json& fleets); // what would be in it
     static std::string joinProblem(const Json& fleets); // of that file, "" = it is one
     static std::string write(Host& host, const std::string& folder,
                              const std::string& text); // config.jsn, as far as possible in one step
 
+    static base::Json ownOf(Host& host, const std::string& folder, std::string* why); // null when there is none
+
 private:
     static base::Json list(const std::vector<std::string>& all);
     static SettingsKeeper keeperOf(Host& host, const std::string& folder);
-    static base::Json ownOf(Host& host, const std::string& folder, std::string* why);
 
     static std::vector<std::string> paths(const Host& host);
     static Json inForce(const Config& c, const std::string& path);

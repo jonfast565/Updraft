@@ -53,7 +53,11 @@ public:
 
     void event(const std::string& name, const base::Json& params) override { m_around.voice.event(name, params); }
 
-    void trustTaken() override { m_around.fleet.nearby().share(); }
+    void trustTaken() override
+    {
+        m_around.fleet.nearby().share();
+        m_around.fleet.link().trustChanged();
+    }
 
     void catalogueTaken() override
     {

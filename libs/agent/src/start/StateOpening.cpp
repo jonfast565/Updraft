@@ -77,6 +77,7 @@ void StateOpening::checkIdentity()
     }
 
     m_around.trust.load(); // before anything that needs the machine's id
+    m_around.link.open();
 
     if (!m_around.link.identity().belongsTo(m_around.trust.machineHash()))
     {

@@ -2,7 +2,7 @@
 // | File:        JoinCodeForm.h                                                                      |
 // | Description: A new code for machines to join with: what is asked, and then the code.             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/people_ui/Export.h"
@@ -32,8 +32,9 @@ class UPDRAFT_PEOPLE_UI_EXPORT JoinCodeForm : public QObject
     Q_PROPERTY(QString missing READ missing NOTIFY changed FINAL) // what this computer needs first, "" = nothing
     Q_PROPERTY(QString fixedIn READ fixedIn NOTIFY changed FINAL) // the section of Settings where that is
     Q_PROPERTY(QString refused READ refused NOTIFY changed FINAL)
-    Q_PROPERTY(QString code READ code NOTIFY changed FINAL)       // "" until there is one
-    Q_PROPERTY(QString command READ command NOTIFY changed FINAL) // for the machine; an old system has none
+    Q_PROPERTY(QString code READ code NOTIFY changed FINAL)             // "" until there is one
+    Q_PROPERTY(QString command READ command NOTIFY changed FINAL)       // for the machine; an old system has none
+    Q_PROPERTY(QString farCommand READ farCommand NOTIFY changed FINAL) // the same from another network
     Q_PROPERTY(QString whyNotSave READ whyNotSave NOTIFY changed FINAL)
     Q_PROPERTY(QString note READ note NOTIFY changed FINAL) // what came of copying or saving
     Q_PROPERTY(bool noteBad READ noteBad NOTIFY changed FINAL)
@@ -84,6 +85,8 @@ public:
     QString code() const { return m_code; }
 
     QString command() const { return m_code.isEmpty() || m_old ? QString() : m_desk->command(m_code); }
+
+    QString farCommand() const { return m_code.isEmpty() || m_old ? QString() : m_desk->farCommand(m_code); }
 
     QString whyNotSave() const;
 

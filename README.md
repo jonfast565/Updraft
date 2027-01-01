@@ -77,14 +77,14 @@ ctest --preset mac-debug -E native
 
 **For whoever runs the server**
 
-- [The fleet server](docs/fleet-server.md), [accounts and signing in](docs/accounts.md), [AI clients](docs/mcp.md), [connections](docs/live.md)
+- [The fleet server](docs/fleet-server.md), [accounts and signing in](docs/accounts.md), [finding it](docs/finding-servers.md), [AI clients](docs/mcp.md), [connections](docs/live.md)
 - [Security](docs/security.md), [certificates and the trust file](docs/central-control.md), [encrypted scripts](docs/encrypted-scripts.md), [when something is stolen](docs/stolen.md)
 
 **For whoever works on Updraft**
 
 - [How it is put together](docs/architecture.md), [building](docs/building.md), [conventions](docs/conventions.md), [versions](docs/versions.md), [releasing](docs/releases.md)
 - [Security audit](docs/SECURITY-AUDIT.md), [for an outside reviewer](docs/outside-review.md)
-- [Not tried yet](docs/not-tried.md), [ideas](docs/ideas.md), [plan: finding servers](docs/discovery-plan.md)
+- [Not tried yet](docs/not-tried.md), [ideas](docs/ideas.md)
 
 ## Security
 

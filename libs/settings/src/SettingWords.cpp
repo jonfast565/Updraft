@@ -455,6 +455,10 @@ const std::map<std::string, Named>& names()
             { "Fleet", "Server" }
         },
         {
+            "report.find",
+            { "Fleet", "Find the server when it moves" }
+        },
+        {
             "root_certificate",
             { "Fleet", "Root certificate" }
         },

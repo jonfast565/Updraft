@@ -3,7 +3,7 @@
 // | Description: Signing in, without a window: which step it is at, what the server offers, and what |
 // |              went wrong.                                                                         |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_client/SignIn.h"
@@ -87,6 +87,7 @@ public:
     Q_INVOKABLE void useAnother(); // the person wants to give an address
 
     Q_INVOKABLE void lookAt(const QString& server); // which ways in it has
+    void lookAgain();                               // the server was found somewhere else
     Q_INVOKABLE void withPassword(const QString& server, const QString& user, const QString& password);
     Q_INVOKABLE void withCode(const QString& code);
     Q_INVOKABLE void withCompany(const QString& server);
@@ -96,9 +97,10 @@ public:
 signals:
     void changed();
     void stepChanged();
-    void serverChanged(); // another one to start with
-    void wanted();        // begin() was called: show it
-    void finished();      // signed in: put it away
+    void serverChanged();            // another one to start with
+    void silent(const QUrl& server); // it does not answer
+    void wanted();                   // begin() was called: show it
+    void finished();                 // signed in: put it away
     void signedIn(const QUrl& server, const updraft::fleet_client::Session& session);
 
 private:

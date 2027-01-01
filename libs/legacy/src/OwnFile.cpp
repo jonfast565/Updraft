@@ -63,7 +63,7 @@ std::vector<std::string> OwnFile::paths(const Host& host)
 {
     std::vector<std::string> all =
     {
-        "report.url", "root_certificate", "machine_id", "proxy", "policy_path", "min_policy_serial"
+        "report.url", "report.find", "root_certificate", "machine_id", "proxy", "policy_path", "min_policy_serial"
     };
 
     if (host.paths().style() != Paths::Style::Windows)
@@ -125,6 +125,13 @@ Json OwnFile::inForce(const Config& c, const std::string& path)
             [](const Config& x)
             {
                 return Json(x.minPolicySerial);
+            }
+        },
+        {
+            "report.find",
+            [](const Config& x)
+            {
+                return Json(x.report.find);
             }
         },
         {
@@ -487,16 +494,23 @@ std::string OwnFile::join(Host& host, const std::string& folder, const std::stri
         return why;
     }
 
-    if (why = joinProblem(*fleets); !why.empty())
+    return joinAs(host, folder, *fleets);
+}
+
+std::string OwnFile::joinAs(Host& host, const std::string& folder, const Json& fleets)
+{
+    std::string why = joinProblem(fleets);
+
+    if (!why.empty())
     {
         return why;
     }
 
     std::string none;
     const Json before = ownOf(host, folder, &none);
-    Json next = CentralSettings::alone(before, host, &none) ? before : *fleets;
+    Json next = CentralSettings::alone(before, host, &none) ? before : fleets;
 
-    for (const auto& [key, value] : fleets->object())
+    for (const auto& [key, value] : fleets.object())
     {
         if (!next.contains(key))
         {
@@ -506,7 +520,7 @@ std::string OwnFile::join(Host& host, const std::string& folder, const std::stri
 
     for (const char* path : kFleets)
     {
-        SettingsSchema::set(&next, path, SettingsSchema::at(*fleets, path));
+        SettingsSchema::set(&next, path, SettingsSchema::at(fleets, path));
     }
 
     if (!CentralSettings::alone(next, host, &why))

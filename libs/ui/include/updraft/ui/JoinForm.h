@@ -3,7 +3,7 @@
 // | Description: This computer becomes a machine of a fleet: its server, the fleet's root            |
 // |              certificate, whose fingerprint a person compares, and a code.                       |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Url.h"
@@ -20,7 +20,8 @@ namespace updraft::ui
 {
 
 // This computer becomes a machine of a fleet: its server, the fleet's root certificate, whose fingerprint a person
-// compares, and a code. The settings file the console saves for a code has all three.
+// compares, and a code. The settings file the console saves for a code has all three. On the server's own network the
+// code is enough.
 class UPDRAFT_UI_EXPORT JoinForm : public QObject
 {
     Q_OBJECT
@@ -84,6 +85,7 @@ private:
 
     void take(const std::string& text);
     void put(QString* field, const QString& text);
+    bool byCode() const; // nothing else is given: the agent looks for the server, and the code says which root is meant
     std::string request() const;
     Pick m_pick;
     AgentHelper::Run m_run = &AgentHelper::run;

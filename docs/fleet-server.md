@@ -26,6 +26,7 @@ Each can also be in the file that `--config server.json` names, with `_` in plac
 | `--updates-upload`, `--updates-limit` | takes releases for it over the network, up to 100 GiB |
 | `--github-api` | a company's own GitHub, for [releases from there](software-portal.md#releases-from-github) |
 | `--updates-port`, `--gopher-port`, `--old-clients-port`, `--updates-bind` | plain HTTP and gopher for [old systems](old-systems.md) |
+| `--no-find`, `--find-url`, `--find-port` | machines and people on the same network [find the server](finding-servers.md) by themselves, over UDP 8445. On when it has `--approve-as` |
 | `--approve-as`, `--approval-keys` | approves everyday work for signed-in admins: [central-control.md](central-control.md#the-servers-approver) |
 | `--automate-as`, `--automate-keys` | [commands without a person](central-control.md#automation) |
 | `--desk`, `--desk-port`, `--desk-url` | passes on [screens](desktop.md#turning-it-on) and [terminals](terminal.md) |
@@ -34,7 +35,7 @@ Each can also be in the file that `--config server.json` names, with `_` in plac
 | `--webhook`, `--webhook-secret-file`, `--syslog` | [sends its record on](#sending-the-record-on) |
 | `--metrics-token-file` | [Prometheus](#metrics-for-prometheus) |
 
-Only in the file: `sso` ([company sign-in](accounts.md#company-sign-in-single-sign-on)), and `live`, the ways of the [live channel](live.md) it offers (`[]` for none). There `--approve-as` is `"approver": {"account", "keys"}`, and `--automate-as` is `"automation"` with the same two.
+Only in the file: `sso` ([company sign-in](accounts.md#company-sign-in-single-sign-on)), and `live`, the ways of the [live channel](live.md) it offers (`[]` for none). There `--no-find` is `"find": false`, `--approve-as` is `"approver": {"account", "keys"}`, and `--automate-as` is `"automation"` with the same two.
 The server holds at most 5,000 lines open, and at most half of what `ulimit -n` allows.
 
 ## What it keeps

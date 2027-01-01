@@ -142,6 +142,7 @@ void ClientEngine::joinFleet()
 
     m_common.membership = std::make_unique<Membership>(m_common.host, m_common.config, m_common.state, m_common.trust,
                                                        m_common.scopeId(), save);
+    m_common.membership->goWhereItWas();
     m_common.commands = std::make_unique<Commands>(m_common.host, m_common.config, m_common.state, m_common.trust,
                                                    m_common.scopeId(), m_common.folder, save);
 }

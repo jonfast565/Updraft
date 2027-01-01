@@ -10,6 +10,7 @@
 #include "DoctorCommand.h"
 #include "DraftsCommand.h"
 #include "EnrollCommand.h"
+#include "FindCommand.h"
 #include "fleet/ApprovalVerb.h"
 #include "fleet/AuditVerb.h"
 #include "fleet/ComplianceVerb.h"
@@ -57,6 +58,7 @@ namespace
 
 const char* const kUsageText =
     "usage: updraftctl fleet login --server URL (--user NAME | --sso) | logout --server URL | whoami --server URL   (what follows uses that sign-in)\n"
+    "       updraftctl fleet find [--server URL] [--json]                   (the fleet servers on this network, or where that one is now)\n"
     "       updraftctl fleet init (--policy-repo O/R | --source URL) --product NAME[=O/R] ... [--server URL] [-o agent.json]   (a config for a new machine)\n"
     "       updraftctl fleet doctor MACHINE --server URL                    (why a machine does not answer)\n"
     "       updraftctl fleet status --server URL [--product P] [--channel C] [--stale-days N] [--max-failure-rate R] [--json]\n"
@@ -292,6 +294,13 @@ const std::map<std::string, FleetCommand::Command>& FleetCommand::commands()
         {
             "doctor",
             &DoctorCommand::run
+        },
+        {
+            "find",
+            [](const std::vector<std::string>& args)
+            {
+                return FindCommand::run(args);
+            }
         },
         {
             "help",

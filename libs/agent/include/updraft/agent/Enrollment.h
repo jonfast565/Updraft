@@ -6,6 +6,7 @@
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/Export.h"
+#include "updraft/agent/FleetByCode.h"
 #include "updraft/agent_config/Scope.h"
 #include "updraft/io/HttpClient.h"
 #include "updraft/model/HomeFleet.h"
@@ -37,8 +38,17 @@ public:
         HomeFleet home = HomeFleet::builtIn();
     };
 
-    // What the window asks for: {"server", "root", "code"} in a file only its user can read, and the file's hash.
+    // What the window asks for: {"server", "root", "code"}, or only the code, in a file only its user can read, and the
+    // file's hash.
     static bool read(const std::string& file, const std::string& sha256, Request* r, std::string* why);
+    // It says neither where the server is nor which fleet it is, and the config doesn't either: ask FleetByCode, and
+    // give what it found to take().
+    static bool onlyCode(const Request& request);
+    static void take(const FleetByCode::Found& found, Request* request);
+    static std::string machineIdOf(const Request& request); // as the config says, or this machine's own
+    // So that the agent finds the server with its own key from the start. "" or why not.
+    static std::string keep(const FleetByCode::Found& found, const AgentConfig& config);
+
     // The config to join with; written only when the request says something new. nullopt and why when it can't be.
     static std::optional<AgentConfig> prepare(const Request& request, std::string* why);
     // `done`: "" when the machine is in, or why not.

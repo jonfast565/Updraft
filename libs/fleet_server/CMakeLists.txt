@@ -37,6 +37,8 @@ add_library(updraft_fleet_server STATIC
   src/DeskRelay.cpp
   src/DeskRelay.h
   src/EventLog.h
+  src/FindDoor.cpp
+  src/FindDoor.h
   src/FleetCare.cpp
   src/FleetCare.h
   src/FleetMetrics.cpp
@@ -136,6 +138,9 @@ target_include_directories(updraft_fleet_server PUBLIC ${CMAKE_CURRENT_SOURCE_DI
 target_link_libraries(updraft_fleet_server PUBLIC
   updraft_server_stores
   Updraft::base
+  Updraft::discover
+  Updraft::discover_net
+  Updraft::tls_openssl
   Updraft::model
   Updraft::certs
   Updraft::httpserver

@@ -11,6 +11,7 @@
 #include "updraft/fleet_forms/Recent.h"
 #include "updraft/fleet_forms/SessionController.h"
 #include "updraft/fleet_ui/FleetWindow.h"
+#include "updraft/fleet_ui/FoundServers.h"
 #include "updraft/fleet_ui/ServerKeeper.h"
 #include "updraft/fleet_ui/SignInModel.h"
 #include "updraft/help_ui/HelpViewer.h"
@@ -51,6 +52,7 @@ int MainConsole::main(QApplication& app)
     keys::KnownFleet::useSystem();
     fleet_ui::Recent::setSettings(&settings);
     fleet_ui::SignInModel::useSystem();
+    fleet_ui::FoundServers::useSystem();
 
     QUrl url = QUrl(parser.isSet("server") ? parser.value("server") : settings.value("server").toString());
     const auto store = secret_store::SecretStore::system();

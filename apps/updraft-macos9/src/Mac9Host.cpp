@@ -5,6 +5,7 @@
 #include "MacFile.h"
 #include "MacScript.h"
 #include "MacSystem.h"
+#include "MacDatagrams.h"
 #include "MacTcp.h"
 #include "UnsignedWide.h"
 #include "updraft/legacy/Files.h"
@@ -117,6 +118,17 @@ std::unique_ptr<legacy::Stream> Mac9Host::connect(const std::string& server, int
     };
 
     return MacTcp::connect(server, port, kPatience, goOn, why);
+}
+
+std::unique_ptr<legacy::Datagrams> Mac9Host::datagrams()
+{
+    const auto goOn = [this]
+    {
+        working({});
+        return goesOn();
+    };
+
+    return MacDatagrams::open(goOn);
 }
 
 std::uint64_t Mac9Host::microseconds()

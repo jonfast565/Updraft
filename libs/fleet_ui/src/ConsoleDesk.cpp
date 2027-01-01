@@ -155,6 +155,17 @@ void ConsoleDesk::connectSession()
     };
 
     connect(&m_servers, &ServersDesk::picked, session(), &SessionController::goTo);
+
+    FoundServers* nearby = m_servers.nearby();
+
+    const auto onMoved = [this]
+    {
+        m_core->client()->refresh();
+        m_signIn.lookAgain();
+    };
+
+    connect(nearby, &FoundServers::moved, this, onMoved);
+    connect(&m_signIn, &SignInModel::silent, nearby, &FoundServers::seek);
     connect(&m_servers, &ServersDesk::removed, this, onRemoved);
     connect(&m_servers, &ServersDesk::changed, this, &ConsoleDesk::changed); // a name of the one in use
     connect(session(), &SessionController::changed, this, &ConsoleDesk::onSession);

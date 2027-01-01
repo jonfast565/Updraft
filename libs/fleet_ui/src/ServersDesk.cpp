@@ -1,6 +1,7 @@
 #include "updraft/fleet_ui/ServersDesk.h"
 
 #include "updraft/fleet_client/ApiCalls.h"
+#include "updraft/fleet_client/ServerText.h"
 #include "updraft/fleet_ui/SignInModel.h"
 #include "updraft/ui_style/Theme.h"
 
@@ -9,18 +10,21 @@
 namespace updraft::fleet_ui
 {
 
+using fleet_client::ServerText;
 using fleet_client::SignIn;
 using ui_style::Tone;
 
 ServersDesk::ServersDesk(QtFleetClient* client, QObject* parent)
     : QObject(parent),
       m_client(client),
+      m_nearby(client),
       m_rows({ "name", "line", "reach", "tone" })
 {
     constexpr int kAgainMs = 15000;
 
     m_again.setInterval(kAgainMs);
     connect(&m_again, &QTimer::timeout, this, &ServersDesk::askAll);
+    connect(&m_nearby, &FoundServers::changed, this, &ServersDesk::askAll);
 }
 
 ServersDesk::~ServersDesk() = default;
@@ -61,7 +65,49 @@ QList<KnownServers::Server> ServersDesk::all() const
         }
     }
 
+    const auto& found = m_nearby.all();
+    for (const FoundServers::Found& one : found)
+    {
+        const QUrl url(QString::fromStdString(one.url));
+
+        const auto isIt = [&url](const KnownServers::Server& s)
+        {
+            return KnownServers::same(s.url, url);
+        };
+
+        if (std::ranges::none_of(servers, isIt))
+        {
+            servers << KnownServers::Server
+            {
+                url,
+                QString::fromStdString(ServerText::line(one.name))
+            };
+        }
+    }
+
     return servers;
+}
+
+const FoundServers::Found* ServersDesk::foundAt(const QUrl& url) const
+{
+    const auto isIt = [&url](const KnownServers::Server& s)
+    {
+        return KnownServers::same(s.url, url);
+    };
+
+    if (std::ranges::any_of(KnownServers::all(), isIt))
+    {
+        return nullptr;
+    }
+
+    const auto isThat = [&url](const FoundServers::Found& one)
+    {
+        return KnownServers::same(QUrl(QString::fromStdString(one.url)), url);
+    };
+
+    const auto it = std::ranges::find_if(m_nearby.all(), isThat);
+
+    return it == m_nearby.all().end() ? nullptr : &*it;
 }
 
 bool ServersDesk::isCurrent(const QUrl& url) const
@@ -86,12 +132,14 @@ void ServersDesk::begin()
 
     askAll();
     m_again.start();
+    m_nearby.look();
     emit wanted();
 }
 
 void ServersDesk::close()
 {
     m_again.stop();
+    m_nearby.stop();
     m_probes.clear(); // a late answer is nobody's
 }
 
@@ -153,6 +201,7 @@ void ServersDesk::fill()
         const auto it = m_probes.find(s.url.toString());
         const Said said = words(it == m_probes.end() ? Reach::Checking : it->second.reach);
         const QString at = s.url.authority();
+        const FoundServers::Found* found = foundAt(s.url);
         rows << QVariantMap
         {
             {
@@ -165,7 +214,10 @@ void ServersDesk::fill()
             },
             {
                 "line",
-                isCurrent(s.url) ? tr("%1, in use").arg(at) : at
+                isCurrent(s.url) ? tr("%1, in use").arg(at)
+                : !found         ? at
+                : found->proven  ? tr("Your fleet, nearby: %1").arg(at)
+                                 : tr("Not proven, nearby: %1").arg(at)
             },
             {
                 "reach",
@@ -211,6 +263,7 @@ QString ServersDesk::whyNotRemove() const
     };
 
     return isCurrent(url)                                    ? tr("It is in use.")
+           : foundAt(url)                                    ? tr("It was found on this network.")
            : std::ranges::none_of(KnownServers::all(), isIt) ? tr("It runs on this computer.")
                                                              : QString();
 }

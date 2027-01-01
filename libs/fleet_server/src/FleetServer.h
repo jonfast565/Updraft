@@ -16,6 +16,7 @@
 #include "CommandQueue.h"
 #include "CommandsApi.h"
 #include "DeskRelay.h"
+#include "FindDoor.h"
 #include "FleetCare.h"
 #include "FleetMetrics.h"
 #include "HelpDesk.h"
@@ -139,7 +140,8 @@ public:
         Repository::Options repository;    // ...and filled over the network; the same
         ReleaseFollower::Options follower; // ...and from GitHub, once a grant names a repository
         int oldClientsPort =
-            -1; // for systems without TLS (OldClients.h), at updates.bind; -1 = none, 0 = any free port
+            -1;                 // for systems without TLS (OldClients.h), at updates.bind; -1 = none, 0 = any free port
+        FindDoor::Options find; // machines and consoles nearby find this server by themselves
         AccountsApi::Options accounts; // https is filled in by start()
         bool keepBodies = false;       // tests: keep every accepted POST body (receivedBodies())
     };
@@ -161,6 +163,10 @@ public:
     void lookForUpdates(); // the update folder was changed from outside: tells machines now and not at the next upkeep
 
     std::uint16_t oldClientsPort() const { return m_old ? m_old->port() : 0; }
+
+    int findPort() const { return m_find ? m_find->port() : 0; } // 0 = nobody finds it, and then why
+
+    const std::string& findProblem() const { return m_findProblem; } // "" also when it is switched off
 
     std::string scheme() const { return m_http ? m_http->scheme() : "http"; }
 
@@ -188,6 +194,7 @@ private:
     void startLive();
     void makeApis();
     bool startListening(std::string* err);
+    void startFinding();
     void startHousekeeper();
     void startFollower();
     // The accounts and the doors that go by them, a part of openStores().
@@ -245,5 +252,7 @@ private:
     std::unique_ptr<SigningApi> m_signingApi;
     std::unique_ptr<OldClients> m_old;
     RequestDoor m_door; // refers to what is above
+    std::string m_findProblem;
+    std::unique_ptr<FindDoor> m_find;
     std::unique_ptr<updraft::http::HttpServer> m_http;
 };

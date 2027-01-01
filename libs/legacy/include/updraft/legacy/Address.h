@@ -63,6 +63,13 @@ public:
 
     int port() const { return m_port; }
 
+    bool isOn(const Address& other) const // the same server
+    {
+        return web() && m_kind == other.m_kind && m_server == other.m_server && m_port == other.m_port;
+    }
+
+    Address on(const Address& other) const; // the same file on that server
+
     bool web() const { return m_kind == Kind::Http || m_kind == Kind::Https; }
 
     int usualPort() const { return m_kind == Kind::Http ? 80 : m_kind == Kind::Https ? 443 : 70; }

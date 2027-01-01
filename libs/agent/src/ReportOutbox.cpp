@@ -141,6 +141,12 @@ void ReportOutbox::onReply(int status, const std::string& answer, const std::vec
 
     const bool taken = status >= 200 && status < 300;
 
+    if (m_hooks.heard)
+    {
+        // Another computer that has this address by now may answer, too, but not like this.
+        m_hooks.heard(taken || base::Json::parse(answer).value_or(base::Json())["ok"].isBool());
+    }
+
     take(status, answer, ids);
 
     if (std::exchange(m_again, false) && taken)

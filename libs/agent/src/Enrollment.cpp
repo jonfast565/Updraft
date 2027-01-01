@@ -1,5 +1,6 @@
 #include "updraft/agent/Enrollment.h"
 
+#include "fleet/ServerFinder.h"
 #include "updraft/agent_config/AgentConfig.h"
 
 #include "updraft/agent/CentralSettings.h"
@@ -20,6 +21,7 @@
 #include "updraft/model/Right.h"
 #include "updraft/model/TrustFile.h"
 
+#include <filesystem>
 #include <utility>
 
 namespace updraft::agent
@@ -75,15 +77,59 @@ bool Enrollment::read(const std::string& file, const std::string& sha256, Reques
     for (const auto& [key, to] :
          { std::pair<const char*, std::string*>{ "server", &r->server }, { "root", &r->root }, { "code", &r->code } })
     {
-        if (!(*parsed)[key].isString() || (*parsed)[key].asString().empty())
-        {
-            return fail(std::string("the request has no ") + key);
-        }
-
         *to = (*parsed)[key].asString();
     }
 
+    if (r->code.empty())
+    {
+        return fail("the request has no code");
+    }
+
+    if (r->server.empty() != r->root.empty())
+    {
+        return fail(std::string("the request has no ") + (r->server.empty() ? "server" : "root"));
+    }
+
     return true;
+}
+
+bool Enrollment::onlyCode(const Request& request)
+{
+    if (!request.server.empty() || !request.root.empty() || !request.rootFile.empty())
+    {
+        return false;
+    }
+
+    const auto text =
+        Fs::existsAny(request.config) ? Fs::readFile(request.config, CentralSettings::kMaxOwn) : std::nullopt;
+    const auto own = text ? Json::parse(*text) : std::nullopt;
+
+    return !Fs::existsAny(request.config) || (own && (*own)["report"]["url"].asString().empty());
+}
+
+void Enrollment::take(const FleetByCode::Found& found, Request* request)
+{
+    request->server = found.server;
+    request->root = found.root;
+}
+
+std::string Enrollment::machineIdOf(const Request& request)
+{
+    const auto text =
+        Fs::existsAny(request.config) ? Fs::readFile(request.config, CentralSettings::kMaxOwn) : std::nullopt;
+    const auto own = text ? Json::parse(*text) : std::nullopt;
+    const std::string id = own ? (*own)["machine_id"].asString() : std::string();
+
+    return id.empty() ? base::Platform::machineId() : id;
+}
+
+std::string Enrollment::keep(const FleetByCode::Found& found, const AgentConfig& config)
+{
+    std::string why;
+
+    return Fs::writeFileAtomic(config.stateDir + ServerFinder::kFile, found.place.dump(), Fs::Access::Private, &why)
+               ? std::string()
+               : why;
 }
 
 std::optional<Json> Enrollment::ownFile(const Request& request, std::string* why)
@@ -214,6 +260,13 @@ std::optional<AgentConfig> Enrollment::prepare(const Request& request, std::stri
     }
 
     config->file = request.config;
+
+    // A computer without a package of Updraft's has no folder for it yet.
+    const std::string folder = std::filesystem::path(request.config).parent_path().string();
+    if (!folder.empty() && !Fs::makeDirs(folder, why))
+    {
+        return fail(*why);
+    }
 
     if (object->dump() != before && !Fs::writeFileAtomic(request.config, text, Fs::Access::Private, why))
     {

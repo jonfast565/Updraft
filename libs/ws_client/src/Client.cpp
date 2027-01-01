@@ -1,10 +1,12 @@
 #include "updraft/ws_client/Client.h"
 
 #include "Nowhere.h"
+#include "PinnedKey.h"
 #include "Socket.h"
 #include "SystemTrust.h"
 #include "Target.h"
 #include "updraft/base/Url.h"
+#include "updraft/io/Detours.h"
 
 #include <boost/asio.hpp>
 #include <boost/asio/ssl.hpp>
@@ -23,12 +25,18 @@ using boost::system::error_code;
 namespace
 {
 
-std::unique_ptr<asio::ssl::context> tlsFor(const Client::Options& o, const std::string& host)
+std::unique_ptr<asio::ssl::context> tlsFor(const Client::Options& o, const std::string& host, const std::string& pin)
 {
     auto ctx = std::make_unique<asio::ssl::context>(asio::ssl::context::tls_client);
 
     SSL_CTX_set_min_proto_version(ctx->native_handle(), TLS1_2_VERSION);
     ctx->set_verify_mode(asio::ssl::verify_peer);
+
+    if (!pin.empty())
+    {
+        ctx->set_verify_callback(PinnedKey(pin)); // the fleet's own word for this key, in place of an authority's
+        return ctx;
+    }
 
     if (o.caFile.empty())
     {
@@ -46,6 +54,13 @@ std::unique_ptr<asio::ssl::context> tlsFor(const Client::Options& o, const std::
 
 Client::Client(Options o)
 {
+    const auto detour = io::Detours::forUrl(o.url);
+
+    if (detour)
+    {
+        o.url = detour->url;
+    }
+
     const auto target = Target::of(o);
 
     if (target && !target->tls)
@@ -55,7 +70,7 @@ Client::Client(Options o)
 
     if (target && target->tls)
     {
-        if (auto ctx = tlsFor(o, target->host))
+        if (auto ctx = tlsFor(o, target->host, detour ? detour->tls : std::string()))
         {
             auto& ref = *ctx;
 

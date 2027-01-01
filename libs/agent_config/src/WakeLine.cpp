@@ -39,8 +39,15 @@ WakeLine::WakeLine(io::Scheduler& scheduler, std::unique_ptr<io::HttpClient> htt
                  {
                      told(topics, after);
                  },
+                 [this](bool up)
+                 {
+                     heard(up);
+                 },
                  {},
-                 {},
+                 [this]
+                 {
+                     heard(false);
+                 },
                  m_hooks.allowed
              })
 {
@@ -71,6 +78,21 @@ void WakeLine::told(const live::Topics& topics, milliseconds after)
     {
         wakeIn(after);
     }
+}
+
+void WakeLine::heard(bool there) const
+{
+    if (m_hooks.heard)
+    {
+        m_hooks.heard(there);
+    }
+}
+
+void WakeLine::again()
+{
+    m_failures = 0;
+    m_notBefore = {};
+    m_line.again();
 }
 
 // Not before the time that earlier wakes without a result have earned.

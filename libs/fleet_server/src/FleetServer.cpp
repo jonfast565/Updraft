@@ -47,6 +47,7 @@ FleetServer::FleetServer(Options o)
 
 FleetServer::~FleetServer()
 {
+    m_find.reset(); // its thread asks the stores
     m_http.reset();
 
     if (m_old)
@@ -123,6 +124,11 @@ std::string FleetServer::optionsProblem() const
         return why;
     }
 
+    if (const std::string why = FindDoor::problem(m_opt.find); !why.empty())
+    {
+        return why;
+    }
+
     if (const std::string why = FleetMetrics::problem(m_opt.metricsToken); !why.empty())
     {
         return why;
@@ -170,6 +176,7 @@ bool FleetServer::start(std::string* err)
         return false;
     }
 
+    startFinding();
     startHousekeeper();
     startFollower();
     return sayReady(err);
@@ -359,6 +366,7 @@ void FleetServer::makeApis()
             m_desk,
             m_updates,
             *m_live,
+            m_trust,
             m_opt.keepBodies ? keep : std::function<void(const std::string&)>()
         });
     m_machinesApi = std::make_unique<MachinesApi>(
@@ -440,6 +448,20 @@ bool FleetServer::startListening(std::string* err)
 
     m_http = std::make_unique<HttpServer>(m_opt.http, onRequest);
     return m_http->start(err);
+}
+
+void FleetServer::startFinding()
+{
+    FindDoor::Doors doors;
+
+    doors.bind = m_opt.http.bindAddress;
+    doors.port = port();
+    doors.certificate = m_opt.http.tlsCert;
+    doors.oldBind = m_opt.updates.bind.empty() ? m_opt.http.bindAddress : m_opt.updates.bind;
+    doors.oldPort = oldClientsPort();
+
+    m_find = std::make_unique<FindDoor>(m_lock, m_trust, *m_approver, *m_register);
+    m_findProblem = m_find->start(m_opt.find, doors);
 }
 
 void FleetServer::startFollower()

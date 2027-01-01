@@ -1,6 +1,7 @@
 #include "OldClients.h"
 
 #include "updraft/base/Crypto.h"
+#include "updraft/discover/FleetPapers.h"
 #include "updraft/model/MachineKey.h"
 #include "updraft/model/MachineProof.h"
 #include "updraft/model/SealedPost.h"
@@ -68,6 +69,15 @@ void OldClients::serve(const updraft::http::ResponderPtr& s, const Request& r)
     if (m_updates.serve(s, r))
     {
         return;
+    }
+
+    if (r.path == updraft::discover::FleetPapers::kPath && r.method == "POST")
+    {
+        // Not sealed: who asks knows no key yet to seal it for, and what comes back proves itself.
+        const std::lock_guard lock(m_lock);
+        const Answer papers = m_handle(r);
+
+        return s->sendJson(papers.status, papers.body, { { "Cache-Control", "no-store" } });
     }
 
     if (r.path != SealedPost::kPath)

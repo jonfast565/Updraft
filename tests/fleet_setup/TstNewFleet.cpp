@@ -1,5 +1,6 @@
 // A new fleet with the real server program: what is there afterwards, and that nothing is when it fails.
 #include "Rig.h"
+#include "support/Fetch.h"
 #include "support/ServerProcess.h"
 #include "support/Test.h"
 #include "updraft/base/Fs.h"
@@ -89,6 +90,37 @@ struct TstNewFleet
         REQUIRE(Fs::existsAny(rig.folder));
     }
 
+    // For other computers without a certificate from elsewhere: it makes one, and this computer knows it.
+    void makesACertificateOfItsOwn()
+    {
+        Rig rig;
+        rig.wanted.host = "fleet.invalid"; // nobody has that name: this computer goes there by itself
+
+        const std::string why = rig.fleet.serve(rig.wanted);
+
+        REQUIRE_MESSAGE(why.empty(), why);
+
+        const std::string url = rig.fleet.url();
+
+        UPDRAFT_COMPARE(url, "https://fleet.invalid:" + std::to_string(rig.wanted.port));
+
+        const auto answers = [&url]
+        {
+            io::HttpRequest request;
+            request.url = url + "/admin/sign-in";
+
+            return test::Fetch::run(std::move(request)).status == 200;
+        };
+
+        UPDRAFT_TRY(answers(), 10000);
+        OwnServer::stopDirect(rig.folder); // the next start of a program
+        REQUIRE(!answers());
+        REQUIRE(OwnServer::goDirect(rig.folder));
+        REQUIRE(answers());
+        rig.fleet.undo();
+        REQUIRE((!answers() && !OwnServer::goDirect(rig.folder)));
+    }
+
     void leavesNothingWhenItFails()
     {
         const auto blocker = std::make_unique<Rig>(); // another server has the port
@@ -143,6 +175,7 @@ struct TstNewFleet
         REQUIRE((!NewFleet::pemProblem(rig.dir.path() + "/x.pem", false).empty() &&
                  !NewFleet::pemProblem(rig.dir.path() + "/none.pem", true).empty()));
         rig.wanted.host = "fleet.example.com"; // half of what https takes
+        rig.wanted.tlsCert = rig.dir.path() + "/x.pem";
         REQUIRE(!rig.fleet.serve(rig.wanted).empty());
         REQUIRE(!Fs::existsAny(rig.folder));
     }
@@ -259,6 +292,7 @@ struct TstNewFleet
 
 }
 UPDRAFT_CASE(TstNewFleet, makesEverythingAtOnce)
+UPDRAFT_CASE(TstNewFleet, makesACertificateOfItsOwn)
 UPDRAFT_CASE(TstNewFleet, leavesNothingWhenItFails)
 UPDRAFT_CASE(TstNewFleet, saysWhatIsWrongBefore)
 UPDRAFT_CASE(TstNewFleet, aNewerConsoleBringsANewerServer)

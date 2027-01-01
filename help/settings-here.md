@@ -19,7 +19,7 @@ Press **Keep own value**. The fleet can't change it any more until you press **G
 
 ### How does this computer join a fleet?
 
-Press **Join a fleet…** You need the root certificate, the server's address and a code. Whoever looks after the fleet gives you these.
+Press **Join a fleet…** and enter the code that whoever looks after the fleet gave you. If the server is on another network, you need its address and the root certificate, too.
 
 ### Something went wrong after saving
 

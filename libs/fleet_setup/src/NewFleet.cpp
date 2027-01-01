@@ -13,6 +13,7 @@
 #include "updraft/fleet/Rights.h"
 #include "updraft/keys/ApprovalKey.h"
 #include "updraft/keys/KeyRef.h"
+#include "updraft/tls_openssl/OpenSsl.h"
 
 namespace updraft::fleet_setup
 {
@@ -73,7 +74,7 @@ NewFleet::Place NewFleet::Place::usual()
         place.program = place.carried->dir + "/bin/" + kProgram;
     }
 
-    place.folder = base::AppPaths::stateDir(base::AppPaths::Scope::User) + "/fleet-server";
+    place.folder = OwnServer::usualFolder();
     place.service = ServerService::system();
     return place;
 }
@@ -239,7 +240,7 @@ std::string NewFleet::serve(const Wanted& w)
     }
 
     const bool named = !w.fleet.empty() && !w.user.empty() && !w.password.empty() &&
-                       (!w.open() || (!w.host.empty() && !w.tlsCert.empty() && !w.tlsKey.empty()));
+                       (!w.open() || (!w.host.empty() && w.tlsCert.empty() == w.tlsKey.empty()));
     if (!named)
     {
         return "Something is not filled in.";
@@ -318,6 +319,13 @@ std::string NewFleet::make(const Wanted& w)
     }
 
     m_url = (w.open() ? "https://" + w.host : std::string("http://127.0.0.1")) + ":" + std::to_string(w.port);
+
+    if (w.ownCertificate() && (!Fs::writeFileAtomic(at(OwnServer::kAddress), m_url + "\n", Fs::Access::Private, &why) ||
+                               !OwnServer::goDirect(m_place.folder)))
+    {
+        return why.empty() ? "This computer can't reach the server with its own certificate." : why;
+    }
+
     m_started = true;
     return m_place.service->start({ m_place.program, at("server.json"), at("server.log") });
 }
@@ -336,12 +344,25 @@ std::string NewFleet::writeConfig(const Wanted& w) const
         .set("ready", OwnServer::kReady);
     json.set("approver", Json().set("account", kServer).set("keys", "keys"));
 
-    if (w.open())
+    std::string why;
+
+    if (w.ownCertificate())
+    {
+        constexpr int kDays = 3650;
+
+        json.set("tls", OwnServer::kCertificate).set("tls_key", OwnServer::kCertificateKey);
+
+        if (!tls::OpenSsl::writeSelfSigned(at(OwnServer::kCertificate), at(OwnServer::kCertificateKey), &why,
+                                           tls::OpenSsl::KeyType::Ec, kDays))
+        {
+            return why;
+        }
+    }
+    else if (w.open())
     {
         json.set("tls", w.tlsCert).set("tls_key", w.tlsKey);
     }
 
-    std::string why;
     const bool written = Fs::makeDirs(at("updates"), &why) &&
                          Fs::writeFileAtomic(at("root.pem"), m_certificate->pem(), Fs::Access::KeepOrShared, &why) &&
                          Fs::writeFileAtomic(at("server.json"), json.dump(2) + "\n", Fs::Access::Private, &why);
@@ -496,6 +517,7 @@ void NewFleet::undo()
     }
 
     m_started = false;
+    OwnServer::stopDirect(m_place.folder);
     Fs::removeTree(m_place.folder);
     m_certificate.reset();
 }

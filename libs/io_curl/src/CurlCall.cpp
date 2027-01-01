@@ -1,6 +1,7 @@
 #include "CurlCall.h"
 
 #include "updraft/base/Platform.h"
+#include "updraft/io/Detours.h"
 #include "updraft/io/PublicAddress.h"
 
 #include <curl/curl.h>
@@ -68,6 +69,7 @@ bool CurlCall::configure()
         return false;
     }
 
+    m_detour = m_req.publicOnly ? std::nullopt : Detours::forUrl(m_req.url);
     setConnection(curl);
     setTrust(curl);
     setRoute(curl);
@@ -79,7 +81,7 @@ bool CurlCall::configure()
 void CurlCall::setConnection(CURL* curl)
 {
     curl_easy_setopt(curl, CURLOPT_PRIVATE, this);
-    curl_easy_setopt(curl, CURLOPT_URL, m_req.url.c_str());
+    curl_easy_setopt(curl, CURLOPT_URL, m_detour ? m_detour->url.c_str() : m_req.url.c_str());
     curl_easy_setopt(curl, CURLOPT_ERRORBUFFER, m_error);
     curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
     curl_easy_setopt(curl, CURLOPT_TCP_KEEPALIVE,
@@ -123,6 +125,15 @@ void CurlCall::setConnection(CURL* curl)
 
 void CurlCall::setTrust(CURL* curl)
 {
+    if (m_detour && !m_detour->tls.empty())
+    {
+        // The fleet's own word for this server's key takes the place of a certificate authority's for its name.
+        curl_easy_setopt(curl, CURLOPT_PINNEDPUBLICKEY, Detours::pin(m_detour->tls).c_str());
+        curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 0L);
+        curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 0L);
+        return;
+    }
+
     if (!m_engine->caFile.empty())
     {
         curl_easy_setopt(curl, CURLOPT_SSL_OPTIONS, 0L); // not the system's as well
@@ -145,9 +156,10 @@ void CurlCall::setRoute(CURL* curl)
         keepPublic(curl);
     }
 
-    if (m_req.direct || m_req.publicOnly)
+    if (m_req.direct || m_req.publicOnly || m_detour)
     {
-        choose(curl, ProxyChoice::direct()); // a proxy would hide where it goes
+        // a proxy would hide where it goes, and what was found is on this network
+        choose(curl, ProxyChoice::direct());
     }
     else if (const auto& px = m_engine->proxy)
     {

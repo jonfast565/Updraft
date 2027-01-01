@@ -7,12 +7,12 @@ USheet {
     required property JoinForm form
     objectName: "joinSheet"
     title: qsTr("Join a fleet")
-    words: qsTr("Whoever looks after the fleet gives you these.")
+    words: qsTr("Whoever looks after the fleet gives you a code.")
     verb: form.asksFirst ? qsTr("Join…") : qsTr("Join")
     stays: true
     ready: form.whyNot === ""
     why: form.whyNot
-    first: choose
+    first: code
     onSubmitted: form.send()
     Connections {
         target: sheet.form
@@ -21,6 +21,32 @@ USheet {
         }
         function onJoined(): void {
             sheet.close();
+        }
+    }
+    FormField {
+        width: parent.width
+        label: qsTr("Code")
+        problem: sheet.form.codeProblem
+        UField {
+            id: code
+            objectName: "joinCode"
+            width: parent.width
+            text: sheet.form.code
+            wrong: sheet.form.codeProblem !== ""
+            Accessible.name: qsTr("Code")
+            onTextEdited: sheet.form.code = text
+        }
+    }
+    Row {
+        UText {
+            height: Theme.control
+            verticalAlignment: Text.AlignVCenter
+            text: qsTr("Only when the server is on another network:")
+            color: Theme.muted
+        }
+        UInfo {
+            about: qsTr("the code alone")
+            words: qsTr("On the same network this computer finds the server by the code, and the code proves which fleet it is. From elsewhere it needs the server's address, and the root certificate with its fingerprint.")
         }
     }
     FormField {
@@ -62,19 +88,6 @@ USheet {
             wrong: sheet.form.serverProblem !== ""
             Accessible.name: qsTr("Server")
             onTextEdited: sheet.form.server = text
-        }
-    }
-    FormField {
-        width: parent.width
-        label: qsTr("Code")
-        problem: sheet.form.codeProblem
-        UField {
-            objectName: "joinCode"
-            width: parent.width
-            text: sheet.form.code
-            wrong: sheet.form.codeProblem !== ""
-            Accessible.name: qsTr("Code")
-            onTextEdited: sheet.form.code = text
         }
     }
     UText {

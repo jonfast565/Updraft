@@ -2,7 +2,7 @@
 // | File:        JoinDesk.h                                                                          |
 // | Description: Which machines are in the fleet, and the codes they join with.                      |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/console_core/Export.h"
@@ -69,7 +69,8 @@ public:
                  std::function<void(const QString& code, const QString& why)> done);
     void removeCode(const QString& hash);
     // What goes with a code: a command, or the settings of a machine that joins by itself. Both hold its secret half.
-    QString command(const QString& code) const;
+    static QString command(const QString& code);   // for a machine on the server's network, which finds it
+    QString farCommand(const QString& code) const; // for one elsewhere
     QByteArray
     settingsFile(const QString& code,
                  bool old) const; // agent.json, or config.jsn for an old system; empty without the root certificate

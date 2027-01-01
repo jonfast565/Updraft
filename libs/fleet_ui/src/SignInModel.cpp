@@ -220,11 +220,20 @@ void SignInModel::lookAt(const QString& server)
 
         if (round == m_round && !o.reached)
         {
+            emit silent(QUrl(QString::fromStdString(asked)));
             leaveOut(QString::fromStdString(asked));
         }
     };
 
     m_approving->options(onOptions);
+}
+
+void SignInModel::lookAgain()
+{
+    if (!m_options.reached && !m_approving->server().empty())
+    {
+        lookAt(QString::fromStdString(m_approving->server()));
+    }
 }
 
 void SignInModel::offer(const SignIn::Options& o)

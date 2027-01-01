@@ -49,6 +49,7 @@ public:
         std::function<bool()> allowed;              // false on a metered connection
         // Report now, or, with a time, check for updates unless a check began since then; reported() must follow.
         std::function<void(std::optional<Clock::time_point> check)> wake;
+        std::function<void(bool there)> heard; // the server answered on the line, or nobody did; may be empty
     };
 
     // Where the line goes, from report.url; "" when that does not end in /v1/report.
@@ -58,10 +59,13 @@ public:
 
     void start() { m_line.start(); }
 
+    void again(); // at once: the network is another one, or the server is somewhere else
+
     void reported(bool taken); // a report is over; `taken`: the server accepted it
 
 private:
     void told(const live::Topics& topics, std::chrono::milliseconds after);
+    void heard(bool there) const;
     void wakeIn(std::chrono::milliseconds delay);
     void wakeLater(); // later each time
 

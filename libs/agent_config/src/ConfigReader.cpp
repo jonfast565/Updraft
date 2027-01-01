@@ -193,6 +193,8 @@ bool ConfigReader::report()
     report.details = Value::flag(ro["details"], report.identify);
     report.commands = Value::flag(ro["commands"], false);
 
+    report.find = Value::flag(ro["find"], true);
+
     if (!readLive(ro["live"], &report))
     {
         return fail("report.live must be true, false or a list of \"websocket\", \"sse\" and \"poll\"");

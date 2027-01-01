@@ -9,6 +9,7 @@
 #include "updraft/agent/Voice.h"
 #include "updraft/agent_config/AgentConfig.h"
 #include "updraft/base/Json.h"
+#include "updraft/discover_net/Seeker.h"
 #include "updraft/fleet/Abilities.h"
 #include "updraft/io/HttpClient.h"
 #include "updraft/io/Scheduler.h"
@@ -26,6 +27,7 @@ namespace updraft::agent
 class Joining;
 class MachineIdentity;
 class ReportOutbox;
+class ServerFinder;
 class TrustKeeper;
 class WakeLine;
 
@@ -42,6 +44,7 @@ public:
         io::Scheduler& scheduler;
         io::HttpClient& http;
         TrustKeeper& trust;
+        discover::Seeker::Ask seek; // for a server that moved
     };
 
     struct Host
@@ -64,6 +67,9 @@ public:
     void join();   // with the code an installer left, or because someone ran `updraftd enroll` meanwhile
     void listen(); // with report.live
 
+    void open();         // once it is known whom this machine trusts: to where the server was last
+    void trustChanged(); // somebody may have been let go
+
     void queue(const base::Json& record); // and send it on the next turn of the loop
     void flush();
     void flushSoon();
@@ -78,6 +84,7 @@ public:
 private:
     std::unique_ptr<ReportOutbox> makeOutbox();
     bool refused(const base::Json& answer);
+    void tryNow(); // the network is another one, or the server is somewhere else
 
     AgentConfig& m_config;
     StateDb& m_db;
@@ -87,6 +94,7 @@ private:
     TrustKeeper& m_trust;
     Host m_host;
     std::unique_ptr<MachineIdentity> m_identity;
+    std::unique_ptr<ServerFinder> m_finder;
     std::unique_ptr<Joining> m_joining;
     std::chrono::steady_clock::time_point m_joinNotBefore{}; // after a code that did not work
     std::string m_serverRefusal;                             // why the server turned the last request down, said once

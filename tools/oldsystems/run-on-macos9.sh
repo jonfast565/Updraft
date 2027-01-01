@@ -7,6 +7,7 @@
 # initialised). The client is opened, checks CHECKS times (4) and quits. FOLDER/result then has its files, a picture of the
 # window and, if there is one, the file "Proof" from the disk's top. CD and DISK are only read.
 # SERVE="80:8445": 10.0.2.100 answers there on port 80 with this Mac's port 8445. The machine reaches nothing else.
+# OPEN=1: it reaches this Mac and whatever this Mac reaches, and what it says to everybody arrives at 127.0.0.1.
 # STEPS="key:tab shot:tab.png": instead of checking, these steps of mac9.py; pictures go to FOLDER/result. BUILD=macos68k: that client. DEPTH=8: colors, in bits. VIA=pmu: a USB mouse and keyboard.
 # Needs qemu-system-ppc, build/macos9 and Retro68's hfsutils (HFS=<folder>, or on the PATH).
 set -euo pipefail
@@ -29,7 +30,7 @@ humount
 FORWARD=
 for pair in ${SERVE:-}; do FORWARD+=",guestfwd=tcp:10.0.2.100:${pair%%:*}-cmd:nc 127.0.0.1 ${pair##*:}"; done
 qemu-system-ppc -M mac99,via=${VIA:-pmu-adb} -m 512 -display none -drive file="$CD",format=raw,media=cdrom,readonly=on -drive file="$WORK/disk.img",format=raw,media=disk -boot d \
-  -prom-env 'auto-boot?=true' -netdev "user,id=n,restrict=on$FORWARD" -device sungem,netdev=n -monitor unix:"$WORK/mon",server,nowait -serial null -g 1024x768x${DEPTH:-32} >"$WORK/log" 2>&1 & PID=$!
+  -prom-env 'auto-boot?=true' -netdev "user,id=n$([ -n "${OPEN:-}" ] || echo ,restrict=on)$FORWARD" -device sungem,netdev=n -monitor unix:"$WORK/mon",server,nowait -serial null -g 1024x768x${DEPTH:-32} >"$WORK/log" 2>&1 & PID=$!
 mac() { python3 "$ROOT/tools/oldsystems/mac9.py" "$WORK/mon" "$@"; }
 sleep 55
 rm -rf "$FOLDER/result"; mkdir -p "$FOLDER/result"

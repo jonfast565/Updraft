@@ -186,9 +186,14 @@ QString NewFleetDesk::whyNot(const QString& password, const QString& again) cons
         return tr("Enter the password again.");
     }
 
-    if (m_open && (plain(m_host).empty() || m_certificate.isEmpty() || m_certificateKey.isEmpty()))
+    if (m_open && plain(m_host).empty())
     {
-        return tr("Other computers need the address, the certificate and its key.");
+        return tr("Other computers need this one's address.");
+    }
+
+    if (m_open && m_certificate.isEmpty() != m_certificateKey.isEmpty())
+    {
+        return tr("The certificate and its key go together.");
     }
 
     if (m_open && (!hostProblem().isEmpty() || !certificateProblem().isEmpty() || !keyProblem().isEmpty()))

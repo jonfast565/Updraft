@@ -36,6 +36,9 @@ bool Library::start()
         return f != nullptr;
     };
 
+    find(sendto, "sendto");
+    find(setsockopt, "setsockopt");
+
     WSADATA data;
 
     return find(startup, "WSAStartup") && find(socket, "socket") && find(connect, "connect") &&

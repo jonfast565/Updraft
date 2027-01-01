@@ -24,6 +24,9 @@ public:
     decltype(&::select) select = nullptr;
     decltype(&::send) send = nullptr;
     decltype(&::recv) recv = nullptr;
+    // null where there are none: then nobody is asked where the server is
+    decltype(&::sendto) sendto = nullptr;
+    decltype(&::setsockopt) setsockopt = nullptr;
     decltype(&::closesocket) closesocket = nullptr;
     decltype(&::ioctlsocket) ioctlsocket = nullptr;
     decltype(&::inet_addr) inet_addr = nullptr;

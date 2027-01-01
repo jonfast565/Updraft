@@ -30,7 +30,8 @@ enum class DocumentKind
     Activation,
     Catalog,
     Grant,
-    StepBack
+    StepBack,
+    Address
 };
 
 } // namespace updraft

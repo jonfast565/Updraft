@@ -5,6 +5,7 @@
 #include "CertCommand.h"
 #include "Cli.h"
 #include "ExternalCommand.h"
+#include "FindCommand.h"
 #include "FleetCommand.h"
 #include "InstallerCommand.h"
 #include "KeyCommand.h"
@@ -44,6 +45,7 @@ int CtlMain::run(const std::vector<std::string>& args)
         return Cli::kOk;
     }
 
+    FindCommand::goWhereFound();
     return runCommand(args);
 }
 

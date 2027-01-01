@@ -1,6 +1,7 @@
 #include "updraft/legacy/Cli.h"
 
 #include "updraft/legacy/CentralSettings.h"
+#include "updraft/legacy/JoinByCode.h"
 #include "updraft/legacy/OwnFile.h"
 
 namespace updraft::legacy
@@ -12,7 +13,7 @@ namespace
 constexpr const char* kUsage =
     "Usage: check | status | install PRODUCT | install-all | pause | resume | skip PRODUCT | unskip PRODUCT | "
     "later PRODUCT window|2026-12-20T02:00 | channel PRODUCT NAME | rollback PRODUCT | reinstall PRODUCT | software | get PACKAGE | remove PACKAGE | ask PACKAGE [NOTE] | "
-    "ask-help slow|program|device|network|account|other [NOTE] | settings FILE SHA256 | join FILE SHA256";
+    "ask-help slow|program|device|network|account|other [NOTE] | settings FILE SHA256 | join FILE SHA256 | join-code CODE";
 
 }
 
@@ -273,6 +274,13 @@ int Cli::work(const std::vector<std::string>& args)
         return change(args);
     }
 
+    if (args.size() == 2 && args[0] == "join-code")
+    {
+        const std::string why = JoinByCode::run(m_host, m_folder, args[1]);
+
+        return why.empty() ? work({ "check" }) : fail("This computer could not join: " + why, NotSaved);
+    }
+
     const Verb* verb = find(args);
 
     if (!verb && !status)
@@ -441,6 +449,11 @@ bool Cli::open(bool starting, bool takesOver)
 
 bool Cli::openAndTalk()
 {
+    if (m_error = JoinByCode::finish(m_host, m_folder); !m_error.empty())
+    {
+        return false;
+    }
+
     if (!open(true))
     {
         return false;

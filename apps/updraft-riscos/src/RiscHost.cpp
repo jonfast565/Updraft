@@ -2,6 +2,7 @@
 
 #include "Tcp.h"
 #include "updraft/base/PathBuilder.h"
+#include "updraft/legacy/BsdDatagrams.h"
 #include "updraft/legacy/RiscOsFileType.h"
 
 #include <kernel.h>
@@ -84,6 +85,16 @@ std::string RiscHost::realPath(const std::string& folder) const
     const std::string real = RiscFile::real(folder);
 
     return real.empty() ? folder : real;
+}
+
+std::unique_ptr<legacy::Datagrams> RiscHost::datagrams()
+{
+    const auto pause = [this]
+    {
+        return (!onPause || onPause()) && goesOn();
+    };
+
+    return std::make_unique<legacy::BsdDatagrams>(pause);
 }
 
 std::unique_ptr<legacy::Stream> RiscHost::connect(const std::string& server, int port, std::string* why)

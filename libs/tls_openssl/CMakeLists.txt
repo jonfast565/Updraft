@@ -11,4 +11,4 @@ endif()
 find_package(OpenSSL 3 REQUIRED)
 updraft_add_library(tls_openssl
   SOURCES include/updraft/tls_openssl/OpenSsl.h src/OpenSsl.cpp src/Handles.h include/updraft/tls_openssl/JwsKey.h src/JwsKey.cpp
-  PRIVATE_LIBS OpenSSL::SSL OpenSSL::Crypto)
+  PRIVATE_LIBS Updraft::base OpenSSL::SSL OpenSSL::Crypto)

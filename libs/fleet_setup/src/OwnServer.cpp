@@ -1,10 +1,14 @@
 #include "updraft/fleet_setup/OwnServer.h"
 
+#include "updraft/base/AppPaths.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Process.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/TrustedPath.h"
+#include "updraft/base/Url.h"
 #include "updraft/base/Version.h"
+#include "updraft/io/Detours.h"
+#include "updraft/tls_openssl/OpenSsl.h"
 
 #include <filesystem>
 #include <thread>
@@ -32,6 +36,29 @@ std::string OwnServer::line(const std::string& file)
     const auto text = Fs::readFile(file, 256, nullptr);
 
     return text ? Text::trimmed(*text) : std::string();
+}
+
+std::string OwnServer::usualFolder()
+{
+    return base::AppPaths::stateDir(base::AppPaths::Scope::User) + "/fleet-server";
+}
+
+bool OwnServer::goDirect(const std::string& folder)
+{
+    const auto url = base::Url::parse(line(folder + "/" + kAddress));
+    const std::string key =
+        url && url->scheme() == "https" ? tls::OpenSsl::keyHash(folder + "/" + kCertificate) : std::string();
+
+    return !key.empty() &&
+           io::Detours::set(url->toString(), { "https://127.0.0.1:" + std::to_string(url->effectivePort()), key });
+}
+
+void OwnServer::stopDirect(const std::string& folder)
+{
+    if (const std::string url = line(folder + "/" + kAddress); !url.empty())
+    {
+        io::Detours::clear(url);
+    }
 }
 
 std::optional<OwnServer::Carried> OwnServer::Carried::at(const std::string& dir)

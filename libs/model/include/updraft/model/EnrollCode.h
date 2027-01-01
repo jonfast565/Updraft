@@ -48,6 +48,11 @@ public:
     static bool checks(std::string_view value, std::string_view secret, std::string_view machine,
                        std::string_view publicKey);
 
+    // Over the fleet's root certificate (DER), made with the code: with it a machine that knows no root yet can tell
+    // the right one from any that the server would like it to have. Lower-case hex.
+    static std::string rootCheck(std::string_view secret, std::string_view root);
+    bool vouchesFor(std::string_view root, std::string_view check) const;
+
     // What a machine with this code sends to /v1/enroll for its new key.
     base::Json request(const std::string& machine, std::string_view newSecret) const;
 

@@ -3,16 +3,22 @@
 #include "AbilityStore.h"
 #include "HelpStore.h"
 #include "Replies.h"
+#include "updraft/discover/FleetPapers.h"
+#include "updraft/discover/Question.h"
+
+#include <algorithm>
 
 using updraft::base::Json;
 using updraft::base::Time;
+using updraft::discover::FleetPapers;
+using updraft::discover::Question;
 using updraft::http::HttpServer;
 
 // Everything a machine sends but its first request is signed with its key: what it may do depends on who it is.
 bool MachineDoor::handle(const ResponderPtr& s, const Request& r)
 {
     const bool mine = r.path == "/v1/report" || r.path == "/v1/live" || r.path == "/v1/renew";
-    if (!mine && r.path != "/v1/enroll")
+    if (!mine && r.path != "/v1/enroll" && r.path != FleetPapers::kPath)
     {
         return false;
     }
@@ -53,6 +59,14 @@ ServerApprover::Answer MachineDoor::answer(const Request& r)
         return m_around.enrollments.enroll(body(), now);
     }
 
+    if (r.path == FleetPapers::kPath)
+    {
+        const Json asked = body();
+
+        return asked["question"].isString() ? papersFor(asked["question"].asString())
+                                            : papers(asked["code"].asString(), now);
+    }
+
     const auto who = m_around.enrollments.admit(r, now);
 
     if (who.machine.empty())
@@ -61,6 +75,61 @@ ServerApprover::Answer MachineDoor::answer(const Request& r)
     }
 
     return r.path == "/v1/renew" ? m_around.enrollments.renew(who.machine, body(), now) : takeReport(r, who.machine);
+}
+
+// For a machine that has a code and nothing else. None of it is secret, and it counts for nothing before the code's
+// other half, which this server doesn't know, has said which root is meant.
+ServerApprover::Answer MachineDoor::papers(const std::string& code, updraft::base::TimePoint now) const
+{
+    const auto check = m_around.enrollments.rootCheck(code, now);
+
+    if (!check)
+    {
+        return { 403, Replies::message(false, "this code has ended, or was never made here") };
+    }
+
+    return papersWith(*check);
+}
+
+// For a person's program that knows the root, which every machine of the fleet does, and no trust file yet.
+ServerApprover::Answer MachineDoor::papersFor(const std::string& question) const
+{
+    const auto asked = Question::parse(question);
+
+    const auto isMeant = [&asked](const auto& root)
+    {
+        return asked->what() == Question::For::Fleet && asked->meansFleet(root.key());
+    };
+
+    const auto& roots = m_around.trust.roots();
+
+    return asked && std::ranges::any_of(roots, isMeant)
+               ? papersWith({})
+               : ServerApprover::Answer{ 403, Replies::message(false, "that is another fleet") };
+}
+
+ServerApprover::Answer MachineDoor::papersWith(const std::string& check) const
+{
+    FleetPapers papers;
+    papers.check = check;
+
+    for (const auto& root : m_around.trust.roots())
+    {
+        papers.roots.push_back(root.der());
+    }
+
+    const Json files = m_around.updates.trustAfter({});
+
+    papers.trust = files["file"].asString();
+    papers.signature = files["signature"].asString();
+    papers.chain = files["roots"].asString();
+
+    if (papers.roots.empty() || papers.trust.empty())
+    {
+        return { 404, Replies::message(false, "this server does not know the fleet's root (root, updates)") };
+    }
+
+    return { 200, papers.toJson().set("ok", true) };
 }
 
 ServerApprover::Answer MachineDoor::takeReport(const Request& r, const std::string& machine)

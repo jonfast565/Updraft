@@ -62,6 +62,8 @@ public:
     std::string realPath(const std::string& folder) const override;
     std::unique_ptr<legacy::Stream> connect(const std::string& server, int port, std::string* why) override;
 
+    std::unique_ptr<legacy::Datagrams> datagrams() override;
+
     bool securesItself() const override { return true; }
 
     std::unique_ptr<legacy::Stream> secured(std::unique_ptr<legacy::Stream> plain, const std::string& server,

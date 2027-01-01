@@ -139,6 +139,7 @@ add_subdirectory(libs/io)
 add_subdirectory(libs/io_curl)
 add_subdirectory(libs/mail)
 add_subdirectory(libs/model)
+add_subdirectory(libs/discover)   # finding the fleet server: what is asked and what proves it
 add_subdirectory(libs/stuffit)
 add_subdirectory(libs/legacy)
 add_subdirectory(libs/settings)
@@ -199,6 +200,8 @@ add_subdirectory(libs/manage)
 add_subdirectory(libs/desk_relay)
 add_subdirectory(libs/ws_client)
 add_subdirectory(libs/live)
+add_subdirectory(libs/fleet_find)     # fleet servers for a person: the console and updraftctl
+add_subdirectory(libs/discover_net)   # ...and how it goes over the network
 add_subdirectory(libs/live_server)
 add_subdirectory(libs/desk_net)
 add_subdirectory(libs/desk_helper)

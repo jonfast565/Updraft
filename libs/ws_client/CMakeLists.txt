@@ -9,9 +9,9 @@ else()
   set(_trust src/system/FileTrust.cpp)
 endif()
 updraft_add_library(ws_client
-  SOURCES include/updraft/ws_client/Client.h src/Client.cpp src/Target.cpp src/SystemTrust.h src/SystemTrust.cpp ${_trust}
+  SOURCES include/updraft/ws_client/Client.h src/Client.cpp src/PinnedKey.h src/PinnedKey.cpp src/Target.cpp src/SystemTrust.h src/SystemTrust.cpp ${_trust}
   PUBLIC_LIBS Updraft::base
-  PRIVATE_LIBS Updraft::boost_headers OpenSSL::SSL OpenSSL::Crypto $<$<PLATFORM_ID:Windows>:ws2_32> $<$<PLATFORM_ID:Windows>:crypt32>)
+  PRIVATE_LIBS Updraft::io Updraft::boost_headers OpenSSL::SSL OpenSSL::Crypto $<$<PLATFORM_ID:Windows>:ws2_32> $<$<PLATFORM_ID:Windows>:crypt32>)
 if(APPLE)
   target_link_libraries(updraft_ws_client PRIVATE "-framework Security" "-framework CoreFoundation")
 elseif(MSVC)

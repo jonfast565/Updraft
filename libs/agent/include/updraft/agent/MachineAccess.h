@@ -10,6 +10,7 @@
 #include "updraft/agent/WakeSender.h"
 #include "updraft/agent_sessions/SessionAccess.h"
 #include "updraft/agent_work/PackageRunner.h"
+#include "updraft/discover_net/Seeker.h"
 #include "updraft/machine_care/AccountKeeper.h"
 #include "updraft/machine_facts/BackgroundFact.h"
 #include "updraft/machine_facts/DiskCollector.h"
@@ -38,7 +39,8 @@ struct MachineAccess
     bool mayChangeAccounts = PackageRunner::isRoot();
     SystemRunner::Make system; // its settings; empty: its own
     WakeSender::Destinations wakeTo = &WakeSender::broadcasts;
-    std::vector<std::string> packageTools; // folders; empty: where the system has them
+    discover::Seeker::Ask seek = &discover::Seeker::askAll; // who is on the local networks
+    std::vector<std::string> packageTools;                  // folders; empty: where the system has them
 
     void useAccounts(AccountKeeper::Make make) // which may be changed, whoever the agent runs as
     {

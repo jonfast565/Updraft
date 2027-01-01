@@ -4,7 +4,7 @@
 // |              key, a fleet server with that person as its admin, and the trust file that says     |
 // |              what the two may sign.                                                              |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Crypto.h"
@@ -42,12 +42,15 @@ public:
         std::string person;
         std::string password;
         int port = 8444;
-        // for other computers, which need https; all "": this computer only
+        // for other computers, which need https; all "": this computer only. Without the two files the server makes a
+        // certificate itself, which the fleet vouches for (docs/finding-servers.md).
         std::string host;
         std::string tlsCert;
         std::string tlsKey;
 
         bool open() const { return !host.empty() || !tlsCert.empty() || !tlsKey.empty(); }
+
+        bool ownCertificate() const { return open() && tlsCert.empty(); }
     };
 
     struct UPDRAFT_FLEET_SETUP_EXPORT Place

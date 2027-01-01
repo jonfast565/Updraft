@@ -229,6 +229,28 @@ const std::map<std::string, Setter>& setters()
             }
         },
         {
+            "find",
+            [](const Json& v, const std::string&, FleetServer::Options* o)
+            {
+                o->find.on = v.asBool();
+                return v.isBool();
+            }
+        },
+        {
+            "find_port",
+            [](const Json& v, const std::string&, FleetServer::Options* o)
+            {
+                return port(v, &o->find.port);
+            }
+        },
+        {
+            "find_url",
+            [](const Json& v, const std::string&, FleetServer::Options* o)
+            {
+                return text(v, &o->find.url);
+            }
+        },
+        {
             "updates_bind",
             [](const Json& v, const std::string&, FleetServer::Options* o)
             {

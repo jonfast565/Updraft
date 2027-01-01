@@ -50,7 +50,7 @@ function(updraft_old_windows client window nt)
   endif()
   add_executable(${client} src/MainClient.cpp src/AdminFolder.cpp src/AdminFolder.h src/Permissions.cpp src/Permissions.h src/main.cpp src/TimedBox.cpp src/Win.cpp src/Win9xHost.cpp src/Win9xHost.h src/BatchWrapper.cpp src/BatchWrapper.h src/PifFile.cpp src/PifFile.h src/NtFeatures.h src/NtJob.cpp src/NtSystem.cpp src/SystemDll.cpp src/NtJob.h src/NtSystem.h
     src/NtWeb.cpp src/Request.cpp src/WinHttp.cpp src/NtWeb.h src/Check.cpp src/NtSigner.cpp src/Trust.cpp src/NtSigner.h src/NtService.cpp src/Services.cpp src/NtService.h src/SystemDll.h src/SystemProxy.cpp src/SystemProxy.h src/CryptoApi.cpp src/SystemRandom.cpp src/SystemRandom.h
-    src/Library.cpp src/Socket.cpp src/Winsock.cpp src/Winsock.h src/WinComputer.cpp src/WinComputer.h src/WinRegistry.h src/Api.cpp src/Key.cpp src/WinRegistry.cpp src/Open.cpp src/Restoring.cpp src/WinSystem.cpp src/WinSystemCalls.cpp src/WinSystem.h
+    src/Library.cpp src/Socket.cpp src/Winsock.cpp src/Winsock.h src/WinDatagrams.cpp src/WinDatagrams.h src/WinComputer.cpp src/WinComputer.h src/WinRegistry.h src/Api.cpp src/Key.cpp src/WinRegistry.cpp src/Open.cpp src/Restoring.cpp src/WinSystem.cpp src/WinSystemCalls.cpp src/WinSystem.h
     src/WinScreen.cpp src/WinScreen.h src/WinInput.cpp src/WinInput.h src/InputHelper.cpp src/InputHelper.h input16/input16.h src/ShareBanner.cpp src/ShareQuestion.cpp src/ShareBanner.h src/ShareQuestion.h src/share.h window/Look.h src/ClientLock.h src/OpenWindow.cpp src/OpenWindow.h src/TakeOver.cpp src/TakeOver.h src/Older.cpp src/client.rc)
   target_include_directories(${client} PRIVATE window)
   target_link_libraries(${client} PRIVATE updraft_legacy_core gdi32)

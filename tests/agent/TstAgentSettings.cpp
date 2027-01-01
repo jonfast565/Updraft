@@ -45,7 +45,7 @@ const char* const kFull =
     R"({"scope":"user","state_dir":"/tmp/updraft-settings-test","root_certificate":")" UPDRAFT_TEST_ROOT R"(",
  "install_mode":"ask","check_interval_minutes":61,"jitter_percent":7,"defer_on_metered":false,"max_bytes_per_sec":1000,"keep_packages":5,"undo_window_hours":3,"host_groups":["lab"],"categories":["role.kiosk"],
  "portal":{"enabled":false},"external_installers":{"enabled":false,"without_grant":true},"self_service":{"health":false,"programs":false,"help":true,"services":["cups"],"admin":{"anna":30}},
- "report":{"url":"https://fleet.example.org/v1/report","label":"Desk 1","state":false,"telemetry":true,"posture":true,"disks":true,"accounts":true,"identify":true,"details":false,"commands":true,"live":true,"install_logs":true,"software":true,"requests":true,"wake":{"network":"office"}},
+ "report":{"url":"https://fleet.example.org/v1/report","label":"Desk 1","find":false,"state":false,"telemetry":true,"posture":true,"disks":true,"accounts":true,"identify":true,"details":false,"commands":true,"live":true,"install_logs":true,"software":true,"requests":true,"wake":{"network":"office"}},
  "os_packages":{"enabled":false,"remove":false,"timeout_minutes":31,"manager":"brew","upgrade":true},"guest_tools":{"auto":true},"scripts":{"enabled":true,"interpreters":["python3"],"max_output_kib":7},
  "terminal":{"enabled":true,"max_minutes":61,"shell":"/bin/sh"},"log":{"level":"info"},"manage":{"enabled":true,"control":true,"max_minutes":61},
  "desktop":{"enabled":true,"control":true,"macros":true,"ask":false,"hold_input":false,"unattended":true,"max_minutes":61,"max_fps":30},"restart":{"enabled":true,"defer_hours":1,"warn_minutes":11},

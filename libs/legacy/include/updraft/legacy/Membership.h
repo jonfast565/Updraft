@@ -7,6 +7,7 @@
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
+#include "updraft/discover/FoundPlace.h"
 #include "updraft/legacy/Commands.h"
 #include "updraft/legacy/Config.h"
 #include "updraft/legacy/Export.h"
@@ -60,12 +61,17 @@ public:
     static std::string dropCode(Host& host,
                                 const std::string& folder); // takes the code out of config.jsn: "" or why not
 
+    void goWhereItWas(); // to where the server was found last, if that is still one of the fleet's
+
     bool reached() const { return m_reached; } // the server answered the last talk(), so the settings in force work
 
 private:
     static Address place(const Config& c);
 
-    std::string findServer();
+    std::string findServer(); // and where it is now
+    std::string greet();      // the server at that address: "" or why it is none of the fleet's
+    bool goTo(const discover::FoundPlace& place);
+    std::string search(const std::string& why);
     std::string ask(const std::string& path, const Json& body,
                     SealedPost::Answer* out); // and remembers what the next one needs
     std::string post(const std::string& path, const Json& body, SealedPost::Answer* out);

@@ -53,6 +53,8 @@ public:
     std::string systemVersion() const override;
     std::string systemName() const override;
     std::unique_ptr<legacy::Stream> connect(const std::string& server, int port, std::string* why) override;
+
+    std::unique_ptr<legacy::Datagrams> datagrams() override;
     std::string refusal(const InstallerSpec& spec, const std::string& extension) const override;
     legacy::RunResult run(const legacy::RunRequest& request) override;
     // An AppleScript says how it ended; an application never does.

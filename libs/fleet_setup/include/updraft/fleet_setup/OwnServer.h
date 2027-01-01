@@ -4,7 +4,7 @@
 // |              server's own folder, one folder for each version, because the console's own files   |
 // |              are replaced under it.                                                              |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_setup/Export.h"
@@ -53,6 +53,16 @@ public:
 
     static constexpr const char* kReady =
         "ready"; // in the server's folder: "<version> <process>", written once it listens
+    static constexpr const char* kCertificate = "tls.pem"; // one made here, which only the fleet vouches for
+    static constexpr const char* kCertificateKey = "tls.key";
+    static constexpr const char* kAddress = "address"; // where others reach it
+
+    static std::string usualFolder();
+    // A server with a certificate that was made here is no stranger to this computer: from now on this program reaches
+    // it directly, whatever this computer's address is today. The folder is the person's own. False: there is none.
+    static bool goDirect(const std::string& folder);
+    static void stopDirect(const std::string& folder);
+
     std::string bring(const Carried& c, std::string* program) const; // "" or why it could not be copied
     std::string note(const std::string& version) const;              // that this one is used
     std::string used() const;                                        // "" when the program is not a copy of ours

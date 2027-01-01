@@ -114,6 +114,14 @@ updraft::base::CommandLine FleetServerMain::commandLine()
                 "Lets Windows 3.1 to 8.1, System 6 to Mac OS 9 and old Mac OS X join and report, sealed, and get updates: plain HTTP on a port of its own (with --approve-as).",
                 ""
             })
+        .add(
+            {
+                "no-find", "",
+                "Don't answer machines and consoles nearby that look for their fleet's server (UDP; it answers once it has --approve-as).",
+                ""
+            })
+        .add({ "find-port", "port", "The UDP port for that (default 8445, where they ask).", "" })
+        .add({ "find-url", "url", "What to answer when a proxy stands in front: its https address.", "" })
         .add({ "updates-bind", "address", "Address for these three ports (default: that of --bind).", "" })
         .add(
         {
@@ -129,6 +137,7 @@ updraft::base::CommandLine FleetServerMain::commandLine()
 bool FleetServerMain::options(const updraft::base::CommandLine& c, FleetServer::Options* o, std::string* err)
 {
     defaults(c, o);
+    o->find.on = true; // unless the file says no
 
     if (c.isSet("config") &&
         !(ServerConfig::createIfMissing(c.value("config"), err) && ServerConfig::load(c.value("config"), o, err)))
@@ -197,6 +206,10 @@ void FleetServerMain::takeTexts(const updraft::base::CommandLine& c, FleetServer
         {
             "desk-url",
             &o->desk.url
+        },
+        {
+            "find-url",
+            &o->find.url
         }
     };
 
@@ -214,6 +227,11 @@ void FleetServerMain::takeSwitches(const updraft::base::CommandLine& c, FleetSer
     if (c.isSet("mcp"))
     {
         o->mcp = true;
+    }
+
+    if (c.isSet("no-find"))
+    {
+        o->find.on = false;
     }
 
     if (c.isSet("desk"))
@@ -253,6 +271,13 @@ bool FleetServerMain::readPorts(const updraft::base::CommandLine& c, FleetServer
     if (c.isSet("desk-port") && !readPort(c.value("desk-port"), &o->desk.port))
     {
         *err = "invalid --desk-port";
+
+        return false;
+    }
+
+    if (c.isSet("find-port") && !readPort(c.value("find-port"), &o->find.port))
+    {
+        *err = "invalid --find-port";
 
         return false;
     }
@@ -408,6 +433,12 @@ void FleetServerMain::notes(const FleetServer::Options& o, FleetServer& server)
     {
         std::cerr << "note: for company sign-in to /mcp register this redirect address too: "
                   << o.accounts.sso->pageRedirect() << "\n";
+    }
+
+    if (o.approver.on() && !server.findProblem().empty())
+    {
+        std::cerr << "note: machines and consoles nearby can't find this server by themselves: " << server.findProblem()
+                  << "\n";
     }
 
     const std::string file = FleetServer::sqliteFile(o);
@@ -573,6 +604,11 @@ void FleetServerMain::sayWhereItListens(const FleetServer::Options& options, Fle
     {
         std::cout << "desktop relay on " << server.desk().scheme() << "://" << options.http.bindAddress << ':'
                   << (server.desk().ownPort() ? server.desk().ownPort() : server.port()) << std::endl;
+    }
+
+    if (server.findPort())
+    {
+        std::cout << "found by asking on UDP port " << server.findPort() << std::endl;
     }
 
     sayWhereUpdatesAre(options, server);

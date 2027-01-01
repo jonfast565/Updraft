@@ -89,6 +89,10 @@ constexpr KindName kKinds[] =
     {
         DocumentKind::StepBack,
         "step-back"
+    },
+    {
+        DocumentKind::Address,
+        "address"
     }
 };
 

@@ -13,6 +13,7 @@
 #include "TakeOver.h"
 #include "TimedBox.h"
 #include "Win.h"
+#include "WinDatagrams.h"
 #include "Winsock.h"
 #include "updraft/base/Text.h"
 #include "updraft/stuffit/Charset.h"
@@ -278,6 +279,16 @@ std::unique_ptr<legacy::Stream> Win9xHost::connect(const std::string& server, in
     };
 
     return Winsock::connect(server, port, kPatience, goOn, why);
+}
+
+std::unique_ptr<legacy::Datagrams> Win9xHost::datagrams()
+{
+    const auto goOn = [this]
+    {
+        return goesOn();
+    };
+
+    return WinDatagrams::open(goOn);
 }
 
 std::string Win9xHost::refusal(const InstallerSpec& spec, const std::string& extension) const

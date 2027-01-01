@@ -86,6 +86,8 @@ add_library(updraft_ctl STATIC
   src/DraftsCommand.h
   src/EnrollCommand.cpp
   src/EnrollCommand.h
+  src/FindCommand.cpp
+  src/FindCommand.h
   src/ExternalCommand.cpp
   src/ExternalCommand.h
   src/FleetCommand.cpp
@@ -192,6 +194,8 @@ target_link_libraries(updraft_ctl PUBLIC
   Updraft::model
   Updraft::io_curl
   Updraft::fleet_client
+  Updraft::fleet_find
+  Updraft::fleet_setup
   Updraft::installers
   Updraft::packager
   Updraft::agent

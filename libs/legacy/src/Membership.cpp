@@ -6,6 +6,7 @@
 #include "updraft/legacy/Download.h"
 #include "updraft/legacy/Files.h"
 #include "updraft/legacy/OwnFile.h"
+#include "updraft/legacy/ServerSearch.h"
 #include "updraft/model/EnrollCode.h"
 #include "updraft/model/HelpState.h"
 #include "updraft/model/MachineKey.h"
@@ -20,6 +21,7 @@ namespace updraft::legacy
 
 using base::Crypto;
 using base::Json;
+using discover::FoundPlace;
 
 namespace
 {
@@ -33,7 +35,25 @@ Address Membership::place(const Config& c)
     return c.report.server->under("v1").under("old");
 }
 
-// Which key it has is only its own word: the trust file says whether that is one of the fleet's servers.
+bool Membership::goTo(const FoundPlace& place)
+{
+    std::string why;
+    const auto there = place.place(m_config.report.server->text(), m_trust, m_machine, m_host.now());
+    const auto address = there ? Address::parse(there->old, m_host.paths(), &why) : std::nullopt;
+    const bool good = address && address->kind() == Address::Kind::Http;
+
+    m_host.detour(m_config.report.server, good ? address : std::nullopt);
+    return good;
+}
+
+void Membership::goWhereItWas()
+{
+    if (!m_state.found.empty())
+    {
+        goTo(FoundPlace::parse(m_state.found));
+    }
+}
+
 std::string Membership::findServer()
 {
     if (!m_server.empty())
@@ -41,6 +61,45 @@ std::string Membership::findServer()
         return {};
     }
 
+    const std::string why = greet();
+
+    return why.empty() || !m_config.report.find ? why : search(why);
+}
+
+// It does not answer, or somebody else has its address by now: the address in the settings, if it was not there, and
+// then whoever says that they are it.
+std::string Membership::search(const std::string& why)
+{
+    // not when it was there: without the entry a proxy would be asked
+    if (m_host.detours(*m_config.report.server) && !m_host.wayIs(*m_config.report.server))
+    {
+        m_host.detour({}, {});
+
+        if (greet().empty())
+        {
+            m_state.found.clear();
+            return save();
+        }
+    }
+
+    const std::string& secret = m_state.member.key.empty() ? m_config.enrollCode : m_state.member.key;
+    const auto answer = m_trust.file() ? ServerSearch(m_host).server(m_trust, m_machine, secret) : std::nullopt;
+    const FoundPlace found =
+        answer ? FoundPlace(m_config.report.server->text(), answer->text()) : FoundPlace::parse(m_state.found);
+
+    if (!answer || !goTo(found) || !greet().empty())
+    {
+        goTo(FoundPlace::parse(m_state.found)); // the next time it begins there again
+        return why;
+    }
+
+    m_state.found = found.dump();
+    return save();
+}
+
+// Which key it has is only its own word: the trust file says whether that is one of the fleet's servers.
+std::string Membership::greet()
+{
     std::string why;
     const auto hello = Files::read(m_host, place(m_config), kMaxHello, &why);
 

@@ -127,7 +127,7 @@ A fleet server's certificate can issue machine certificates and nothing else: an
 
 Every machine has a key of its own. It makes the key itself, keeps it in its state folder, and signs each request to the fleet server with it. There is no token that all machines share.
 
-**Joining.** An admin or operator makes a code, for one machine or several, with an end date. On the machine: `updraftd enroll --code CODE`, or `enroll_code` in its config, which is used once and then forgotten.
+**Joining.** An admin or operator makes a code, for one machine or several, with an end date. On the machine: `updraftd enroll --code CODE`, which [finds the server](finding-servers.md) on the same network (from elsewhere with `--server` and `--root`), or `enroll_code` in its config, which is used once and then forgotten.
 
 - A code has two halves of 128 bits. The machine sends the first; the server knows only its hash. **The second never goes to the server.** The machine makes a check value with it over its new key, and only the person who made the code can
   verify that: the secret half is worked out from that person's own key, so nothing has to be kept.
@@ -186,7 +186,7 @@ and laid over its `agent.json`.
 - **Anyone at the screen may look**, changing takes an administrator, asked once for each Save. Tokens and passwords only show as *Set*.
 - **Keep own value** takes a setting over from the fleet (it goes into `locks`), **Give back to the fleet** undoes it. The filter *Kept here* lists them. One setting given back out of a locked group leaves the others locked.
 - With more than one agent on the computer, a choice at the top says whose settings these are.
-- **Join a fleet…** takes the server, the root certificate's file and the code. It shows the certificate's fingerprint to compare.
+- **Join a fleet…** takes the code. For a server on another network it takes the address and the root certificate's file, too, and shows the certificate's fingerprint to compare.
 - Settings count once the agent has nothing running. If it can't start with them, the file from before comes back and the page says why. While the agent is stopped, the window can't show its settings.
 - `root_certificate`, `state_dir`, `scope`, `ipc_name` and the like show without a control, with the reason.
 

@@ -72,6 +72,7 @@ struct UPDRAFT_LEGACY_EXPORT State
         bool joined() const { return !key.empty(); }
     } member;
 
+    std::string found;    // where the server was found (discover::FoundPlace::dump), "" = where the settings say
     std::string settings; // SettingsKeeper::dump(), "" = none came
     std::string kept;     // what was done about the system's own settings (SystemRecord::dump), "" = nothing
     std::string system;   // how they stand (SystemReport), "" = none are kept

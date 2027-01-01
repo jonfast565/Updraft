@@ -16,7 +16,7 @@ It makes the root, your approval key and the server's own, the trust file and th
 service of your user account (launchd, or systemd's user services): it runs while you are logged in. Its files are in `fleet-server` in Updraft's
 own folder of that account. If a step fails before you are signed in, everything made is removed again.
 
-- **Other computers can join** takes this computer's address, and a certificate for it with its key, because they connect over https. Without it only this computer can join.
+- **Other computers can join** takes this computer's address. They connect over https: without a certificate the server makes its own, which computers on the same network believe because [the fleet vouches for it](finding-servers.md). For computers elsewhere choose a bought one and its key. Without this, only this computer can join.
 - A computer works for one fleet. If it has one already, the page says which and wants a yes.
 - The console brings the server's program and runs it from a copy in that folder. A newer console brings a newer server; when that one doesn't work, the one before goes on ([self-update.md](self-update.md)).
 - On Windows the server has [an installer of its own](windows.md).
@@ -32,7 +32,7 @@ updraft-fleet --server https://fleet.example.com                        # then s
 
 **A server on this computer needs no address.** While it runs it notes its address in `updraft-fleet/servers` in your account's data folder (one that
 runs as root or SYSTEM: `servers` in the computer's own Updraft folder), and the sign-in uses that. It then asks only for name and password and
-offers no setup; **Use another server** brings the address back. A server you used elsewhere stays the one it starts with. Only a note that nobody
+offers no setup. Servers on other computers of this network are in the [list of servers](finding-servers.md); **Use another server** brings the address back. A server you used elsewhere stays the one it starts with. Only a note that nobody
 else can write counts. A server on port 0, one with plain HTTP on another address, and one in a container or from the Linux package can't be found this way.
 
 Plain `http` is accepted only for `localhost`. The server address is kept in the app's settings, the sign-in in the system's
@@ -535,7 +535,7 @@ updraftctl fleet push ... --machine ID --action vm --op revert --vm lab01 --snap
 
 ![Joining](screenshots/joining-light.png) ![Settings](screenshots/machine-settings-light.png)
 
-**Machines, Joining.** *New code…* makes a code for one or more machines. It is shown once, with the command for the machine, or *Save settings file…* writes an `agent.json` with the code in it. **Old system** makes a
+**Machines, Joining.** *New code…* makes a code for one or more machines. It is shown once, with the command for a machine on the server's network, which needs nothing else, and the one for a machine elsewhere, or *Save settings file…* writes an `agent.json` with the code in it. **Old system** makes a
 `config.jsn` for a [client on an old system](old-systems.md#joining-a-fleet).
 
 - A machine that joined with **your** code can be vouched for with one click: the console checks that its key belongs to that code. For any other, type the fingerprint that the machine itself shows (`updraftd fingerprint`).

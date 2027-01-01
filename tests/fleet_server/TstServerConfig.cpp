@@ -57,6 +57,23 @@ public:
         }
     }
 
+    void readsHowItIsFound()
+    {
+        FleetServer::Options options;
+        std::string why;
+
+        REQUIRE_MESSAGE(ServerConfig::parse(R"({"find":true,"find_port":9000,"find_url":"https://fleet.example.com"})",
+                                            "/d", &options, &why),
+                        why);
+        REQUIRE((options.find.on && options.find.port == 9000 && options.find.url == "https://fleet.example.com"));
+        REQUIRE((ServerConfig::parse(R"({"find":false})", "/d", &options, &why) && !options.find.on));
+
+        for (const char* bad : { R"({"find":"yes"})", R"({"find_port":70000})", R"({"find_url":1})" })
+        {
+            REQUIRE_MESSAGE(!ServerConfig::parse(bad, "/d", &options, &why), bad);
+        }
+    }
+
     // Ageing out and the record take the command line's names and limits, the 30 days staged rollouts need included.
     void readsTheHousekeepingKeys()
     {
@@ -199,6 +216,7 @@ public:
 
 UPDRAFT_CASE(TstServerConfig, readsEveryKeyAndResolvesPathsBesideTheFile)
 UPDRAFT_CASE(TstServerConfig, readsWhatItApprovesAs)
+UPDRAFT_CASE(TstServerConfig, readsHowItIsFound)
 UPDRAFT_CASE(TstServerConfig, readsTheHousekeepingKeys)
 UPDRAFT_CASE(TstServerConfig, aRetiredKeyIsNoReasonNotToStart)
 UPDRAFT_CASE(TstServerConfig, refusesTheWholeFileWithAReason)

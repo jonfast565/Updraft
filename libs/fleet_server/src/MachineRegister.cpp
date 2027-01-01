@@ -55,9 +55,14 @@ bool MachineRegister::createTables(updraft::db::Database& db)
 
 bool MachineRegister::open(std::string* err)
 {
-    const bool ok = createTables(m_db) &&
-                    m_db.execute("INSERT INTO enrol_realm(one, realm) VALUES (1, ?) ON CONFLICT(one) DO NOTHING",
-                                 { Crypto::toHex(Crypto::randomBytes(16)) });
+    const bool made = createTables(m_db);
+
+    // on older databases; fails harmlessly when it exists
+    m_db.execute("ALTER TABLE enrol_codes ADD COLUMN root_check TEXT");
+
+    const bool ok =
+        made && m_db.execute("INSERT INTO enrol_realm(one, realm) VALUES (1, ?) ON CONFLICT(one) DO NOTHING",
+                             { Crypto::toHex(Crypto::randomBytes(16)) });
     const auto realm = ok ? m_db.queryRow("SELECT realm FROM enrol_realm WHERE one = 1") : std::nullopt;
     if (realm)
     {
@@ -498,6 +503,13 @@ MachineRegister::Answer MachineRegister::addCode(const Json& body, const std::st
         return { 400, note("a code's name is one line of at most 60 characters") };
     }
 
+    const std::string& root = body["root"].asString();
+
+    if (!root.empty() && !hash(root))
+    {
+        return { 400, note("a code's word for the root is 64 hex digits") };
+    }
+
     if (!machine.empty() && !MachineKey::validId(machine))
     {
         return { 400, note("that is not a machine's id") };
@@ -520,8 +532,8 @@ MachineRegister::Answer MachineRegister::addCode(const Json& body, const std::st
     }
 
     const bool ok = m_db.execute(
-        "INSERT INTO enrol_codes(hash, label, who, machine, uses, used, until, old, made) VALUES (?,?,?,?,?,0,?,?,?) ON CONFLICT(hash) DO NOTHING",
-        { text, label, who, machine, *uses, Time::toIso(*until), std::int64_t(old), Time::toIso(now) });
+        "INSERT INTO enrol_codes(hash, label, who, machine, uses, used, until, old, made, root_check) VALUES (?,?,?,?,?,0,?,?,?,?) ON CONFLICT(hash) DO NOTHING",
+        { text, label, who, machine, *uses, Time::toIso(*until), std::int64_t(old), Time::toIso(now), root });
     if (!ok || m_db.changes() != 1)
     {
         return { 409, note("the server could not save this code") };
@@ -530,6 +542,33 @@ MachineRegister::Answer MachineRegister::addCode(const Json& body, const std::st
     m_audit.changed("enroll-code-made", text.substr(0, 12), Json().set("uses", *uses).set("until", Time::toIso(*until)),
                     now);
     return { 200, Json().set("ok", true) };
+}
+
+std::vector<std::string> MachineRegister::openCodes(TimePoint now) const
+{
+    std::vector<std::string> hashes;
+
+    const auto rows = m_db.query("SELECT hash FROM enrol_codes WHERE until > ?", { Time::toIso(now) });
+
+    if (!rows)
+    {
+        return hashes;
+    }
+
+    for (const auto& row : *rows)
+    {
+        hashes.push_back(row.text(0));
+    }
+
+    return hashes;
+}
+
+std::optional<std::string> MachineRegister::rootCheck(const std::string& h, TimePoint now) const
+{
+    const auto row =
+        m_db.queryRow("SELECT root_check FROM enrol_codes WHERE hash = ? AND until > ?", { h, Time::toIso(now) });
+
+    return row ? std::optional(row->text(0)) : std::nullopt;
 }
 
 MachineRegister::Answer MachineRegister::removeCode(const std::string& h, TimePoint now)

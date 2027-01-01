@@ -1,5 +1,7 @@
 #include "updraft/legacy/Host.h"
 
+#include "updraft/legacy/Datagrams.h"
+
 #include "updraft/stuffit/Stream.h"
 
 namespace updraft::legacy
@@ -72,9 +74,20 @@ std::unique_ptr<Stream> Host::secured(std::unique_ptr<Stream>, const std::string
     return nullptr;
 }
 
+std::unique_ptr<Datagrams> Host::datagrams()
+{
+    return nullptr;
+}
+
+void Host::detour(std::optional<Address> from, std::optional<Address> to)
+{
+    m_from = std::move(from);
+    m_to = std::move(to);
+}
+
 std::optional<Proxy> Host::proxyFor(const std::string& server) const
 {
-    if (ProxySettings::loopback(server))
+    if (ProxySettings::loopback(server) || (m_to && m_to->server() == server))
     {
         return std::nullopt;
     }

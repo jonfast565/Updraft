@@ -197,16 +197,6 @@ QString JoinForm::whyNot() const
         return tr("The updater is not on this computer.");
     }
 
-    if (m_pem.empty())
-    {
-        return tr("Choose the fleet's root certificate.");
-    }
-
-    if (m_server.trimmed().isEmpty())
-    {
-        return tr("Fill in the server.");
-    }
-
     if (!serverProblem().isEmpty())
     {
         return tr("Check the server's address.");
@@ -222,11 +212,36 @@ QString JoinForm::whyNot() const
         return tr("Check the code.");
     }
 
+    if (byCode())
+    {
+        return {};
+    }
+
+    if (m_pem.empty())
+    {
+        return tr("Choose the fleet's root certificate, too.");
+    }
+
+    if (m_server.trimmed().isEmpty())
+    {
+        return tr("Fill in the server, too.");
+    }
+
     return m_compared ? QString() : tr("Compare the fingerprint first.");
+}
+
+bool JoinForm::byCode() const
+{
+    return m_pem.empty() && m_server.trimmed().isEmpty();
 }
 
 std::string JoinForm::request() const
 {
+    if (byCode())
+    {
+        return Json().set("code", m_code.trimmed().toStdString()).dump();
+    }
+
     return Json()
         .set("server", m_server.trimmed().toStdString())
         .set("root", m_pem)

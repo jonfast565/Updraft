@@ -31,6 +31,8 @@ A machine proves with a key of its own who sent each report ([central-control.md
 
 While `system.apply` isn't `off`: names, states and reasons of the [operating system's settings](system-settings.md), never values, paths or texts.
 
+When its server doesn't answer, the machine asks on its own network where it is ([finding-servers.md](finding-servers.md)). That question is random bytes to everybody but the fleet's own servers, and names no machine. `report.find` turns it off.
+
 ## After each job
 
 After an install, update or rollback: product, versions, channel, platform, agent version, whether it was automatic, how it ended, the time, and a code for an error (`resolve`, `download`, `verify`, `preflight`, `install`, `health`, `cancelled`).

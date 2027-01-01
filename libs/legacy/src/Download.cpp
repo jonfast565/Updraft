@@ -16,7 +16,7 @@ using base::Text;
 // Never from https to anything less, and only to the servers the address may go to.
 std::unique_ptr<Stream> Download::open(Host& host, const Address& file, std::string* why, const std::string* body)
 {
-    Address at = file;
+    Address at = host.wayTo(file);
     for (int hop = 0;; ++hop)
     {
         std::string elsewhere;
@@ -58,7 +58,8 @@ std::unique_ptr<Stream> Download::ask(Host& host, const Address& file, const std
 {
     const bool https = file.kind() == Address::Kind::Https;
 
-    if (file.web() && host.web() && !body)
+    const bool found = file.web() && host.wayIs(file); // the system's own would ask its proxy
+    if (file.web() && host.web() && !body && !found)
     {
         auto currentFetched = fetched(host, file, elsewhere, why);
         if (currentFetched || !elsewhere->empty() || !https || !host.securesItself())

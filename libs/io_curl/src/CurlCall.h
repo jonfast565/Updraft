@@ -9,10 +9,12 @@
 #include "CurlHttpClientEngine.h"
 #include "EasyFree.h"
 #include "ListFree.h"
+#include "updraft/io/Detours.h"
 #include "updraft/io_curl/CurlHttpClient.h"
 
 #include <curl/curl.h>
 #include <chrono>
+#include <optional>
 
 namespace updraft::io
 {
@@ -77,6 +79,7 @@ private:
     void stopIdle();
 
     CurlHttpClient::Engine* m_engine;
+    std::optional<Detours::Way> m_detour; // where the server was found, when that is not where the address says
     HttpRequest m_req;
     HttpClient::Handlers m_h;
     std::unique_ptr<CURL, EasyFree> m_easy;

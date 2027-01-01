@@ -10,7 +10,7 @@ updraft_add_library(legacy
           src/Commands.cpp include/updraft/legacy/Commands.h src/Collector.cpp src/StoredZstd.cpp include/updraft/legacy/Collector.h
           src/Desk.cpp include/updraft/legacy/Desk.h src/DeskLink.cpp include/updraft/legacy/DeskLink.h src/DeskSession.cpp include/updraft/legacy/DeskSession.h
           include/updraft/legacy/Screen.h src/ScreenTiles.cpp include/updraft/legacy/ScreenTiles.h src/WholeClicks.cpp include/updraft/legacy/WholeClicks.h
-          src/Membership.cpp include/updraft/legacy/Membership.h src/CentralSettings.cpp include/updraft/legacy/CentralSettings.h
+          src/Membership.cpp src/ServerSearch.cpp include/updraft/legacy/ServerSearch.h src/JoinByCode.cpp include/updraft/legacy/JoinByCode.h include/updraft/legacy/Datagrams.h include/updraft/legacy/BsdDatagrams.h include/updraft/legacy/Membership.h src/CentralSettings.cpp include/updraft/legacy/CentralSettings.h
           src/Release.cpp include/updraft/legacy/Release.h src/Catalogue.cpp include/updraft/legacy/Catalogue.h src/Arguments.cpp src/Engine.cpp src/FileSettings.cpp src/RegistrySettings.cpp src/ServiceSettings.cpp src/SystemSettings.cpp src/Ace.cpp src/NtRights.cpp include/updraft/legacy/NtRights.h include/updraft/legacy/FileSettings.h include/updraft/legacy/RegistrySettings.h include/updraft/legacy/ServiceSettings.h include/updraft/legacy/SystemSettings.h include/updraft/legacy/SystemAccess.h src/SoftwareIcons.cpp include/updraft/legacy/SoftwareIcons.h include/updraft/legacy/Engine.h include/updraft/legacy/ProductStatus.h include/updraft/legacy/SoftwareStatus.h
           src/RegValue.cpp src/Registry.cpp include/updraft/legacy/Computer.h include/updraft/legacy/RegValue.h include/updraft/legacy/Registry.h include/updraft/legacy/Shortcut.h include/updraft/legacy/Setup.h src/setup/InstallLog.cpp src/setup/Leftovers.cpp src/setup/Setup.cpp src/setup/Ground.cpp src/setup/Ground.h src/setup/Trail.cpp include/updraft/legacy/Trail.h
           src/setup/Journal.cpp src/setup/Journal.h src/setup/PackageFile.cpp src/setup/PackageFile.h src/setup/Script.cpp src/setup/Installed.h src/setup/Script.h
@@ -27,5 +27,5 @@ updraft_add_library(legacy
           src/RiscOsFileType.cpp include/updraft/legacy/RiscOsFileType.h src/PackManFiles.cpp include/updraft/legacy/PackManFiles.h
           src/Payload.cpp include/updraft/legacy/Payload.h
           src/Cli.cpp include/updraft/legacy/Cli.h src/Host.cpp include/updraft/legacy/Host.h include/updraft/legacy/RunRequest.h include/updraft/legacy/RunResult.h include/updraft/legacy/Step.h
-  PUBLIC_LIBS Updraft::stuffit Updraft::base Updraft::model Updraft::settings Updraft::fleet Updraft::bundle Updraft::desk Updraft::sealed
+  PUBLIC_LIBS Updraft::discover Updraft::stuffit Updraft::base Updraft::model Updraft::settings Updraft::fleet Updraft::bundle Updraft::desk Updraft::sealed
   PRIVATE_LIBS Updraft::live Updraft::sodium Updraft::uds_lang Updraft::uds_runtime Updraft::package)

@@ -4,7 +4,9 @@
 #include "updraft/fleet_client/SavedSession.h"
 #include "updraft/fleet_forms/KnownServers.h"
 #include "updraft/fleet_forms/Recent.h"
+#include "updraft/fleet_ui/FoundServers.h"
 #include "updraft/fleet_ui/ServersDesk.h"
+#include "updraft/model/KeyFingerprint.h"
 
 #include <QSettings>
 
@@ -102,6 +104,48 @@ public:
         REQUIRE(!SavedSession::token(world.kept, silent.toEncoded().toStdString()));
     }
 
+    // One on this network that nobody typed: it is listed with what is known of it, and can be chosen.
+    void foundOnThisNetwork()
+    {
+        keys::KnownFleet known{ std::string() };
+        std::string found;
+        const auto root = base::Crypto::generateKeyPair().secretKey;
+
+        const auto ask = [&](const discover::Question& question, const discover::Seeker::Enough&,
+                             const discover::Seeker::Stop&) -> std::vector<discover::Answer>
+        {
+            const discover::Answer::About about
+            {
+                KeyFingerprint::of(std::string(32, 'k')),
+                "Example Ltd",
+                { found, {}, {} }
+            };
+
+            const auto answer = discover::Answer::parse(discover::Answer::make(question, about, root));
+
+            return answer ? std::vector{ *answer } : std::vector<discover::Answer>();
+        };
+
+        const auto make = [&]
+        {
+            return std::make_shared<fleet_find::FleetFinder>(std::string(), known, ask);
+        };
+
+        FoundServers::setMake(make);
+
+        World world;
+
+        found = world.other.base();
+        world.openList();
+        UPDRAFT_TRY_COMPARE(world.cell(world.otherUrl(), "name"), QStringLiteral("Example Ltd"), 5000);
+        REQUIRE(world.cell(world.otherUrl(), "line").startsWith(u"Not proven"));
+        UPDRAFT_TRY_COMPARE(world.state(world.otherUrl()), QStringLiteral("Reachable"), 10000);
+        world.list()->choose(world.otherUrl().toString());
+        REQUIRE((!world.list()->whyNotRemove().isEmpty() && world.list()->whyNotSignIn().isEmpty()));
+        world.look("servers-3-found");
+        FoundServers::setMake({});
+    }
+
     // Nothing of the one stays when the console goes to the other, and a kept sign-in is used.
     void fromOneToTheOther()
     {
@@ -159,5 +203,6 @@ public:
 };
 
 UPDRAFT_CASE(TstServersQuick, addedNamedAndRemoved)
+UPDRAFT_CASE(TstServersQuick, foundOnThisNetwork)
 UPDRAFT_CASE(TstServersQuick, fromOneToTheOther)
 UPDRAFT_CASE(TstServersQuick, aServerOnThisComputerIsOnIt)

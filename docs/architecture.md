@@ -46,6 +46,7 @@ base                                        text, versions, JSON, files, process
 |---|---|
 | `base` | text, versions, JSON, paths, files, processes, threads |
 | `io`, `io_curl`, `io_qt` | HTTP, event loop, proxy and metered lines; on libcurl, and on Qt for the windows |
+| `discover`, `discover_net`, `fleet_find` | [finding the fleet server](finding-servers.md): question, answer and proof; UDP; for the console and `updraftctl` |
 | `tls_openssl`, `ws_client` | TLS for servers; a WebSocket client |
 | `httpserver`, `httpserver_qt`, `gopher_server` | the HTTP server (Boost.Beast), the same on Qt, and gopher for old systems |
 | `db`, `db_postgres` | one interface for SQLite and PostgreSQL |

@@ -16,6 +16,10 @@ In a fleet somebody looks after this computer from another one: they see its upd
 
 From Updraft Fleet on a newer computer: Machines, Joining, New code, with Old system ticked.
 
+### The server has another address now
+
+On the same network this computer finds it by itself, with its next check.
+
 ### The computer doesn't show up
 
 It reports with its next check. Choose **Check Now**. The clock has to be right, too: a wrong date makes an approval too old or too new.

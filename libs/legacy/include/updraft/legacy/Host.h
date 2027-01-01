@@ -31,6 +31,7 @@ namespace updraft::legacy
 {
 
 class Computer;
+class Datagrams;
 class Screen;
 class SetupWork;
 class SignerCheck;
@@ -179,6 +180,19 @@ public:
     static constexpr int kPatience = 30;
     virtual std::unique_ptr<Stream> connect(const std::string& server, int port, std::string* why);
 
+    // To ask who is on this network; null where this client can't.
+    virtual std::unique_ptr<Datagrams> datagrams();
+
+    // A server that is somewhere else than its address says (ServerSearch): what goes there goes to the other one, past
+    // any proxy. One at a time; `to` empty: no more.
+    void detour(std::optional<Address> from, std::optional<Address> to);
+
+    bool detours(const Address& file) const { return m_from && m_to && file.isOn(*m_from); }
+
+    bool wayIs(const Address& file) const { return m_to && file.isOn(*m_to); } // it is there already
+
+    Address wayTo(const Address& file) const { return detours(file) ? file.on(*m_to) : file; }
+
     // The proxy the system's own programs use.
     virtual ProxySettings proxies() const { return {}; }
 
@@ -248,6 +262,8 @@ protected:
 
 private:
     std::optional<Proxy> m_proxy;
+    std::optional<Address> m_from;
+    std::optional<Address> m_to;
     std::function<bool()> m_during;
 };
 

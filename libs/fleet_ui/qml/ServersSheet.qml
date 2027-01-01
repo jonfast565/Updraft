@@ -92,9 +92,16 @@ USheet {
             objectName: "noServers"
             anchors.centerIn: parent
             visible: list.count === 0
-            text: qsTr("No servers yet")
+            text: sheet.desk.looking ? qsTr("Looking on this network") : qsTr("No servers yet")
             color: Theme.muted
         }
+    }
+    UText {
+        objectName: "lookingNearby"
+        visible: !sheet.desk.editing && sheet.desk.looking && list.count > 0
+        text: qsTr("Looking for others on this network")
+        color: Theme.muted
+        font.pixelSize: Theme.small
     }
     Row {
         visible: !sheet.desk.editing

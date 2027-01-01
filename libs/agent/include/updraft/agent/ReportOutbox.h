@@ -3,7 +3,7 @@
 // | Description: The fleet-report outbox: records wait in a store until the report server takes      |
 // |              them.                                                                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/Export.h"
@@ -57,6 +57,7 @@ public:
         std::function<void(const std::string& json, const std::string& sigFile, const std::string& roots)>
             onTrust; // the answer's "trust": a trust file this machine has not seen
         std::function<void(const std::string&)> warn;
+        std::function<void(bool there)> heard; // a fleet server answered, whatever it said, or nobody did; may be empty
         std::function<void(bool taken)> settled; // an exchange is over and no other one follows it
     };
 

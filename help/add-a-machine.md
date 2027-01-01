@@ -8,7 +8,9 @@ A machine joins with a code. It makes a key of its own and from then on proves w
 2. Press **New code…**
 3. Name the code, say for how many machines and days it is good, and press **Make code**.
 4. Take the code to the machine now: it is shown only once.
-5. On the machine, open Updraft, then **Settings**, and press **Join a fleet…** Choose the root certificate, compare its fingerprint, and type the server's address and the code.
+5. On the machine, open Updraft, then **Settings**, press **Join a fleet…** and enter the code.
+
+On the server's own network the code is enough. From another network, choose the root certificate there, too, compare its fingerprint, and type the server's address.
 
 Without a window, use the command that is shown with the code, or press **Save settings file…** and put that file on the machine.
 
@@ -18,7 +20,7 @@ The machine is on the list after its first report. Then press **Vouch…** besid
 
 ### The machine doesn't show up
 
-Look at its **Settings** for a problem. Most often the server's address can't be reached from there, or the code was used up.
+Look at its **Settings** for a problem. Most often the server can't be reached from there, or the code was used up. To be found, the server's computer has to let UDP port 8445 in.
 
 ### It is an old computer
 
