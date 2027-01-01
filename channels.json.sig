@@ -1,1 +1,1 @@
-{"format":1,"signatures":[{"key":"1e63a745aa343e8545b873f700b670e7cad1a111854ad9523ae3f87cd94c8d3f","signature":"KfkOFUXG2G9rAJjCe6AUOiziwxgVvt2KSMTyAXUL5Y4AgPrVQCZ+vjOrWv/o2qEYaTykm0wHdnSXUYyGN0tpCA=="}]}
+{"format":1,"signatures":[{"key":"1e63a745aa343e8545b873f700b670e7cad1a111854ad9523ae3f87cd94c8d3f","signature":"aLYQLJ/tRsPG1ZCiEi/U5vEuaak5lgbKG97RV/M5M8hCDEvWtXIRbMiKpk75483AYvx5no9x5qqAYKKspCz6CA=="}]}
