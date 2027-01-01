@@ -62,6 +62,12 @@ const std::vector<PushKind>& PushKind::all()
             GroupBy::Outcome
         },
         {
+            "file-job",
+            "file operation",
+            Text::None,
+            GroupBy::Outcome
+        },
+        {
             "check-now",
             "check",
             Text::None,

@@ -100,7 +100,7 @@ std::string PendingCommands::add(const Json& body, TimePoint now, std::string* i
 
     if (decoded->inClear())
     {
-        return "a script has to be encrypted for its machines: this one could be read here";
+        return "what it does has to be encrypted for its machines: this one could be read here";
     }
 
     if (decoded->sessionGrant())

@@ -7,7 +7,7 @@ import Updraft.Style
 Item {
     id: pane
     required property CommandsDesk desk
-    readonly property bool split: desk.chosen !== "" && desk.hasOutput
+    readonly property bool split: desk.chosen !== "" && (desk.hasOutput || desk.hasTransfers)
     UGrip {
         id: edge
         objectName: "commandEdge"
@@ -61,6 +61,7 @@ Item {
                 spacing: 8
                 UButton {
                     objectName: "results"
+                    visible: !pane.desk.hasTransfers     // they are below
                     kind: "main"
                     text: qsTr("Results")
                     onClicked: pane.desk.showResults()
@@ -133,7 +134,7 @@ Item {
         }
     }
     CommandResults {
-        visible: pane.split
+        visible: pane.split && !pane.desk.hasTransfers
         anchors {
             left: parent.left
             right: parent.right
@@ -142,6 +143,16 @@ Item {
             bottom: parent.bottom
         }
         results: pane.desk.output
+    }
+    TransfersPane {
+        visible: pane.split && pane.desk.hasTransfers
+        anchors {
+            left: parent.left
+            right: parent.right
+            top: scroller.bottom
+            bottom: parent.bottom
+        }
+        desk: pane.desk.transfers
     }
     UEmpty {
         objectName: "noCommands"

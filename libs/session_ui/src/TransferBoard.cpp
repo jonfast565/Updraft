@@ -16,8 +16,7 @@ TransferBoard::TransferBoard(QObject* parent)
     : QObject(parent),
       m_rows(
       {
-          "text", "line", "by", "tone", "progress", "depth", "sign", "canPause", "canResume", "canRemove", "whyNot",
-          "here"
+          "text", "line", "by", "tone", "far", "depth", "sign", "canPause", "canResume", "canRemove", "whyNot", "here"
       })
 {}
 
@@ -160,7 +159,7 @@ QString TransferBoard::summary() const
     {
         const auto ones = shown(machine.id);
 
-        unlisted += ones.empty() ? machine.open : 0;
+        unlisted += ones.empty() && !machine.listable ? machine.open : 0;
 
         for (const Listed* one : ones)
         {
@@ -179,9 +178,9 @@ double TransferBoard::progress() const
 
     for (const QVariantMap& row : m_rows.rows())
     {
-        if (row[QStringLiteral("depth")].toInt() == 0 && row[QStringLiteral("progress")].toDouble() >= 0)
+        if (row[QStringLiteral("depth")].toInt() == 0 && row[QStringLiteral("far")].toDouble() >= 0)
         {
-            sum += row[QStringLiteral("progress")].toDouble();
+            sum += row[QStringLiteral("far")].toDouble();
             ++count;
         }
     }
@@ -230,28 +229,29 @@ QVariantMap TransferBoard::head(const Machine& machine, const std::vector<const 
     }
 
     const int open = running + waiting;
-    const bool said = ones.empty() || !machine.line.isEmpty();
+    const QString more = machine.more > 0 ? tr(" · %1 more").arg(machine.more) : QString();
+    const bool said = ones.empty();
     return
     {
         { "key", machine.id },
         { "text", machine.name },
         {
             "line", said   ? machine.line
-                    : open ? counted(running, waiting)
-                           : tr("Nothing left to do")
+                    : open ? counted(running, waiting) + more
+                           : tr("Nothing left to do") + more
         },
         { "by", QString() },
         { "tone", said ? machine.tone : int(running ? ui_style::Tone::Accent : ui_style::Tone::Neutral) },
         {
-            "progress", open           ? sum / open
-                        : ones.empty() ? machine.progress
-                                       : -1.0
+            "far", open           ? sum / open
+                   : ones.empty() ? machine.progress
+                                  : -1.0
         },
         { "depth", 0 },
         {
-            "sign", ones.empty()         ? int(NoSign)
-                    : isOpen(machine.id) ? int(Minus)
-                                         : int(Plus)
+            "sign", ones.empty() && !machine.listable ? int(NoSign)
+                    : isOpen(machine.id)              ? int(Minus)
+                                                      : int(Plus)
         },
         { "canPause", false },
         { "canResume", false },
@@ -273,7 +273,7 @@ QVariantMap TransferBoard::row(const Machine& machine, const Listed& one) const
         { "line", here.problem.isEmpty() ? DiskWords::line(one) : here.problem },
         { "by", one.mine ? QString() : DiskWords::shown(one.by) },
         { "tone", DiskWords::tone(one) },
-        { "progress", one.over() || one.thousandths() < 0 ? -1.0 : one.thousandths() / 1000.0 },
+        { "far", one.over() || one.thousandths() < 0 ? -1.0 : one.thousandths() / 1000.0 },
         { "depth", 1 },
         { "sign", int(NoSign) },
         { "canPause", !one.over() && !held },

@@ -291,6 +291,23 @@ void MachineOrders::requestPicture(const QString& machine, const QString& vm)
                              QStringLiteral("Picture the screen of the VM “%1”.").arg(vm));
 }
 
+void MachineOrders::controlFiles(fleet::JobControl::Op op, const QString& machine, quint64 operation,
+                                 const QString& what)
+{
+    const fleet::CommandTarget target
+    {
+        .machines = { machine.toStdString() }
+    };
+
+    const int minutes = op == fleet::JobControl::Op::Pause ? 24 * 60 : 60;
+    const QString verb = op == fleet::JobControl::Op::Stop ? QStringLiteral("Remove") : JobControls::opText(op);
+
+    m_sender->requestControl(
+        fleet::CommandBuilder::buildJob({ op, {}, operation }, target, base::Time::now(), m_sender->lastSerial(),
+                                        minutes),
+        QStringLiteral("%1 “%2” on %3.").arg(verb, what, MachinesModel::displayName(m_calls->machineById(machine))));
+}
+
 // Always asked: it locks somebody out, or lets somebody in.
 void MachineOrders::changeAccount(const QString& machine, const fleet::AccountChange& change)
 {

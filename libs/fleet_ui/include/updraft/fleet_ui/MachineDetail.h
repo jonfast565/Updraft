@@ -2,7 +2,7 @@
 // | File:        MachineDetail.h                                                                     |
 // | Description: Everything the console says about the one machine that is chosen.                   |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/console_core/MachineAccounts.h"
@@ -12,6 +12,7 @@
 #include "updraft/fleet_ui/MachineInstalls.h"
 #include "updraft/fleet_ui/MachineVms.h"
 #include "updraft/results/Summary.h"
+#include "updraft/session_ui/TransfersDesk.h"
 
 #include <QElapsedTimer>
 #include <QJsonArray>
@@ -57,6 +58,7 @@ class UPDRAFT_FLEET_UI_EXPORT MachineDetail : public QObject
     Q_PROPERTY(updraft::fleet_ui::MachineHistory* history READ history CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::MachineAccounts* accounts READ accounts CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::MachineVms* vms READ vms CONSTANT FINAL)
+    Q_PROPERTY(updraft::fleet_ui::TransfersDesk* transfers READ transfers CONSTANT FINAL)
     Q_PROPERTY(int tab READ tab WRITE setTab NOTIFY changed FINAL)
 public:
     enum Tab
@@ -66,7 +68,8 @@ public:
         Compliance,
         Accounts,
         History,
-        Vms
+        Vms,
+        Transfers
     };
     Q_ENUM(Tab)
     static constexpr int kPassingMs = 150;
@@ -114,6 +117,8 @@ public:
     RowsModel* findings() { return &m_findings; }
 
     int failing() const;
+
+    TransfersDesk* transfers() { return &m_transfers; }
 
     MachineInstalls* installs() { return &m_installs; }
 
@@ -164,6 +169,7 @@ private:
     RowsModel m_software;
     RowsModel m_findings;
     MachineInstalls m_installs;
+    TransfersDesk m_transfers;
     MachineHistory m_changes;
     MachineAccounts m_accounts;
     MachineVms m_vms;

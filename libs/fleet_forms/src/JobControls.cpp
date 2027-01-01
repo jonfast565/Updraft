@@ -66,6 +66,10 @@ JobControls::Allowed JobControls::of(const QJsonObject& job)
             &JobControls::anyTime
         },
         {
+            "file-job",
+            &JobControls::anyTime
+        },
+        {
             "install",
             &JobControls::anyTime
         },

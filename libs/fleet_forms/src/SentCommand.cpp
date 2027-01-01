@@ -41,6 +41,13 @@ QString SentCommand::describe(const QJsonObject& command)
         return subject.isEmpty() ? QStringLiteral("Run a script") : QStringLiteral("Scheduled script: %1").arg(subject);
     }
 
+    if (action == u"file-job")
+    {
+        const QString subject = command.value(u"subject").toString(); // only who may open it knows more
+
+        return subject.isEmpty() ? QStringLiteral("Files on machines") : subject;
+    }
+
     if (action == u"netboot")
     {
         const QString hosts = command.value(u"hosts").toString();

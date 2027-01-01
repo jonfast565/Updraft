@@ -215,8 +215,8 @@ BuiltCommand PrivateScripts::seal(const fleet::Command& command, const keys::Key
         return { std::nullopt, "The machines have changed since they were shown. Look at them again." };
     }
 
-    const auto others =
-        command.needsTwo ? ScriptSealer::approvers(m_trust, base::Time::now()) : std::vector<std::string>();
+    const auto others = command.needsTwo ? ScriptSealer::approvers(m_trust, base::Time::now(), command.action)
+                                         : std::vector<std::string>();
     BuiltCommand sealed = ScriptSealer::seal(command, to.keys(), others, key.key);
 
     if (!sealed.command)
@@ -240,6 +240,20 @@ std::optional<fleet::Script> PrivateScripts::open(const fleet::Command& command)
     }
 
     return script;
+}
+
+std::optional<std::string> PrivateScripts::letter(const std::string& about, const std::string& machine,
+                                                  const std::string& base64, std::string* why)
+{
+    auto text = m_reader.letter(about, machine, base64, why);
+
+    QString problem;
+    if (!text && *why == "no-key" && !m_triedSaved && openWithSaved(&problem))
+    {
+        text = m_reader.letter(about, machine, base64, why);
+    }
+
+    return text;
 }
 
 QString PrivateScripts::openWith(const keys::KeyRef& which)

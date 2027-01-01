@@ -60,6 +60,10 @@ const std::vector<HelpPages::Page>& HelpPages::all()
             "schedules"
         },
         {
+            "console.transfers",
+            "files-on-a-machine"
+        },
+        {
             "console.waiting",
             "two-people"
         },

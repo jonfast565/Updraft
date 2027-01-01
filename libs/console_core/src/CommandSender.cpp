@@ -265,7 +265,8 @@ void CommandSender::sendCommand(const fleet::Command& given, const keys::KeyRef&
     m_lastSent = std::max<qint64>(m_lastSent, command.serial);
 
     const bool script = command.action == fleet::CommandAction::RunScript;
-    const BuiltCommand out = script ? m_private->seal(command, key, to) : BuiltCommand{ command, {} };
+    const bool sealed = script || command.action == fleet::CommandAction::FileJob;
+    const BuiltCommand out = sealed ? m_private->seal(command, key, to) : BuiltCommand{ command, {} };
 
     if (!out.command)
     {
@@ -324,7 +325,7 @@ void CommandSender::sendCommand(const fleet::Command& given, const keys::KeyRef&
 bool CommandSender::hasResults(const fleet::Command& c)
 {
     using A = fleet::CommandAction;
-    static const QSet<A> others{ A::Job, A::Terminal, A::Desktop, A::Manage, A::Files, A::Wake };
+    static const QSet<A> others{ A::Job, A::Terminal, A::Desktop, A::Manage, A::Files, A::FileJob, A::Wake };
 
     return !others.contains(c.action);
 }

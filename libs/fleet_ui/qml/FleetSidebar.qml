@@ -109,6 +109,11 @@ Item {
                         glyph: UIcon.Rollout
                     },
                     {
+                        place: ConsoleDesk.Transfers,
+                        name: qsTr("Transfers"),
+                        glyph: UIcon.Folder
+                    },
+                    {
                         place: ConsoleDesk.Scripts,
                         name: qsTr("Scripts"),
                         glyph: UIcon.Details

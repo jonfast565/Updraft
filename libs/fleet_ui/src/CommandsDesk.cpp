@@ -32,7 +32,8 @@ CommandsDesk::CommandsDesk(ConsoleCore* core, QObject* parent)
       m_facts({ "name", "value" }),
       m_waiting({ "text", "line", "tone" }),
       m_waitingFacts({ "name", "value" }),
-      m_output(core)
+      m_output(core),
+      m_transfers(core)
 {
     for (const auto signal : { &QtFleetClient::commandsChanged, &QtFleetClient::machinesChanged })
     {
@@ -181,6 +182,13 @@ void CommandsDesk::refresh()
 
     putFacts(command());
     m_output.watch(m_shown && hasOutput() ? m_chosen : QString(), hasSchedule());
+    m_transfers.setShown(m_shown && hasTransfers());
+
+    if (hasTransfers())
+    {
+        m_transfers.onlyCommand(command());
+    }
+
     emit changed();
 }
 

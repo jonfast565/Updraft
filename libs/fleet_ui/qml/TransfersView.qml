@@ -8,13 +8,15 @@ Item {
     id: view
     required property TransferBoard board
     property string title: qsTr("Transfers")
+    property bool page: false     // it is a page of its own
     property string nothing: qsTr("Nothing was asked for in the last day.")
     property string chosen
     default property alias actions: upper.data
     UHeader {
         id: upper
+        visible: text !== ""
         width: parent.width
-        implicitHeight: Theme.slim + 6
+        implicitHeight: !visible ? 0 : view.page ? Theme.header : Theme.slim + 6
         text: view.title
         lined: true
         UText {
@@ -72,10 +74,9 @@ Item {
             required text
             required line
             required tone
-            required progress
+            required property real far
             objectName: "operation-" + key
             selected: key === view.chosen
-            end: by === "" ? "" : qsTr("for %1").arg(by)
             Accessible.role: Accessible.TreeItem
             Accessible.description: sign === TransferBoard.Plus ? qsTr("closed") : sign === TransferBoard.Minus ? qsTr("open") : ""
             onDoubleClicked: {
@@ -94,45 +95,65 @@ Item {
                 }
             }
             tail: Row {
-                spacing: 2
-                UBar {
-                    objectName: "bar-" + row.key
-                    visible: row.progress >= 0
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: 140
-                    value: Math.max(0, row.progress)
-                    name: row.text
+                spacing: 8
+                UText {
+                    visible: text !== "" && row.width > 560
+                    height: parent.height
+                    verticalAlignment: Text.AlignVCenter
+                    text: row.by === "" ? "" : qsTr("for %1").arg(row.by)
+                    font.pixelSize: Theme.small
+                    color: Theme.muted
+                    wrapMode: Text.NoWrap
                 }
-                UIconButton {
-                    objectName: "showPlace-" + row.key
-                    visible: row.here
-                    glyph: UIcon.Folder
-                    text: qsTr("Show where it is")
-                    onClicked: view.board.ask(row.key, TransferBoard.ShowPlace)
+                Item {
+                    width: row.width > 560 ? 140 : 100
+                    height: parent.height
+                    UBar {
+                        objectName: "bar-" + row.key
+                        visible: row.far >= 0
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: parent.width
+                        value: Math.max(0, row.far)
+                        name: row.text
+                    }
                 }
-                UIconButton {
-                    objectName: "pause-" + row.key
-                    visible: row.canPause || row.canResume
-                    glyph: row.canResume ? UIcon.Resume : UIcon.Pause
-                    text: row.canResume ? qsTr("Go on") : qsTr("Pause")
-                    enabled: row.whyNot === ""
-                    why: row.whyNot
-                    onClicked: view.board.ask(row.key, row.canResume ? TransferBoard.Resume : TransferBoard.Pause)
-                }
-                UIconButton {
-                    objectName: "remove-" + row.key
-                    visible: row.canRemove
-                    glyph: UIcon.Cancel
-                    text: qsTr("Remove")
-                    enabled: row.whyNot === ""
-                    why: row.whyNot
-                    onClicked: view.board.ask(row.key, TransferBoard.Remove)
+                Item {
+                    width: 2 * Theme.control
+                    height: Theme.control
+                    Row {
+                        anchors.right: parent.right
+                        UIconButton {
+                            objectName: "showPlace-" + row.key
+                            visible: row.here
+                            glyph: UIcon.Folder
+                            text: qsTr("Show where it is")
+                            onClicked: view.board.ask(row.key, TransferBoard.ShowPlace)
+                        }
+                        UIconButton {
+                            objectName: "pause-" + row.key
+                            visible: row.canPause || row.canResume
+                            glyph: row.canResume ? UIcon.Resume : UIcon.Pause
+                            text: row.canResume ? qsTr("Go on") : qsTr("Pause")
+                            enabled: row.whyNot === ""
+                            why: row.whyNot
+                            onClicked: view.board.ask(row.key, row.canResume ? TransferBoard.Resume : TransferBoard.Pause)
+                        }
+                        UIconButton {
+                            objectName: "remove-" + row.key
+                            visible: row.canRemove
+                            glyph: UIcon.Cancel
+                            text: qsTr("Remove")
+                            enabled: row.whyNot === ""
+                            why: row.whyNot
+                            onClicked: view.board.ask(row.key, TransferBoard.Remove)
+                        }
+                    }
                 }
             }
         }
         UText {
             objectName: "queueEmpty"
-            visible: view.board.rows.count === 0 && text !== ""
+            visible: view.board.rows.count === 0 && view.nothing !== ""
             x: Theme.pad
             y: 4
             text: view.nothing

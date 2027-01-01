@@ -40,6 +40,7 @@ ConsoleDesk::ConsoleDesk(ConsoleCore* core, QObject* parent)
       m_machineSettings(core),
       m_sending(core),
       m_rollouts(core),
+      m_transfers(core),
       m_activity(core),
       m_software(core),
       m_compliance(core),
@@ -186,6 +187,7 @@ void ConsoleDesk::onForgotten()
     m_compliance.empty();
     m_scripts.empty();
     m_rollouts.schedules()->empty();
+    m_transfers.empty();
     m_accounts.empty();
     m_accessKeys.empty();
     m_keys.empty();
@@ -281,6 +283,7 @@ void ConsoleDesk::setPlace(int place)
     m_activity.setShown(place == Activity);
     m_scripts.setShown(place == Scripts);
     m_rollouts.setShown(place == Rollouts);
+    m_transfers.setShown(place == Transfers);
     m_accounts.setShown(place == Accounts);
     m_settings.setShown(place == Settings);
     m_keys.setShown(place == Keys);

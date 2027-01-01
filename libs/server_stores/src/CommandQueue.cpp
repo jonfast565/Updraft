@@ -99,7 +99,7 @@ std::optional<std::string> CommandQueue::singleSubject(const Command& command)
                (command.wake.macs.size() == 1 ? " address" : " addresses"); // not which: viewers read this
 
     case CommandAction::Job:
-        return updraft::fleet::JobControl::opName(command.job.op) + " " + command.job.command;
+        return command.job.describe();
 
     default:
         return std::nullopt;

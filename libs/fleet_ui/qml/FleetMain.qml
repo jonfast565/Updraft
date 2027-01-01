@@ -226,6 +226,12 @@ T.ApplicationWindow {
                 visible: win.onScripts && space.listShown
                 desk: win.desk.scripts
             }
+            TransfersPane {
+                anchors.fill: parent
+                visible: win.desk.place === ConsoleDesk.Transfers && win.desk.configured
+                desk: win.desk.transfers
+                page: true
+            }
             ActivityPane {
                 id: activity
                 anchors.fill: parent

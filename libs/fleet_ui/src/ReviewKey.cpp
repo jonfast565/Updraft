@@ -20,7 +20,7 @@ QString ReviewKey::read(CommandReview* review, const keys::KeyRef& key)
 
     if (key.none())
     {
-        return QStringLiteral("Choose your key to read the script.");
+        return QStringLiteral("Choose your key to read what it does.");
     }
 
     std::string why;
@@ -46,6 +46,17 @@ QString ReviewKey::read(CommandReview* review, const keys::KeyRef& key)
 
     for (const std::string& secret : mine)
     {
+        if (review->command().action == fleet::CommandAction::FileJob)
+        {
+            if (const auto job = sealed_script::ScriptSealer::openFileJob(review->command(), secret, &why))
+            {
+                review->setFileJob(*job);
+                return {};
+            }
+
+            continue;
+        }
+
         const auto script = sealed_script::ScriptSealer::open(review->command(), secret, &why);
 
         if (!script)
@@ -57,7 +68,7 @@ QString ReviewKey::read(CommandReview* review, const keys::KeyRef& key)
         return {};
     }
 
-    return QStringLiteral("Your key can't open the script: %1.").arg(QString::fromStdString(why));
+    return QStringLiteral("Your key can't open it: %1.").arg(QString::fromStdString(why));
 }
 
 } // namespace updraft::fleet_ui

@@ -3,7 +3,7 @@
 // | Description: Scripts in the console, which the fleet server can't read: who can be sent one,     |
 // |              sealing it for them, and opening what comes back.                                   |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/certs/EnrolledMachine.h"
@@ -59,6 +59,9 @@ public:
     // the second person.
     BuiltCommand seal(const fleet::Command& command, const keys::KeyRef& which, const To& whom);
     std::optional<fleet::Script> open(const fleet::Command& command); // with the keys given so far and the saved ones
+    // What a machine wrote for whoever may see its files (PageReader::letter); nothing, and why, when it stays closed.
+    std::optional<std::string> letter(const std::string& about, const std::string& machine, const std::string& base64,
+                                      std::string* why);
     QString openWith(const keys::KeyRef& which); // from now on what is sealed to this key opens; why not, or ""
     bool openWithSaved(QString* why); // the same with every key saved here, the retired ones too; false when none is
 

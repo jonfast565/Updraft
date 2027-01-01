@@ -29,7 +29,11 @@ Scroll: the list gets what is in sight from the machine as you go. A search or a
 
 ### Where do I see how far it is?
 
-Under **Operations**, with a bar for each. The machine does several at once, and the rest wait. You see what others asked for, too.
+Under **Transfers**, with a bar for each file and one for the machine. The machine does several at once, and the rest wait. You see what others asked for, too.
+
+### Where do I see all machines at once?
+
+On the page **Transfers**. It is the same list with every machine that has something to do, or had in the last day. Open and close a machine with the small plus and minus. A machine's own page has it, too, and so has each command with files.
 
 ### I close the window while files travel
 

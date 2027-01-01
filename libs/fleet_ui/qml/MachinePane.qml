@@ -250,14 +250,14 @@ Item {
         x: Theme.pad - 8
         width: parent.width - x
         name: qsTr("About this machine")
-        readonly property var shown: [MachineDetail.Summary, MachineDetail.Software, MachineDetail.Compliance, ...(pane.one.accounts.told ? [MachineDetail.Accounts] : []), MachineDetail.History, ...(pane.one.vms.total > 0 ? [MachineDetail.Vms] : [])]
-        options: shown.map(tab => [qsTr("Summary"), qsTr("Software"), pane.one.failing > 0 ? qsTr("Compliance (%1)").arg(pane.one.failing) : qsTr("Compliance"), qsTr("Accounts"), qsTr("History"), qsTr("Virtual machines")][tab])
+        readonly property var shown: [MachineDetail.Summary, MachineDetail.Software, MachineDetail.Compliance, ...(pane.one.accounts.told ? [MachineDetail.Accounts] : []), MachineDetail.History, MachineDetail.Transfers, ...(pane.one.vms.total > 0 ? [MachineDetail.Vms] : [])]
+        options: shown.map(tab => [qsTr("Summary"), qsTr("Software"), pane.one.failing > 0 ? qsTr("Compliance (%1)").arg(pane.one.failing) : qsTr("Compliance"), qsTr("Accounts"), qsTr("History"), qsTr("Virtual machines"), qsTr("Transfers")][tab])
         current: shown.indexOf(pane.one.tab)
         onPicked: at => pane.one.tab = shown[at]
     }
     Flickable {
         id: page
-        visible: pane.single
+        visible: pane.single && pane.one.tab !== MachineDetail.Transfers
         anchors {
             left: parent.left
             right: parent.right
@@ -271,9 +271,20 @@ Item {
         Loader {
             id: part
             width: page.width
-            sourceComponent: [summary, software, compliance, people, history, virtuals][pane.one.tab]
+            sourceComponent: [summary, software, compliance, people, history, virtuals, null][pane.one.tab]
             onSourceComponentChanged: page.contentY = 0
         }
+    }
+    TransfersPane {
+        visible: pane.single && pane.one.tab === MachineDetail.Transfers
+        anchors {
+            left: parent.left
+            right: parent.right
+            top: tabs.bottom
+            bottom: parent.bottom
+        }
+        desk: pane.one.transfers
+        title: ""
     }
     Component {
         id: summary

@@ -3,7 +3,7 @@
 // | Description: The commands that were sent, and those waiting for a second person: which one is    |
 // |              chosen, how it went, and what can be done with it.                                  |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/console_core/DraftWatcher.h"
@@ -14,6 +14,7 @@
 #include "updraft/fleet_ui/CommandOutput.h"
 #include "updraft/fleet_ui/Export.h"
 #include "updraft/keys/State.h"
+#include "updraft/session_ui/TransfersDesk.h"
 #include "updraft/ui_style/Theme.h"
 
 #include <QObject>
@@ -49,6 +50,8 @@ class UPDRAFT_FLEET_UI_EXPORT CommandsDesk : public QObject
     Q_PROPERTY(bool hasSchedule READ hasSchedule NOTIFY changed FINAL) // it runs by itself: the page Schedules has more
     Q_PROPERTY(updraft::fleet_ui::CommandOutput* output READ output CONSTANT FINAL) // what its machines printed
     Q_PROPERTY(bool hasOutput READ hasOutput NOTIFY changed FINAL)
+    Q_PROPERTY(updraft::fleet_ui::TransfersDesk* transfers READ transfers CONSTANT FINAL) // what its machines do
+    Q_PROPERTY(bool hasTransfers READ hasTransfers NOTIFY changed FINAL)
     Q_PROPERTY(bool automatic READ automatic NOTIFY changed FINAL)                   // no person approved it
     Q_PROPERTY(QString whyNot READ whyNot NOTIFY changed FINAL)                      // the role doesn't allow sending
     Q_PROPERTY(updraft::quick_style::RowsModel* waiting READ waiting CONSTANT FINAL) // text, line, tone
@@ -116,6 +119,10 @@ public:
     CommandOutput* output() { return &m_output; }
 
     bool hasOutput() const { return CommandOutput::has(command().value(u"action").toString()); }
+
+    TransfersDesk* transfers() { return &m_transfers; }
+
+    bool hasTransfers() const { return command().value(u"action").toString() == u"file-job"; }
 
     bool automatic() const { return command().value(u"automatic").isObject(); }
 
@@ -185,6 +192,7 @@ private:
     RowsModel m_waiting;
     RowsModel m_waitingFacts;
     CommandOutput m_output;
+    TransfersDesk m_transfers;
     QString m_chosen;
     QString m_chosenWaiting;
     QString m_search;

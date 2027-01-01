@@ -3,7 +3,7 @@
 // | Description: What a click on a machine, a job or a VM asks for: makes the command and the        |
 // |              question about it.                                                                  |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/console_core/Export.h"
@@ -64,6 +64,8 @@ public:
     void controlJobs(fleet::JobControl::Op op, const QList<QJsonObject>& jobs);
     // The same for those of them that it makes sense for; `op` as a window has it, so any number.
     void controlFitting(int op, const QList<QJsonObject>& jobs);
+    // One operation with files, by its number in the queue of the machine; `what` names it for the person.
+    void controlFiles(fleet::JobControl::Op op, const QString& machine, quint64 operation, const QString& what);
     void changeAccount(const QString& machine, const fleet::AccountChange& change);
     void askHowToWake(const QStringList& machines);
 

@@ -31,6 +31,7 @@ MachineDetail::MachineDetail(ConsoleCore* core, QObject* parent)
       m_software({ "name", "version" }),
       m_findings({ "rule", "result", "tone", "evidence" }),
       m_installs(core->client()),
+      m_transfers(core),
       m_changes(core->client()),
       m_accounts(core),
       m_vms(core)
@@ -505,6 +506,8 @@ void MachineDetail::setTab(int tab)
 void MachineDetail::watch()
 {
     m_installs.watch(m_tab == Software ? machine() : QString());
+    m_transfers.onlyMachine(machine());
+    m_transfers.setShown(m_tab == Transfers && !machine().isEmpty());
     m_changes.watch(m_tab == History ? machine() : QString());
 }
 

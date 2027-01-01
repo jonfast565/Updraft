@@ -72,6 +72,8 @@ public:
         int tone = 1;
         double progress = -1;
         int open = 0;
+        int more = 0;          // that it has beside those it lists
+        bool listable = false; // its operations can be asked for
         bool mayAlter = false; // every operation, else only one's own
         QString whyNot;        // not even those
 
@@ -90,6 +92,9 @@ public:
     void setHere(AskHere ask) { m_here = std::move(ask); }
 
     void put(const std::vector<Machine>& machines); // those that are shown, in their order; the others are forgotten
+
+    bool lists(const QString& machine) const { return m_all.contains(machine); }
+
     std::vector<files::Listed> told(const QString& machine, const std::vector<files::Listed>& rows,
                                     bool all); // those that are over since
     void only(const QString& command);         // the operations of this command, "" = all

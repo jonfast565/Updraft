@@ -187,7 +187,7 @@ QString ReviewDesk::whyNot() const
 
     if (!m_key.ready())
     {
-        return m_review->scriptUnread() ? tr("Choose your key to read the script.") : tr("Choose your approval key.");
+        return m_review->scriptUnread() ? tr("Choose your key to read what it does.") : tr("Choose your approval key.");
     }
 
     return m_unread;

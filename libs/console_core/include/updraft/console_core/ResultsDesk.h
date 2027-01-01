@@ -3,7 +3,7 @@
 // | Description: Opens the one Results window for any push, and says once when a push of several     |
 // |              machines is complete.                                                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/console_core/Export.h"
@@ -56,7 +56,8 @@ public:
     void setNames(const ScriptNames* names) { m_names = names; }
 
     // How many of the machines the console knows a command is for, and whether they are done as far as the list says.
-    int targeted(const QJsonObject& command) const; // counted once for each list of machines
+    int targeted(const QJsonObject& command) const;           // counted once for each list of machines
+    QStringList machinesOf(const QJsonObject& command) const; // those it is for, as far as they are known
     static bool looksComplete(const QJsonObject& command, int targeted);
     void lookForComplete(); // at every poll
     static notify::Notification notice(const QString& command, const results::Report& r);

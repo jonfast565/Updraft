@@ -158,6 +158,21 @@ int ResultsDesk::count(const QJsonObject& targets) const
     return int(qMax(ids.size(), named.size()));
 }
 
+QStringList ResultsDesk::machinesOf(const QJsonObject& command) const
+{
+    QStringList ids;
+
+    for (const QJsonValue& machine : m_client->machines())
+    {
+        if (targets(command, machine.toObject()))
+        {
+            ids << machine[u"id"].toString();
+        }
+    }
+
+    return ids;
+}
+
 bool ResultsDesk::looksComplete(const QJsonObject& c, int targeted)
 {
     if (c.value(u"expired").toBool())

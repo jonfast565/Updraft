@@ -82,6 +82,11 @@ QString ApproverText::describe(const fleet::Command& c)
         names << QString::fromStdString(c.localAccount.describe());
     }
 
+    if (c.action == CommandAction::FileJob)
+    {
+        names << QString::fromStdString(c.fileJob.describe());
+    }
+
     if (c.schedule)
     {
         names << QString::fromStdString(c.schedule->name + ", " + c.schedule->describe());
@@ -89,7 +94,7 @@ QString ApproverText::describe(const fleet::Command& c)
 
     if (c.action == CommandAction::Job)
     {
-        names << QString::fromStdString(fleet::JobControl::opName(c.job.op) + " " + c.job.command);
+        names << QString::fromStdString(c.job.describe());
     }
 
     QStringList hosts;

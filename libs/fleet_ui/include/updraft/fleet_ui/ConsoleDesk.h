@@ -3,7 +3,7 @@
 // | Description: What the console's window shows, without the window: where one is, who is signed    |
 // |              in, how the server is, one message at a time, and the pages.                        |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/catalog_ui/SoftwareDesk.h"
@@ -40,6 +40,7 @@
 #include "updraft/session_ui/ApproveDesk.h"
 #include "updraft/session_ui/SessionWindows.h"
 #include "updraft/session_ui/SureDesk.h"
+#include "updraft/session_ui/TransfersDesk.h"
 #include "updraft/ui_style/Theme.h"
 
 #include <QObject>
@@ -78,6 +79,7 @@ class UPDRAFT_FLEET_UI_EXPORT ConsoleDesk : public QObject
         int machinesView READ machinesView WRITE setMachinesView NOTIFY placeChanged FINAL) // of the Machines page
     Q_PROPERTY(updraft::fleet_ui::SendDesk* sending READ sending CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::RolloutsDesk* rollouts READ rollouts CONSTANT FINAL)
+    Q_PROPERTY(updraft::fleet_ui::TransfersDesk* transfers READ transfers CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::ActivityDesk* activity READ activity CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::AccountsDesk* accounts READ accounts CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::MyAccountDesk* me READ me CONSTANT FINAL)
@@ -128,6 +130,7 @@ public:
         Settings,
         Accounts,
         Keys,
+        Transfers,
         PlaceCount
     };
     Q_ENUM(Place)
@@ -169,6 +172,8 @@ public:
     SendDesk* sending() { return &m_sending; }
 
     RolloutsDesk* rollouts() { return &m_rollouts; }
+
+    TransfersDesk* transfers() { return &m_transfers; }
 
     ActivityDesk* activity() { return &m_activity; }
 
@@ -320,6 +325,7 @@ private:
     MachineSettingsDesk m_machineSettings;
     SendDesk m_sending;
     RolloutsDesk m_rollouts;
+    TransfersDesk m_transfers;
     ActivityDesk m_activity;
     SoftwareDesk m_software;
     ComplianceDesk m_compliance;

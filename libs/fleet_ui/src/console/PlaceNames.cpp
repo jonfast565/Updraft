@@ -13,7 +13,7 @@ QString PlaceNames::helpPage(ConsoleDesk& desk)
     static const char* const places[ConsoleDesk::PlaceCount] =
     {
         "overview", "machines", "software", "rollouts", "scripts", "compliance", "activity", "settings", "accounts",
-        "keys"
+        "keys", "transfers"
     };
 
     static const char* const machines[] = { "machines", "joining", "machine-settings" };
@@ -63,6 +63,8 @@ QString PlaceNames::signInWords(int place)
         return ConsoleDesk::tr("Sign in to see your software.");
     case ConsoleDesk::Rollouts:
         return ConsoleDesk::tr("Sign in to see your rollouts.");
+    case ConsoleDesk::Transfers:
+        return ConsoleDesk::tr("Sign in to see your transfers.");
     case ConsoleDesk::Scripts:
         return ConsoleDesk::tr("Sign in to see your scripts.");
     case ConsoleDesk::Compliance:
@@ -117,6 +119,10 @@ int PlaceNames::ofAction(const QString& action)
         {
             "page:keys",
             ConsoleDesk::Keys
+        },
+        {
+            "page:transfers",
+            ConsoleDesk::Transfers
         }
     };
 
