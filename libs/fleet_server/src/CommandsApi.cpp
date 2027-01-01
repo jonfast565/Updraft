@@ -92,6 +92,11 @@ std::string CommandsApi::push(const std::string& envelope, const DeskRelay::Hold
         why = m_around.desk.refusal(*queue, now);
     }
 
+    if (queue && why.empty())
+    {
+        why = m_around.files.claim(*queue, now);
+    }
+
     if (why.empty())
     {
         why = m_around.commands.enqueue(envelope, now, id);
@@ -167,7 +172,7 @@ bool CommandsApi::pending(const ResponderPtr& s, const Request& r)
 
     const std::string why = !body ? "expected a JSON object"
                             : one ? m_around.pending.approve(id, *body, now)
-                                  : m_around.pending.add(*body, now, &id);
+                                  : wait(*body, now, &id);
     if (!why.empty())
     {
         m_around.audit.commandRefused(why, now);
@@ -186,6 +191,19 @@ bool CommandsApi::pending(const ResponderPtr& s, const Request& r)
     }
 
     return true;
+}
+
+std::string CommandsApi::wait(const Json& body, updraft::base::TimePoint now, std::string* id)
+{
+    std::string why;
+
+    const auto command = CommandQueue::open(body["envelope"].dump(), &why);
+    if (command && (why = m_around.files.claim(*command, now)).empty())
+    {
+        why = m_around.pending.add(body, now, id);
+    }
+
+    return why;
 }
 
 // /admin/drafts, /admin/drafts/<id> and /admin/drafts/<id>/decline or /sent

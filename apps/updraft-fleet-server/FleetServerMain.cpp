@@ -59,6 +59,12 @@ updraft::base::CommandLine FleetServerMain::commandLine()
         .add({ "desk-url", "url", "The relay's public wss:// address, when a proxy stands in front of it.", "" })
         .add(
         {
+            "files-dir", "folder",
+            "Keep encrypted files here on their way to and from machines, up to 7 days (off by default).", ""
+        })
+        .add({ "files-limit", "GiB", "How much of them it keeps (default 20).", "" })
+        .add(
+        {
             "updates", "folder",
             "Hand out this approved update folder to agents at /updates/, without a token (off by default).", ""
         })
@@ -362,6 +368,18 @@ bool FleetServerMain::updates(const updraft::base::CommandLine& c, UpdateFolder:
 
 bool FleetServerMain::uploads(const updraft::base::CommandLine& c, FleetServer::Options* o, std::string* err)
 {
+    if (c.isSet("files-dir"))
+    {
+        o->files.folder = updraft::base::Fs::absolutePath(c.value("files-dir"));
+    }
+
+    if (c.isSet("files-limit") && !FileShelf::Options::limitFrom(c.value("files-limit"), &o->files))
+    {
+        *err = "invalid --files-limit";
+
+        return false;
+    }
+
     if (c.isSet("updates-upload"))
     {
         o->repository.on = true;

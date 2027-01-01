@@ -3,7 +3,7 @@
 // | Description: Where every request comes in: finds out who asks, lets them through, and hands the  |
 // |              request to the class of its area.                                                   |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "AccountsApi.h"
@@ -11,6 +11,7 @@
 #include "Caller.h"
 #include "CommandsApi.h"
 #include "DeskRelay.h"
+#include "FilesApi.h"
 #include "FleetMetrics.h"
 #include "HelpDesk.h"
 #include "LiveChannel.h"
@@ -58,6 +59,7 @@ public:
         const std::unique_ptr<HelpDesk>& help;
         const std::unique_ptr<SigningApi>& signingApi;
         const std::unique_ptr<CommandsApi>& commandsApi;
+        const std::unique_ptr<FilesApi>& filesApi;
         const std::unique_ptr<ResultsApi>& resultsApi;
     };
 

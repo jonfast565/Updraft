@@ -1,14 +1,15 @@
 // +--------------------------------------------------------------------------------------------------+
 // | File:        MachineDoor.h                                                                       |
 // | Description: What machines ask under /v1/: joining, the next key, reports with the answers to    |
-// |              them, and the live channel.                                                         |
+// |              them, files, and the live channel.                                                  |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "AlertDesk.h"
 #include "CommandQueue.h"
 #include "DeskRelay.h"
+#include "FilesApi.h"
 #include "FleetTrust.h"
 #include "LiveChannel.h"
 #include "MachineRegister.h"
@@ -29,9 +30,9 @@
 #include <utility>
 #include <vector>
 
-// What machines ask under /v1/: joining, the next key, reports with the answers to them, and the live channel. All but
-// joining, and the fleet's papers for who joins, is signed with the machine's key, and who it is comes from that alone.
-// The server's lock is held.
+// What machines ask under /v1/: joining, the next key, reports with the answers to them, files, and the live channel.
+// All but joining, and the fleet's papers for who joins, is signed with the machine's key, and who it is comes from
+// that alone. The server's lock is held.
 class MachineDoor
 {
 public:
@@ -53,6 +54,7 @@ public:
         UpdateFolder& updates;
         LiveChannel& live;
         FleetTrust& trust;
+        FilesApi& files;
         std::function<void(const std::string& body)> took; // tests: every body that was accepted; may be empty
     };
 

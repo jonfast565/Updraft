@@ -77,7 +77,7 @@ telemetry and compliance and pushes signed commands through `updraftfleetd`.
 - Alerts of the fleet server (`docs/alerts.md`): `AlertDesk` decides, `TrustWatch` finds machines without the newest trust file, `AlertSender` tells (`libs/mail`, `Webhook`), `fleet::AlertSettings` checks each field for server and console. A limit is a compliance rule, never a second language.
 - Self-service (`docs/self-service.md`): `agent::SelfService` answers whoever sits at the machine over `PortalEndpoint`. Who that is comes from `ipc::Peer`, never from the window, and what the agent does there with its own rights has a `Protected` setting.
   Administrator rights for a time go through `agent::AdminTerms` and nothing else: it writes the end down before it gives them.
-- `libs/mcp` + `McpTools` in the fleet server (`docs/mcp.md`): the console API as tools for AI clients. **A new endpoint gets a line in `McpTools`, or one in `leftOut()` with the reason** (a test checks). Rights are decided by
+- `libs/mcp` + `McpTools` in the fleet server (`docs/mcp.md`): the console API as tools for AI clients. **A new endpoint gets a line in `McpTools`, or one in `McpLeftOut` with the reason** (a test checks). Rights are decided by
   `accounts::EndpointTable` and `KeyScopes`, never by a tool; no tool may make a key, an account or a signature by a person's key.
   A program can also sign a person in on the server's own pages (`OAuthDoor`, `--mcp-sign-in`): it drives the sign-in of `AccountsApi` (`SignIns`), never a second one, and never gives `KeyScope::Run`. Those pages have no scripts, and `OAuthPages` escapes every text.
   What it wants done on machines is a `fleet::CommandDraft`: never a command, and whoever signs makes a new one from what they were shown.

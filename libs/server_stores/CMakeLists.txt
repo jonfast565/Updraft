@@ -26,6 +26,8 @@ add_library(updraft_server_stores STATIC
   src/DiskStore.h
   src/ExceptionStore.cpp
   src/ExceptionStore.h
+  src/FileShelf.cpp
+  src/FileShelf.h
   src/FleetFields.cpp
   src/FleetFields.h
   src/FleetSummary.cpp
@@ -80,6 +82,7 @@ add_library(updraft_server_stores STATIC
 target_include_directories(updraft_server_stores PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(updraft_server_stores PUBLIC
   Updraft::base
+  Updraft::files
   Updraft::model
   Updraft::certs
   Updraft::fleet

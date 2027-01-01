@@ -37,6 +37,8 @@ add_library(updraft_fleet_server STATIC
   src/DeskRelay.cpp
   src/DeskRelay.h
   src/EventLog.h
+  src/FilesApi.cpp
+  src/FilesApi.h
   src/FindDoor.cpp
   src/FindDoor.h
   src/FleetCare.cpp
@@ -69,7 +71,7 @@ add_library(updraft_fleet_server STATIC
   src/McpDoor.h
   src/McpEdits.cpp
   src/McpEdits.h
-  src/McpTools.cpp
+  src/McpLeftOut.cpp  src/McpLeftOut.h  src/McpTools.cpp
   src/McpTools.h
   src/MetricsText.cpp
   src/MetricsText.h

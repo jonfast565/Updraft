@@ -338,6 +338,7 @@ std::string NewFleet::writeConfig(const Wanted& w) const
         .set("port", w.port)
         .set("data", "fleet.sqlite")
         .set("desk", true)
+        .set("files_dir", "files")
         .set("updates", "updates")
         .set("updates_upload", true)
         .set("root", "root.pem")

@@ -2,7 +2,7 @@
 // | File:        McpTools.h                                                                          |
 // | Description: What /mcp offers: one table.                                                        |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "ToolEffect.h"
@@ -20,7 +20,7 @@
 
 // What /mcp offers: one table. Each tool is one request of the console API (accounts::EndpointTable), so rights, checks
 // and the server's record are those of the endpoint, and nothing is decided here. An endpoint is either in this table
-// or in leftOut() with the reason; a test says when one is in neither.
+// or in McpLeftOut with the reason; a test says when one is in neither.
 class McpTools
 {
 public:
@@ -74,16 +74,8 @@ public:
         Run run = nullptr; // null: the endpoint is asked once
     };
 
-    struct Left
-    {
-        std::string_view method;
-        std::string_view pattern;
-        std::string_view why;
-    };
-
     static const std::vector<Entry>& all();
     static const Entry* find(std::string_view name);
-    static const std::vector<Left>& leftOut();
     // Null for a tool without one.
     static const updraft::accounts::Endpoint* endpoint(const Entry& e);
 

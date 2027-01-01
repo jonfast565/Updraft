@@ -286,7 +286,7 @@ public:
         UPDRAFT_COMPARE(Recipients::of(machines, lab.all(), { lab.a.joined(), shut }).out.size(), std::size_t(1));
         UPDRAFT_COMPARE(Recipients::of(machines, lab.all(), {}).out.size(), std::size_t(2));
         UPDRAFT_COMPARE(Recipients::of(machines, lab.all(), {}).problem(true),
-                        std::string("No machine that can be sent a script."));
+                        std::string("No machine that can be sent something encrypted."));
     }
 
     void theMachinesSide()
@@ -504,7 +504,7 @@ public:
 
         const auto blind = review->approve(sam.pair.secretKey, base::Time::now());
 
-        REQUIRE_MESSAGE((blind.body.empty() && base::Text::contains(blind.error, "script")), blind.error);
+        REQUIRE_MESSAGE((blind.body.empty() && base::Text::contains(blind.error, "Read what it does")), blind.error);
 
         const auto script = ScriptSealer::open(review->command(), sam.pair.secretKey, &why);
 
@@ -986,7 +986,8 @@ public:
         std::vector<std::string> without = push;
 
         without.push_back("--leave-out");
-        REQUIRE_MESSAGE(base::Text::contains(ctl(without).second, "No machine that can be sent a script"), "left out");
+        REQUIRE_MESSAGE(base::Text::contains(ctl(without).second, "No machine that can be sent something encrypted"),
+                        "left out");
         UPDRAFT_COMPARE(get("/admin/commands")["commands"].size(), std::size_t(0));
 
         const auto vouched =

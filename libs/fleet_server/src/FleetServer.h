@@ -2,7 +2,7 @@
 // | File:        FleetServer.h                                                                       |
 // | Description: Collects fleet reports from agents and summarises them for admins.                  |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "AccountsApi.h"
@@ -16,6 +16,8 @@
 #include "CommandQueue.h"
 #include "CommandsApi.h"
 #include "DeskRelay.h"
+#include "FilesApi.h"
+#include "FileShelf.h"
 #include "FindDoor.h"
 #include "FleetCare.h"
 #include "FleetMetrics.h"
@@ -136,6 +138,7 @@ public:
         AlertSender::Options alerts;       // limits; whom to tell is set in the console
         updraft::live::Hub::Options live;  // the live channel of agents and consoles
         DeskRelay::Options desk;           // the relay for screen sharing; off by default
+        FileShelf::Options files;          // for and from machines that may be off; the same
         UpdateFolder::Options updates;     // the update folder, handed out to agents; off by default
         Repository::Options repository;    // ...and filled over the network; the same
         ReleaseFollower::Options follower; // ...and from GitHub, once a grant names a repository
@@ -245,6 +248,7 @@ private:
     std::unique_ptr<OAuthDoor> m_oauth; // null: with access keys only
     std::unique_ptr<UpdateNews> m_news;
     std::unique_ptr<LiveChannel> m_live;
+    std::unique_ptr<FilesApi> m_filesApi;
     std::unique_ptr<MachineDoor> m_machineDoor;
     std::unique_ptr<MachinesApi> m_machinesApi;
     std::unique_ptr<CommandsApi> m_commandsApi;

@@ -3,12 +3,13 @@
 // | Description: The server's database and the stores on it: opened together, and closed in the      |
 // |              order they need.                                                                    |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "AuditLog.h"
 #include "CommandDrafts.h"
 #include "CommandQueue.h"
+#include "FileShelf.h"
 #include "FleetTrust.h"
 #include "MachineStore.h"
 #include "PendingCommands.h"
@@ -45,6 +46,7 @@ public:
     std::unique_ptr<CommandQueue> commands;
     std::unique_ptr<PendingCommands> pending;
     std::unique_ptr<CommandDrafts> drafts;
+    std::unique_ptr<FileShelf> shelf;
     std::unique_ptr<ReportStore> reports;
     std::unique_ptr<RemovedData> removed;
     std::unique_ptr<Retention> retention;

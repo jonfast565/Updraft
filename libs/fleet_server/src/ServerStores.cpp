@@ -17,6 +17,7 @@ bool ServerStores::open(const std::string& url, const RetentionPolicy& policy, F
     commands = std::make_unique<CommandQueue>(*db);
     pending = std::make_unique<PendingCommands>(*db, *commands, trust);
     drafts = std::make_unique<CommandDrafts>(*db);
+    shelf = std::make_unique<FileShelf>(*db);
     reports = std::make_unique<ReportStore>(*db, *machines, *commands);
     removed = std::make_unique<RemovedData>(*db, policy);
     retention = std::make_unique<Retention>(*db, policy);
@@ -27,8 +28,8 @@ bool ServerStores::open(const std::string& url, const RetentionPolicy& policy, F
 bool ServerStores::createTables(std::string* err) const
 {
     return reports->createTables(err) && machines->createTables(err) && commands->createTables(err) &&
-           pending->createTables(err) && drafts->createTables(err) && audit->createTables(err) &&
-           retention->createTables(err);
+           pending->createTables(err) && drafts->createTables(err) && shelf->createTable(err) &&
+           audit->createTables(err) && retention->createTables(err);
 }
 
 void ServerStores::close()
@@ -40,6 +41,7 @@ void ServerStores::close()
     machines.reset();
     pending.reset();
     drafts.reset();
+    shelf.reset();
     commands.reset(); // the stores hold a reference to the database: they go first
     db.reset();
 }

@@ -80,7 +80,8 @@ void RequestDoor::takeFrom(const ResponderPtr& s, const Request& r, const Caller
 
     m_around.stores.audit->setActor({});
 
-    const bool part = r.method == "PUT" && r.path.starts_with("/admin/uploads/"); // one of thousands
+    const bool part = r.method == "PUT" && (r.path.starts_with("/admin/uploads/") ||
+                                            r.path.starts_with("/admin/files/")); // one of thousands
     if (r.method != "GET" && !part && r.path != "/admin/live")
     {
         m_around.live->changed({ "record" });
@@ -114,7 +115,8 @@ void RequestDoor::handleAdmitted(const ResponderPtr& s, const Request& r, const 
 
     if (m_around.machinesApi->handle(s, r, caller) || m_around.alerts->handle(s, r, caller.label()) ||
         m_around.help->handle(s, r, caller.label()) || m_around.signingApi->handle(s, r, caller) ||
-        m_around.commandsApi->handle(s, r, caller) || m_around.resultsApi->handle(s, r))
+        m_around.commandsApi->handle(s, r, caller) || m_around.filesApi->handle(s, r, caller) ||
+        m_around.resultsApi->handle(s, r))
     {
         return;
     }

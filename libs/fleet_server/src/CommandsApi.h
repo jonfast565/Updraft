@@ -3,7 +3,7 @@
 // | Description: Commands on their way to machines: the queue, those that wait for a second person,  |
 // |              drafts of programs and what automation may do.                                      |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "AuditLog.h"
@@ -12,6 +12,7 @@
 #include "CommandDrafts.h"
 #include "CommandQueue.h"
 #include "DeskRelay.h"
+#include "FilesApi.h"
 #include "FleetTrust.h"
 #include "LiveChannel.h"
 #include "PendingCommands.h"
@@ -49,6 +50,7 @@ public:
         AuditLog& audit;
         DeskRelay& desk;
         LiveChannel& live;
+        FilesApi& files;
         const RetentionPolicy& retention;
     };
 
@@ -65,6 +67,7 @@ private:
     bool pending(const ResponderPtr& s, const Request& r);
     bool drafts(const ResponderPtr& s, const Request& r, const Caller& by);
     bool automation(const ResponderPtr& s, const Request& r, const Caller& by);
+    std::string wait(const Json& body, updraft::base::TimePoint now, std::string* id); // for a second person
     void wake(std::string_view envelope); // tells the agents a command was queued
 
     Around m_around;

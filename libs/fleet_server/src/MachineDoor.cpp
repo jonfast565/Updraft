@@ -17,7 +17,8 @@ using updraft::http::HttpServer;
 // Everything a machine sends but its first request is signed with its key: what it may do depends on who it is.
 bool MachineDoor::handle(const ResponderPtr& s, const Request& r)
 {
-    const bool mine = r.path == "/v1/report" || r.path == "/v1/live" || r.path == "/v1/renew";
+    const bool mine =
+        r.path == "/v1/report" || r.path == "/v1/live" || r.path == "/v1/renew" || FilesApi::isMachines(r.path);
     if (!mine && r.path != "/v1/enroll" && r.path != FleetPapers::kPath)
     {
         return false;
@@ -29,7 +30,7 @@ bool MachineDoor::handle(const ResponderPtr& s, const Request& r)
         return true;
     }
 
-    if (r.path != "/v1/live")
+    if (r.path != "/v1/live" && !FilesApi::isMachines(r.path))
     {
         return Replies::send(s, answer(r));
     }
@@ -41,7 +42,15 @@ bool MachineDoor::handle(const ResponderPtr& s, const Request& r)
         return Replies::send(s, who.answer);
     }
 
-    m_around.live.serveAgent(s, r, who.machine);
+    if (r.path == "/v1/live")
+    {
+        m_around.live.serveAgent(s, r, who.machine);
+    }
+    else
+    {
+        m_around.files.serve(s, r, who.machine);
+    }
+
     return true;
 }
 

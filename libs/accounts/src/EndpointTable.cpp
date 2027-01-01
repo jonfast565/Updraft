@@ -356,6 +356,48 @@ const std::vector<Endpoint>& EndpointTable::all()
             kDone
         },
         {
+            "GET",
+            "/admin/files",
+            Access::Viewer,
+            Proof::Shown,
+            kLook
+        },
+        {
+            "POST",
+            "/admin/files",
+            Access::Operator,
+            Proof::Receipt,
+            kDone
+        },
+        {
+            "PUT",
+            "/admin/files/*/*",
+            Access::Operator,
+            Proof::Receipt,
+            kDone
+        },
+        {
+            "DELETE",
+            "/admin/files/*",
+            Access::Operator,
+            Proof::Receipt,
+            kDone
+        },
+        {
+            "GET",
+            "/admin/files/*",
+            Access::Operator,
+            Proof::Shown,
+            "which machines left files. A parcel opens only with the key in its letter"
+        },
+        {
+            "GET",
+            "/admin/files/*/*/*/*",
+            Access::Operator,
+            Proof::Shown,
+            "files::Parcel: each piece opens only with the key that the machine locked it with, in its place. Whose files they are is what the server says, and what is in them counts for nothing"
+        },
+        {
             "POST",
             "/admin/uploads",
             Access::Operator,

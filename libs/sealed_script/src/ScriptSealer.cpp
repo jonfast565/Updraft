@@ -25,9 +25,12 @@ fleet::BuiltCommand ScriptSealer::seal(fleet::Command c, const std::vector<Machi
         };
     };
 
-    if (c.action != fleet::CommandAction::RunScript)
+    const bool files = c.action == fleet::CommandAction::FileJob;
+    const std::string what = files ? "A file operation" : "A script";
+
+    if (!files && c.action != fleet::CommandAction::RunScript)
     {
-        return fail("Only scripts can be encrypted.");
+        return fail("Only scripts and file operations can be encrypted.");
     }
 
     if (mySecret.size() != Crypto::kSecretKeyBytes)
@@ -42,13 +45,13 @@ fleet::BuiltCommand ScriptSealer::seal(fleet::Command c, const std::vector<Machi
 
     if (machines.size() > kMaxMachines)
     {
-        return fail("A script can go to at most " + std::to_string(kMaxMachines) + " machines at once.");
+        return fail(what + " can go to at most " + std::to_string(kMaxMachines) + " machines at once.");
     }
 
     if (people.size() > kMaxPeople)
     {
         return fail("More than " + std::to_string(kMaxPeople) +
-                    " people may approve scripts: that is too many to encrypt one for.");
+                    " people may approve this: that is too many to encrypt it for.");
     }
 
     std::vector<std::string> readers;
@@ -78,10 +81,7 @@ fleet::BuiltCommand ScriptSealer::seal(fleet::Command c, const std::vector<Machi
         add(p);
     }
 
-    c.sealedScript = SealedLetter::seal(readers, fleet::SealedScript::about(c), Script::toJson(c.script).dump(),
-                                        Crypto::randomBytes(SealedLetter::kSeedBytes));
-
-    if (c.sealedScript.empty())
+    if (letter(&c, readers, mySecret).empty())
     {
         return fail("One of the machines has a damaged key.");
     }
@@ -95,17 +95,44 @@ fleet::BuiltCommand ScriptSealer::seal(fleet::Command c, const std::vector<Machi
     return { std::move(c), {} };
 }
 
-std::optional<Script> ScriptSealer::open(const fleet::Command& c, std::string_view mySecret, std::string* why)
+std::string ScriptSealer::letter(fleet::Command* c, const std::vector<std::string>& readers, std::string_view mySecret)
 {
-    auto openLetter = [mySecret](std::string_view about, std::string_view letter)
+    const std::string seed = Crypto::randomBytes(SealedLetter::kSeedBytes);
+
+    if (c->action == fleet::CommandAction::RunScript)
+    {
+        return c->sealedScript =
+                   SealedLetter::seal(readers, fleet::SealedScript::about(*c), Script::toJson(c->script).dump(), seed);
+    }
+
+    if (c->fileJob.back && c->fileJob.readers.empty())
+    {
+        c->fileJob.readers = { std::string(mySecret.substr(Crypto::kSecretKeyBytes - Crypto::kPublicKeyBytes)) };
+    }
+
+    return c->fileJob.sealed = SealedLetter::seal(readers, fleet::SealedFileJob::about(*c), c->fileJob.letter(), seed);
+}
+
+fleet::SealedScript::Open ScriptSealer::with(std::string_view mySecret)
+{
+    return [mySecret](std::string_view about, std::string_view letter)
     {
         return SealedLetter::open(mySecret, about, letter);
     };
-
-    return fleet::SealedScript::open(c, std::move(openLetter), why);
 }
 
-std::vector<std::string> ScriptSealer::approvers(const Trust& trust, base::TimePoint now)
+std::optional<Script> ScriptSealer::open(const fleet::Command& c, std::string_view mySecret, std::string* why)
+{
+    return fleet::SealedScript::open(c, with(mySecret), why);
+}
+
+std::optional<fleet::FileJob> ScriptSealer::openFileJob(const fleet::Command& c, std::string_view mySecret,
+                                                        std::string* why)
+{
+    return fleet::SealedFileJob::open(c, with(mySecret), why);
+}
+
+std::vector<std::string> ScriptSealer::approvers(const Trust& trust, base::TimePoint now, fleet::CommandAction action)
 {
     std::vector<std::string> keys;
 
@@ -117,7 +144,7 @@ std::vector<std::string> ScriptSealer::approvers(const Trust& trust, base::TimeP
     for (const Account& account : trust.file()->accounts)
     {
         // no second signature, so nothing to read
-        if (account.kind == Account::Kind::Automation || !fleet::Rights::may(account, fleet::CommandAction::RunScript))
+        if (account.kind == Account::Kind::Automation || !fleet::Rights::may(account, action))
         {
             continue;
         }

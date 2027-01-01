@@ -117,6 +117,7 @@
                      "Q_OS_WIN", "Q_OS_MACOS", "Q_OS_LINUX", "Q_OS_HAIKU"],
   "overLimit": {
     "apps/updraft9x/window/MainWindow.h:MainWindow": { "classLines": 1150, "why": "one window drawn with the controls of Windows 3.1 to 8.1; what it shows is decided in legacy::Contents" },
+    "libs/accounts/include/updraft/accounts/EndpointTable.h:EndpointTable": { "classLines": 1100, "why": "a table: one line for each endpoint, and who may use it" },
     "libs/agent_config/src/ConfigReader.h:ConfigReader": { "classLines": 1240, "why": "one method for each section of the settings file, no state between them" },
     "libs/agent_install/include/updraft/agent_install/InstallDesk.h:InstallDesk": { "classLines": 1100, "why": "the order of the phases and the way back stay in one place; how something is installed is an InstallWay" },
     "libs/agent_run/src/system/ProgramList.cpp": { "fileConditions": 6, "why": "only chooses: includes and makes the class for this system" },
@@ -125,7 +126,6 @@
     "libs/desk/include/updraft/desk/HostSession.h:HostSession": { "classLines": 1110, "why": "holds the locks and threads of a session, which must be seen together" },
     "libs/fleet_forms/include/updraft/fleet_forms/ResultsBoard.h:ResultsBoard": { "classLines": 1030, "classMethods": 96, "why": "what the page of results binds to. Could be cut by tab" },
     "libs/fleet_server/src/Assignments.h:Assignments": { "classLines": 1030, "why": "one table and the rules for who may change it" },
-    "libs/fleet_server/src/McpTools.h:McpTools": { "classLines": 1240, "why": "a table: one entry for each endpoint, or the reason why there is none" },
     "libs/fleet_server/src/OAuthDoor.h:OAuthDoor": { "classLines": 1010, "why": "the steps of one sign-in, whose checks must be read together" },
     "libs/fleet_ui/include/updraft/fleet_ui/ConsoleDesk.h:ConsoleDesk": { "classMethods": 96, "why": "what the bars and menus of the console's main window bind to; the work is in src/console" },
     "libs/fleet_ui/include/updraft/fleet_ui/MachinesDesk.h:MachinesDesk": { "classMethods": 85, "why": "what the page of machines binds to; the work is in src/machines" },

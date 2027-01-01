@@ -172,6 +172,20 @@ const std::map<std::string, Setter>& setters()
             }
         },
         {
+            "files_dir",
+            [](const Json& v, const std::string& d, FleetServer::Options* o)
+            {
+                return path(v, d, &o->files.folder);
+            }
+        },
+        {
+            "files_limit",
+            [](const Json& v, const std::string&, FleetServer::Options* o)
+            {
+                return v.integer() && FileShelf::Options::limitFrom(std::to_string(*v.integer()), &o->files);
+            }
+        },
+        {
             "updates",
             [](const Json& v, const std::string& d, FleetServer::Options* o)
             {

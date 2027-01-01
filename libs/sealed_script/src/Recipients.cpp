@@ -152,12 +152,12 @@ std::string Recipients::problem(bool leaveOut) const
 
     if (ready.empty())
     {
-        return "No machine that can be sent a script.";
+        return "No machine that can be sent something encrypted.";
     }
 
     if (ready.size() > ScriptSealer::kMaxMachines)
     {
-        return "A script can go to at most " + std::to_string(ScriptSealer::kMaxMachines) + " machines at once.";
+        return "This can go to at most " + std::to_string(ScriptSealer::kMaxMachines) + " machines at once.";
     }
 
     return {};

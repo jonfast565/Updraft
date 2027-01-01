@@ -73,7 +73,7 @@ The server fetches the description after you signed in, so it needs a direct way
 One table, `libs/fleet_server/src/McpTools.cpp`: each tool is one request of the console API, so rights, checks and the server's record are the
 same as for the console. A client is shown only the tools its key may use. Long lists come in pages, and an answer that was cut says so.
 
-Not offered, each with its reason in `McpTools::leftOut()`: signing in, accounts, keys and settings of the server (a leaked key must not turn itself into a lasting way
+Not offered, each with its reason in `McpLeftOut`: signing in, accounts, keys and settings of the server (a leaked key must not turn itself into a lasting way
 in), whatever needs a person's key or the root, live sessions, and large files. **Without the tick `run` no tool sends a command to a machine**: it makes a draft, and a person approves.
 
 ## Drafts of commands

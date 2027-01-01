@@ -459,6 +459,11 @@ BuiltCommand CommandBuilder::finish(Command c, const CommandTarget& target, base
         return refuse("That is too many machines to name one by one. Pick host groups, or everyone.");
     }
 
+    if (c.action == CommandAction::FileJob)
+    {
+        return { c, {} }; // nobody takes one that is in the clear; the sealer reads it back once it is encrypted
+    }
+
     std::string why;
     if (!CommandCodec::decode(wire, &why))
     {

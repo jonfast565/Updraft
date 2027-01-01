@@ -4,6 +4,7 @@
 #include "../../libs/fleet_server/src/McpDoor.h"
 #include "../../libs/server_stores/src/CommandDrafts.h"
 #include "../fleet_server/ApprovalBench.h"
+#include "McpLeftOut.h"
 #include "support/Answered.h"
 #include "support/CtlSession.h"
 #include "support/TestCatalogue.h"
@@ -248,7 +249,7 @@ public:
             }
         }
 
-        for (const auto& l : McpTools::leftOut())
+        for (const auto& l : McpLeftOut::all())
         {
             left.emplace(l.method, l.pattern);
             REQUIRE_MESSAGE(l.why.size() > 10, std::string(l.pattern));

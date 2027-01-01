@@ -45,6 +45,47 @@ public:
         }
     }
 
+    void fileJobs()
+    {
+        ::updraft::test::Random rng(0xF11E);
+        fleet::Command command;
+
+        command.id = "c1";
+        command.account = "alex";
+        command.serial = 5;
+        command.action = fleet::CommandAction::FileJob;
+        command.issued = base::Time::now();
+        command.expires = command.issued + std::chrono::hours(1);
+        command.fileJob.op.kind = files::Operation::Kind::Delete;
+        command.fileJob.op.paths = { "/srv/a" };
+
+        const auto built = ScriptSealer::seal(command, { { kMachine, m_machine.publicKey } }, {}, m_me.secretKey);
+
+        REQUIRE_MESSAGE(built.command, built.error);
+
+        const std::string seed = fleet::CommandCodec::encode(*built.command);
+        const std::string letter = built.command->fileJob.letter();
+        for (int i = 0; i < kTextIters; ++i)
+        {
+            fleet::FileJob job = built.command->fileJob;
+            if (job.readLetter(mutate(rng, letter), nullptr))
+            {
+                REQUIRE(job.op.problemAnywhere().empty());
+            }
+
+            const auto decoded = fleet::CommandCodec::decode(mutate(rng, seed));
+
+            if (!decoded || decoded->action != fleet::CommandAction::FileJob)
+            {
+                continue;
+            }
+
+            const auto opened = ScriptSealer::openFileJob(*decoded, m_machine.secretKey, nullptr);
+
+            REQUIRE((!opened || opened->op.paths == std::vector<std::string>{ "/srv/a" }));
+        }
+    }
+
     void commands()
     {
         ::updraft::test::Random rng(0x5EA1);
@@ -165,6 +206,7 @@ private:
 };
 
 UPDRAFT_CASE(TstFuzzSealed, letters)
+UPDRAFT_CASE(TstFuzzSealed, fileJobs)
 UPDRAFT_CASE(TstFuzzSealed, commands)
 UPDRAFT_CASE(TstFuzzSealed, output)
 UPDRAFT_CASE(TstFuzzSealed, files)

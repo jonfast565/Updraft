@@ -41,6 +41,7 @@ FleetServer::FleetServer(Options o)
           m_help,
           m_signingApi,
           m_commandsApi,
+          m_filesApi,
           m_resultsApi
       })
 {}
@@ -246,6 +247,11 @@ bool FleetServer::startDesks(std::string* err)
         return m_stores.noTable(err);
     }
 
+    if (!m_stores.shelf->open(m_opt.files, err))
+    {
+        return false;
+    }
+
     m_repository = std::make_unique<Repository>(m_trust, *m_stores.audit);
     m_repository->start(m_opt.repository, m_opt.updates.folder, m_opt.http.maxRequest);
     m_trustDesk = std::make_unique<TrustDesk>(*m_stores.db, m_trust, *m_approver, *m_automation, *m_stores.audit,
@@ -352,6 +358,7 @@ void FleetServer::makeApis()
         m_bodies.push_back(body);
     };
 
+    m_filesApi = std::make_unique<FilesApi>(*m_stores.shelf, *m_stores.commands, *m_stores.audit);
     m_machineDoor = std::make_unique<MachineDoor>(
         MachineDoor::Around
         {
@@ -367,6 +374,7 @@ void FleetServer::makeApis()
             m_updates,
             *m_live,
             m_trust,
+            *m_filesApi,
             m_opt.keepBodies ? keep : std::function<void(const std::string&)>()
         });
     m_machinesApi = std::make_unique<MachinesApi>(
@@ -396,6 +404,7 @@ void FleetServer::makeApis()
             *m_stores.audit,
             m_desk,
             *m_live,
+            *m_filesApi,
             m_opt.retention
         });
     m_resultsApi = std::make_unique<ResultsApi>(
@@ -511,6 +520,7 @@ void FleetServer::startHousekeeper()
         m_approver->tick(Time::now());
         m_automation->tick(Time::now());
         m_repository->tick(Time::now());
+        m_stores.shelf->tick(Time::now());
         m_signingApi->tellOfUpdates(); // updraftctl may have written there itself
         m_machinesApi->followAssignments();
     };
