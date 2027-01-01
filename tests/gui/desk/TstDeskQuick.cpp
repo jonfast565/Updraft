@@ -397,7 +397,9 @@ public:
         QuickLook::snapBoth(rig.tray->microphoneQuestion()->window(), "desk-7-microphone");
         REQUIRE(!rig.soundThere->runs(SoundKind::Listen));
         REQUIRE(QuickLook::click(rig.tray->microphoneQuestion()->window(), "deny"));
-        UPDRAFT_TRY(!rig.tray->microphoneQuestion() && !room->on(), 5000);
+
+        // until the answer is here, the button takes the question back
+        UPDRAFT_TRY(!rig.tray->microphoneQuestion() && room->text() == room->name(), 5000);
 
         room->toggle();
         UPDRAFT_TRY(rig.tray->microphoneQuestion() != nullptr, 5000);

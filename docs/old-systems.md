@@ -295,7 +295,10 @@ The machine must have [joined](#joining-a-fleet), and the server needs the relay
 - **What it can't tell.** Mac OS 9 and earlier have no lock that a program can see. Windows 95 to Me have none either: a screen saver with a password is a program like others, and is shown. NT 4 and later end the session when the computer is locked or asks for an administrator; NT 3.1 can't be asked.
   On Windows nothing is shown before somebody signed in (`no-user`). While a DOS program has the whole screen nobody could see the window with End, so there is no session then (`view-unsupported`), and one that runs ends (`capture`).
 - **NT's service** has no screen: `service-install` and this do not go together, because the service takes the command and refuses it (`view-unsupported`). Use the window there.
-- Only the main screen. No macros, no sound: `desktop.sound` and `desktop.microphone` do not exist here. The relay's address in the command isn't used: the client goes to the server in its own settings and nowhere else.
+- Only the main screen. No macros, no sound: `desktop.sound` and `desktop.microphone` do not exist here.
+  The operator's voice was tried on Windows 95 in QEMU (2027-01-01: `waveOut`, 8 kHz, one byte a sample, 0.8 seconds queued ahead) and taken out again. The queue never ran dry, but the sound repeated itself every two or three seconds, and the system's clock went on by 9 seconds in 22.
+  It was the same with the pictures left out. Whether a real computer does better isn't known, and Mac OS 9 was not tried.
+- The relay's address in the command isn't used: the client goes to the server in its own settings and nowhere else.
 
 **The keys.** No random number of these systems is good enough for a session's key, so the machine's half is worked out (`legacy::Desk::keysFor`): HMAC-SHA-256 with a label of its own, over the session, the account, the command's number, the console's key from the approved command and the number of the machine's last request, with the machine's secret.
 A command's number is written down before anything else happens and only a higher one is taken, so no key is used for two sessions. The console's half is random, as always.
