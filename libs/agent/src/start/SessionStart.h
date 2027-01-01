@@ -16,13 +16,14 @@ namespace updraft::agent
 {
 
 class LiveSessions;
+class MachineFiles;
 
 // Screen, terminal and tools, live.
 class SessionStart
 {
 public:
     static void start(const PartContext& c, std::unique_ptr<LiveSessions>& part, TrustKeeper& trust,
-                      const RelayConnector& relay, const manage::Machine::Make& machine);
+                      const RelayConnector& relay, const manage::Machine::Make& machine, MachineFiles* files);
 };
 
 } // namespace updraft::agent

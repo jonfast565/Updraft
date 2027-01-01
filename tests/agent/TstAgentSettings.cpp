@@ -48,6 +48,7 @@ const char* const kFull =
  "report":{"url":"https://fleet.example.org/v1/report","label":"Desk 1","find":false,"state":false,"telemetry":true,"posture":true,"disks":true,"accounts":true,"identify":true,"details":false,"commands":true,"live":true,"install_logs":true,"software":true,"requests":true,"wake":{"network":"office"}},
  "os_packages":{"enabled":false,"remove":false,"timeout_minutes":31,"manager":"brew","upgrade":true},"guest_tools":{"auto":true},"scripts":{"enabled":true,"interpreters":["python3"],"max_output_kib":7},
  "terminal":{"enabled":true,"max_minutes":61,"shell":"/bin/sh"},"log":{"level":"info"},"manage":{"enabled":true,"control":true,"max_minutes":61},
+ "files":{"enabled":true,"change":true,"folders":["/srv"],"at_once":3,"max_minutes":61,"max_gib":17},
  "desktop":{"enabled":true,"control":true,"macros":true,"ask":false,"hold_input":false,"unattended":true,"max_minutes":61,"max_fps":30},"restart":{"enabled":true,"defer_hours":1,"warn_minutes":11},
  "messages":{"enabled":false},"accounts":{"enabled":true},"automation":{"enabled":true},"self_update":{"enabled":false},"wake":{"send":true},"os_updates":{"enabled":true,"timeout_minutes":61,"hold":true,"max_hold_days":3},
  "downloads":{"enabled":true,"max_gib":3,"hosts":["a.example.org"],"dir":"/tmp/d"},"collect":{"enabled":true,"max_kib":100},

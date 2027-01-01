@@ -237,18 +237,18 @@ void AgentEngine::makeSource()
                                                m_config.github.userAgent)
                    : ReleaseSource::gitHub(m_client, m_config.policyRepo, m_config.policyRef);
 
-    m_policySide = std::make_unique<PolicySide>(
-        PolicySide::Around
-        {
-            m_voice,
-            *m_trust,
-            *m_catalogue,
-            *m_icons,
-            *m_software,
-            *m_fleet,
-            *m_rounds,
-            m_installs
-        });
+    m_policySide = std::make_unique<PolicySide>(PolicySide::Around
+    {
+        m_voice,
+        *m_trust,
+        *m_catalogue,
+        *m_icons,
+        *m_software,
+        *m_fleet,
+        *m_rounds,
+        *m_parts,
+        m_installs
+    });
     m_policy = std::make_unique<PolicyDesk>(
         PolicyDesk::Around
         {

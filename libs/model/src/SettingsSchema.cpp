@@ -306,6 +306,27 @@ const std::vector<SettingsSchema::Entry>& SettingsSchema::entries()
             kMostMinutes
         },
         {
+            "files.at_once",
+            everyday,
+            T::Number,
+            1,
+            16
+        },
+        {
+            "files.max_minutes",
+            everyday,
+            T::Number,
+            1,
+            kMostMinutes
+        },
+        {
+            "files.max_gib",
+            everyday,
+            T::Number,
+            1,
+            1024
+        },
+        {
             "desktop.enabled",
             everyday,
             T::Flag
@@ -573,6 +594,21 @@ const std::vector<SettingsSchema::Entry>& SettingsSchema::entries()
             "collect.entries",
             P,
             T::Object
+        },
+        {
+            "files.enabled",
+            P,
+            T::Flag
+        }, // the agent reads what root reads: password files, too
+        {
+            "files.change",
+            P,
+            T::Flag
+        },
+        {
+            "files.folders",
+            P,
+            T::Texts
         },
         {
             "terminal.shell",

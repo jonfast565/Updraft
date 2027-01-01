@@ -13,13 +13,15 @@ namespace updraft::agent
 {
 
 LiveSessions::LiveSessions(const AgentConfig& config, const MachineIdentity& identity, io::Scheduler& scheduler,
-                           CommandReports& reports, RelayConnector relay, manage::Machine::Make machine, Host host)
+                           CommandReports& reports, RelayConnector relay, manage::Machine::Make machine,
+                           MachineFiles* files, Host host)
     : m_config(config),
       m_identity(identity),
       m_scheduler(scheduler),
       m_reports(reports),
       m_relay(std::move(relay)),
       m_machine(std::move(machine)),
+      m_files(files),
       m_host(std::move(host))
 {}
 
@@ -28,6 +30,7 @@ void LiveSessions::begin()
     startDeskBroker();
     startTerminalBroker();
     startManageBroker();
+    startFilesBroker();
 }
 
 std::string LiveSessions::startDesk(const fleet::Command& command, const std::string& envelope,
@@ -46,9 +49,19 @@ std::string LiveSessions::startManage(const fleet::Command& command, const fleet
     return m_manage ? m_manage->start(command, by) : "manage-off";
 }
 
+std::string LiveSessions::startFiles(const fleet::Command& command, const fleet::ApprovedBy& by)
+{
+    return m_filesBroker ? m_filesBroker->start(command, by) : "files-off";
+}
+
 bool LiveSessions::active() const
 {
-    return (m_desk && m_desk->active()) || (m_terminal && m_terminal->active()) || (m_manage && m_manage->active());
+    const auto lives = [](const auto& broker)
+    {
+        return broker && broker->active();
+    };
+
+    return lives(m_desk) || lives(m_terminal) || lives(m_manage) || lives(m_filesBroker);
 }
 
 void LiveSessions::take(const base::Json& tickets)
@@ -213,6 +226,21 @@ void LiveSessions::startTerminalBroker()
     };
 
     m_terminal = std::make_unique<TerminalBroker>(m_scheduler, std::move(options), hostFor("terminal"));
+}
+
+void LiveSessions::startFilesBroker()
+{
+    if (!m_files)
+    {
+        return;
+    }
+
+    m_filesBroker =
+        std::make_unique<FilesBroker>(m_scheduler, FilesBroker::Options
+        {
+            access(),
+            *m_files
+        }, hostFor("files"));
 }
 
 void LiveSessions::startManageBroker()

@@ -30,7 +30,7 @@ public:
         return
         {
             fleet::CommandAction::Desktop, fleet::CommandAction::Macro, fleet::CommandAction::Terminal,
-            fleet::CommandAction::Manage
+            fleet::CommandAction::Manage, fleet::CommandAction::Files
         };
     }
 

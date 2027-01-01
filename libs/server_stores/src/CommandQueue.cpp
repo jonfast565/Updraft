@@ -79,6 +79,9 @@ std::optional<std::string> CommandQueue::singleSubject(const Command& command)
     case CommandAction::Manage:
         return updraft::fleet::ManageGrant::scopeName(command.manage.control);
 
+    case CommandAction::Files:
+        return updraft::fleet::FilesGrant::scopeName(command.files.change);
+
     case CommandAction::Macro:
         return command.macro.name;
 

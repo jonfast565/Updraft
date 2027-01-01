@@ -86,6 +86,11 @@ BuiltCommand CommandBuilder::build(CommandAction action, std::string_view produc
         return refuse("Open the machine's Services and logs window to see or control them.");
     }
 
+    if (action == CommandAction::Files)
+    {
+        return refuse("Open the machine's Files window to see or change them.");
+    }
+
     if (action == CommandAction::Macro)
     {
         return refuse("Choose a macro to play.");
@@ -334,6 +339,13 @@ BuiltCommand CommandBuilder::buildManage(const ManageGrant& grant, const std::st
 {
     return buildPart(CommandAction::Manage, &Command::manage, grant, { "The session is not valid: ", "." },
                      only(machine), now, lastSerial, validForMinutes);
+}
+
+BuiltCommand CommandBuilder::buildFiles(const FilesGrant& grant, const std::string& machine, base::TimePoint now,
+                                        std::int64_t lastSerial, int validForMinutes)
+{
+    return buildPart(CommandAction::Files, &Command::files, grant, { "The session is not valid: ", "." }, only(machine),
+                     now, lastSerial, validForMinutes);
 }
 
 BuiltCommand CommandBuilder::buildMacro(const Macro& macro, const CommandTarget& target, base::TimePoint now,

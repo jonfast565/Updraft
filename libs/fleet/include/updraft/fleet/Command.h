@@ -12,6 +12,7 @@
 #include "updraft/fleet/DesktopGrant.h"
 #include "updraft/fleet/Export.h"
 #include "updraft/fleet/Fetch.h"
+#include "updraft/fleet/FilesGrant.h"
 #include "updraft/fleet/JobControl.h"
 #include "updraft/fleet/Macro.h"
 #include "updraft/fleet/ManageGrant.h"
@@ -68,6 +69,7 @@ struct UPDRAFT_FLEET_EXPORT Command
     fleet::Macro macro;     // Macro: mouse and keyboard input to play
     TerminalGrant terminal; // Terminal: a shell on one machine
     ManageGrant manage;     // Manage: the services, processes and log of one machine
+    FilesGrant files;       // Files: what is on the disks of one machine
     fleet::Collect collect; // Collect: which of the owner's listed files to send back
     fleet::Wake wake;       // Wake: the hardware addresses to send Wake-on-LAN packets to
     UserMessage message;    // Message: what to tell the people at the machines
@@ -89,6 +91,11 @@ struct UPDRAFT_FLEET_EXPORT Command
         if (action == CommandAction::Terminal)
         {
             return &terminal;
+        }
+
+        if (action == CommandAction::Files)
+        {
+            return &files;
         }
 
         return action == CommandAction::Manage ? &manage : nullptr;

@@ -272,6 +272,10 @@ std::string SettingCheck::text(const std::string& path, const std::string& one, 
             &SettingCheck::path
         },
         {
+            "files.folders",
+            &SettingCheck::path
+        },
+        {
             "terminal.shell",
             &program
         },

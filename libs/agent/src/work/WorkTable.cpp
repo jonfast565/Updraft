@@ -5,6 +5,7 @@
 #include "../start/RunningParts.h"
 #include "CollectWork.h"
 #include "FetchWork.h"
+#include "FilesWork.h"
 #include "InstallJobWork.h"
 #include "PackagesWork.h"
 #include "QueuedFetchWork.h"
@@ -50,6 +51,7 @@ std::unique_ptr<WorkControl> WorkTable::make(const Around& around)
     control->add(std::make_unique<QueuedPackagesWork>(*control, parts.packages));
     control->add(std::make_unique<VmWork>(parts.vms));
     control->add(std::make_unique<CollectWork>(parts.bundles));
+    control->add(std::make_unique<FilesWork>(parts.files));
     control->add(std::make_unique<RestartWork>(parts.restarts));
     control->add(std::make_unique<TaskWork>(parts.tasks));
 

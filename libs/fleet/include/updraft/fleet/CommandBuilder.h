@@ -70,6 +70,8 @@ public:
                                       std::int64_t lastSerial, int validForMinutes);
     static BuiltCommand buildManage(const ManageGrant& grant, const std::string& machine, base::TimePoint now,
                                     std::int64_t lastSerial, int validForMinutes);
+    static BuiltCommand buildFiles(const FilesGrant& grant, const std::string& machine, base::TimePoint now,
+                                   std::int64_t lastSerial, int validForMinutes);
     static BuiltCommand buildMacro(const Macro& macro, const CommandTarget& target, base::TimePoint now,
                                    std::int64_t lastSerial, int validForMinutes = kMacroMinutes);
     // A run-script command; the script is checked again by the codec before it is returned.

@@ -9,6 +9,7 @@
 #include "updraft/agent_config/DesktopConfig.h"
 #include "updraft/agent_config/DownloadsConfig.h"
 #include "updraft/agent_config/Export.h"
+#include "updraft/agent_config/FilesConfig.h"
 #include "updraft/agent_config/ManageConfig.h"
 #include "updraft/agent_config/NearbyConfig.h"
 #include "updraft/agent_config/NetbootConfig.h"
@@ -182,6 +183,8 @@ struct UPDRAFT_AGENT_CONFIG_EXPORT AgentConfig
     } log;
 
     ManageConfig manage;
+
+    FilesConfig files;
 
     RestartConfig restart;
 

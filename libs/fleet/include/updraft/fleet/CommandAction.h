@@ -37,7 +37,8 @@ enum class CommandAction
     Uninstall,
     Message,
     LocalAccount,
-    Manage
+    Manage,
+    Files
 };
 
 } // namespace updraft::fleet

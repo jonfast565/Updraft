@@ -241,6 +241,7 @@ void TrayController::connectAgent()
     connect(m_agent, &QtAgentClient::productsChanged, this, &TrayController::updateMaintenance);
     connect(m_agent, &QtAgentClient::productsChanged, this, &TrayController::updateReady);
     connect(m_agent, &QtAgentClient::progressChanged, this, &TrayController::update);
+    connect(m_agent, &QtAgentClient::workChanged, this, &TrayController::update);
 }
 
 // What waits for a person, above the rest: each leads to that product, where what's new and the buttons are.
@@ -327,10 +328,14 @@ void TrayController::change(const QString& dir, const QString& product)
 
 void TrayController::update()
 {
-    const TrayState state = m_managed ? TrayState::Idle : m_agent->trayState();
+    const WorkWords::Files files = WorkWords::files(m_agent->work());
+    const TrayState own = m_managed ? TrayState::Idle : m_agent->trayState();
+    const bool moving = files.running > 0 && own != TrayState::Working; // an install goes before
+    const TrayState state = moving ? TrayState::Working : own;
     const QJsonObject progressNow = m_agent->progressNow();
-    const QString tip = m_managed ? tr("Updraft: an administrator manages the updates")
-                                  : QtAgentClient::trayTooltip(state, m_agent->status(), progressNow);
+    const QString tip = moving      ? tr("Updraft: working on files, %1%").arg(int(files.progress * 100))
+                        : m_managed ? tr("Updraft: an administrator manages the updates")
+                                    : QtAgentClient::trayTooltip(state, m_agent->status(), progressNow);
 #ifdef Q_OS_MACOS
     constexpr bool mono = true;
 #else
@@ -338,7 +343,10 @@ void TrayController::update()
 #endif
     const bool working = state == TrayState::Working && !progressNow.isEmpty();
 
-    m_tray.setIcon(iconFor(state, mono, working ? progressNow.value("progress").toDouble() : -1));
+    m_tray.setIcon(iconFor(state, mono,
+                           moving    ? files.progress
+                           : working ? progressNow.value("progress").toDouble()
+                                     : -1));
     m_tray.setToolTip(tip);
     m_status->setText(tip);
     m_time->setText(QtAgentClient::progressTimeText(progressNow));
@@ -402,7 +410,7 @@ QList<notify::NotificationCategory> TrayController::notificationCategories()
         { "agent", tr("Agent connection"), tr("The update agent stops responding, or comes back."), true },
         {
             "desktop", tr("Remote sessions"),
-            tr("Someone asks to see or control this screen, or opens a terminal or the services and logs here; how it went."),
+            tr("Someone asks to see or control this screen, or opens a terminal, the files or the services and logs here; how it went."),
             true
         },
         {
@@ -440,7 +448,10 @@ void TrayController::onSessionNotice(const QString& kind, const QString& text)
 {
     // each one is told, also when the last one read the same
     announce("desktop", kind + u'/' + QString::number(QDateTime::currentMSecsSinceEpoch()),
-             kind == u"manage" ? tr("Services and logs") : tr("Terminal"), text, notify::Severity::Warning);
+             kind == u"files"    ? tr("Files")
+             : kind == u"manage" ? tr("Services and logs")
+                                 : tr("Terminal"),
+             text, notify::Severity::Warning);
 }
 
 void TrayController::onApprovalNeeded(const QJsonObject& release)

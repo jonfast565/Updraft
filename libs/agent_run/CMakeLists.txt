@@ -14,7 +14,8 @@ updraft_add_library(agent_run
 
 
           src/ScriptSecrecy.cpp include/updraft/agent_run/ScriptSecrecy.h
-  PUBLIC_LIBS Updraft::base Updraft::agent_config Updraft::fleet Updraft::model
+          src/MachineFiles.cpp include/updraft/agent_run/MachineFiles.h
+  PUBLIC_LIBS Updraft::base Updraft::files Updraft::io Updraft::agent_config Updraft::fleet Updraft::model
               Updraft::mac_apps)
 if(WIN32)
   target_link_libraries(updraft_agent_run PRIVATE wintrust crypt32 psapi)

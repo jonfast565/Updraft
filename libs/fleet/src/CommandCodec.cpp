@@ -113,6 +113,10 @@ const ActionName kActions[] =
         CommandAction::Manage,
         "manage"
     },
+    {
+        CommandAction::Files,
+        "files"
+    },
 };
 
 template <typename Valid>
@@ -315,54 +319,6 @@ bool CommandCodec::readJob(const Json& o, Command* c, std::string* why)
     return true;
 }
 
-// The "desktop" object of a desktop command, and likewise "macro", "terminal" and "manage", each
-// required there and refused elsewhere. Who asks is never in it: that is whose signature it has.
-bool CommandCodec::readDesktop(const Json& o, Command* c, std::string* why)
-{
-    const bool desktop = c->action == CommandAction::Desktop;
-    const bool macro = c->action == CommandAction::Macro;
-    const bool terminal = c->action == CommandAction::Terminal;
-    const bool manage = c->action == CommandAction::Manage;
-
-    if (o.contains("desktop") != desktop)
-    {
-        return ScriptReader::refuse(why, desktop ? "desktop needs its grant" : "desktop belongs to the desktop action");
-    }
-
-    if (o.contains("macro") != macro)
-    {
-        return ScriptReader::refuse(why, macro ? "macro needs its steps" : "macro belongs to the macro action");
-    }
-
-    if (o.contains("terminal") != terminal)
-    {
-        return ScriptReader::refuse(why,
-                                    terminal ? "terminal needs its grant" : "terminal belongs to the terminal action");
-    }
-
-    if (o.contains("manage") != manage)
-    {
-        return ScriptReader::refuse(why, manage ? "manage needs its grant" : "manage belongs to the manage action");
-    }
-
-    if (!desktop && !macro && !terminal && !manage)
-    {
-        return true;
-    }
-
-    if (manage)
-    {
-        return ManageGrant::read(o["manage"], &c->manage, why);
-    }
-
-    if (terminal)
-    {
-        return TerminalGrant::read(o["terminal"], &c->terminal, why);
-    }
-
-    return desktop ? DesktopGrant::read(o["desktop"], &c->desktop, why) : Macro::read(o["macro"], &c->macro, why);
-}
-
 Json CommandCodec::fetchJson(const Fetch& f)
 {
     Json json;
@@ -402,7 +358,12 @@ bool CommandCodec::readParts(const Json& o, Command* c, std::string* why)
            readPart(o, "wake", "wake needs its hardware addresses", A::Wake, &C::wake, c, why) &&
            readPart(o, "message", "message needs a title and a text", A::Message, &C::message, c, why) &&
            readPart(o, "local_account", "local-account needs an account and what to do with it", A::LocalAccount,
-                    &C::localAccount, c, why);
+                    &C::localAccount, c, why) &&
+           readPart(o, "desktop", "desktop needs its grant", A::Desktop, &C::desktop, c, why) &&
+           readPart(o, "macro", "macro needs its steps", A::Macro, &C::macro, c, why) &&
+           readPart(o, "terminal", "terminal needs its grant", A::Terminal, &C::terminal, c, why) &&
+           readPart(o, "manage", "manage needs its grant", A::Manage, &C::manage, c, why) &&
+           readPart(o, "files", "files needs its grant", A::Files, &C::files, c, why);
 }
 
 bool CommandCodec::readAction(const Json& o, Command* c, std::string* why)
@@ -420,7 +381,7 @@ bool CommandCodec::readAction(const Json& o, Command* c, std::string* why)
     c->overrideWindow = o["override_window"].asBool(false);
 
     if (!readLicense(o, c, why) || !ScriptReader::read(o, c, why) || !FetchReader::read(o, c, why) ||
-        !readParts(o, c, why) || !readSchedule(o, c, why) || !readDesktop(o, c, why))
+        !readParts(o, c, why) || !readSchedule(o, c, why))
     {
         return false;
     }
@@ -573,6 +534,11 @@ void CommandCodec::setPayload(const Command& c, Json* json)
     if (c.action == CommandAction::Manage)
     {
         json->set("manage", ManageGrant::toJson(c.manage));
+    }
+
+    if (c.action == CommandAction::Files)
+    {
+        json->set("files", FilesGrant::toJson(c.files));
     }
 
     if (c.action == CommandAction::Macro)

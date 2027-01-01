@@ -104,6 +104,10 @@ An install or rollback that somebody asks for never waits for the window, a paus
 | `terminal.shell` **P** | the account's | |
 | `manage.enabled`, `manage.control` | off | [services, processes and the log](manage.md): look; start and stop, too |
 | `manage.max_minutes` | 60 | |
+| `files.enabled`, `files.change` **P** | off | [the files of this machine](files.md): look and get; send, copy, move and delete, too |
+| `files.folders` **P** | none | only what is in these folders; none: all disks |
+| `files.at_once` | 4 | operations with files beside each other, 1 to 16 |
+| `files.max_minutes`, `files.max_gib` | 60, 16 | the longest session; the largest operation |
 
 ## Software and system packages
 

@@ -375,6 +375,41 @@ public:
     }
 
     // Every page is always there, in the order of the old clients' tabs; one with nothing to show says why.
+    void operationsWithFiles()
+    {
+        Agent service;
+        const QByteArray one =
+            R"j({"command":"files:12","kind":"files","state":"running","action":"send","name":"report.pdf","more":3,"by":"Anna","away":false,"progress":0.3,"bytes":12582912,"total":41943040,"speed":3145728,"remaining":9,"can":["stop","pause"]})j";
+        const QByteArray two =
+            R"j({"command":"files:13","kind":"files","state":"queued","action":"delete","name":"old <b>logs</b>","more":0,"by":"Anna","away":false,"progress":-0.001,"can":["stop","pause"]})j";
+
+        service.answers["work"] = R"({"work":[)" + one.toStdString() + "," + two.toStdString() + "]}";
+
+        QSettings settings(m_dir.filePath("o.ini"), QSettings::IniFormat);
+        ui::QtAgentClient agent({ service.name() });
+        ui::TrayController tray(&agent, &settings);
+        ui::AgentWindow win(&agent, tray.notifier());
+
+        win.show();
+        agent.start();
+        UPDRAFT_TRY(win.desk()->updates()->rowCount() == 6, 5000);
+        win.desk()->updates()->select("files:12");
+
+        ui::ProductPage* page = win.desk()->page();
+
+        UPDRAFT_COMPARE(page->name(), QStringLiteral("Receiving report.pdf and 3 more from Anna"));
+        UPDRAFT_COMPARE(page->line(), QStringLiteral("12.0 MiB of 40.0 MiB, 3.00 MiB a second, about 0:09 left"));
+        UPDRAFT_COMPARE(page->progress(), 0.3);
+        UPDRAFT_COMPARE(page->overall(), 0.15);
+        UPDRAFT_COMPARE(page->overallLine(), QStringLiteral("All operations: 2"));
+        REQUIRE((page->canStop() && page->canPause()));
+        UPDRAFT_COMPARE(QuickLook::unnamed(win.window()), QString());
+        QuickLook::snapBoth(win.window(), "files-at-work");
+        win.desk()->updates()->select("files:13");
+        UPDRAFT_COMPARE(page->name(), QStringLiteral("Deleting old <b>logs</b> for Anna"));
+        REQUIRE(page->progress() < 0);
+    }
+
     void pagesOfEveryAgent()
     {
         Agent service(false); // no software to choose and no self-service: the agent opens no line for them
@@ -920,6 +955,7 @@ UPDRAFT_CASE(TstAgentLooks, coloursAreChosenAndKept)
 UPDRAFT_CASE(TstAgentLooks, film)
 UPDRAFT_CASE(TstAgentLooks, thisComputersHealth)
 UPDRAFT_CASE(TstAgentLooks, scriptsThatAreScheduled)
+UPDRAFT_CASE(TstAgentLooks, operationsWithFiles)
 UPDRAFT_CASE(TstAgentLooks, pagesOfEveryAgent)
 UPDRAFT_CASE(TstAgentLooks, onesOwnPrograms)
 UPDRAFT_CASE(TstAgentLooks, askingForHelp)

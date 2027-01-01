@@ -25,6 +25,8 @@ std::string SessionBroker::start(const fleet::Command& c, const fleet::ApprovedB
     if (why.empty())
     {
         forget();
+        m_id = c.id;
+        m_who = who;
         why = open(c);
     }
 
@@ -34,8 +36,6 @@ std::string SessionBroker::start(const fleet::Command& c, const fleet::ApprovedB
         return why;
     }
 
-    m_id = c.id;
-    m_who = who;
     return {};
 }
 

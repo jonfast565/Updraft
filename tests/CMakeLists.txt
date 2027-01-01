@@ -362,6 +362,7 @@ updraft_add_test(tst_fuzz_terminal SOURCES fuzz/TstFuzzTerminal.cpp LIBS Updraft
 updraft_add_test(tst_file_tasks SOURCES files/TstFileTasks.cpp files/Ground.h files/Pipe.h files/In.cpp files/Pipe.cpp files/PipeOut.cpp LIBS Updraft::files)
 updraft_add_test(tst_file_queue SOURCES files/TstFileQueue.cpp files/Ground.h files/Pipe.h files/In.cpp files/Pipe.cpp files/PipeOut.cpp LIBS Updraft::files)
 updraft_add_test(tst_file_session SOURCES files/TstFileSession.cpp files/FileRig.h files/Ground.h LIBS Updraft::file_session Updraft::desk_net Updraft::desk_relay updraft_testsupport)
+updraft_add_test(tst_files_broker SOURCES files/TstFilesBroker.cpp files/FilesAgentRig.h files/FileRig.h files/Ground.h LIBS Updraft::agent Updraft::file_session Updraft::desk_net Updraft::desk_relay updraft_testsupport)
 updraft_add_test(tst_fuzz_files SOURCES fuzz/TstFuzzFiles.cpp LIBS Updraft::files)
 updraft_add_test(tst_manage SOURCES manage/TstManage.cpp manage/FakeMachine.h manage/Rig.h manage/World.h LIBS Updraft::manage Updraft::desk_net Updraft::desk_relay updraft_testsupport)
 updraft_add_test(tst_manage_broker SOURCES manage/AgentRig.cpp manage/TstManageBroker.cpp manage/FakeMachine.h manage/Rig.h manage/World.h LIBS Updraft::manage Updraft::agent Updraft::desk_net Updraft::desk_relay updraft_testsupport)

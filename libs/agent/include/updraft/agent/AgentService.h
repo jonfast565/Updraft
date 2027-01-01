@@ -2,7 +2,7 @@
 // | File:        AgentService.h                                                                      |
 // | Description: Facade: an AgentEngine plus its IPC endpoint.                                       |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent/AgentEngine.h"
@@ -25,7 +25,8 @@ namespace updraft::agent
 
 // Facade: an AgentEngine plus its IPC endpoint. This is what updraftd (and the tray app's embedded mode) hosts.
 //   methods: status, listProducts, history, jobs, checkNow, pause, resume, install, rollback, approve,
-//            launchInstaller, skip, cancel, setChannel, work, stopWork, pauseWork, resumeWork
+//            launchInstaller, skip, cancel, setChannel, work, stopWork, pauseWork, resumeWork, stopFile, pauseFile,
+//            resumeFile
 //   events : every AgentEngine event (jobProgress, jobFinished, stateChanged, policyUpdated, log)
 class UPDRAFT_AGENT_EXPORT AgentService
 {
@@ -78,6 +79,8 @@ private:
 
     static ipc::Reply setChannel(AgentService& self, const base::Json& p);
     static ipc::Reply controlWork(AgentService& self, const base::Json& p, fleet::JobControl::Op op);
+    static ipc::Reply controlFile(AgentService& self, const base::Json& p,
+                                  fleet::JobControl::Op op); // the same, for whoever sits at this computer
 
     void openDesk();
     void openRestart();

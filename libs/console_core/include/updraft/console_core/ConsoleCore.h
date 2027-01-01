@@ -3,7 +3,7 @@
 // | Description: The console without its window: who is signed in, whose approval counts, what waits |
 // |              for a second one, and its notices.                                                  |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/console_core/Export.h"
@@ -122,6 +122,11 @@ public:
     void openManage(const QString& machine, const QString& name)
     {
         openSession(fleet::CommandAction::Manage, machine, name);
+    }
+
+    void openFiles(const QString& machine, const QString& name)
+    {
+        openSession(fleet::CommandAction::Files, machine, name);
     }
 
     using OpenSession = std::function<void(fleet::CommandAction kind, const QString& machine, const QString& name)>;

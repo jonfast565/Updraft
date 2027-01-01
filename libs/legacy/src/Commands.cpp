@@ -56,7 +56,7 @@ fleet::Abilities Commands::abilities() const
          {
              CommandAction::Fetch, CommandAction::Netboot, CommandAction::Packages, CommandAction::Vm,
              CommandAction::Macro, CommandAction::Terminal, CommandAction::Restart, CommandAction::Wake,
-             CommandAction::LocalAccount, CommandAction::Manage
+             CommandAction::LocalAccount, CommandAction::Manage, CommandAction::Files
          })
     {
         out.lack(a, Why::OldSystem);

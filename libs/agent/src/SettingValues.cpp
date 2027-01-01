@@ -389,6 +389,48 @@ const std::map<std::string, Read>& table()
             }
         },
         {
+            "files.enabled",
+            [](const C& c) -> Json
+            {
+                return c.files.enabled;
+            }
+        },
+        {
+            "files.change",
+            [](const C& c) -> Json
+            {
+                return c.files.change;
+            }
+        },
+        {
+            "files.folders",
+            [](const C& c) -> Json
+            {
+                return texts(c.files.folders);
+            }
+        },
+        {
+            "files.at_once",
+            [](const C& c) -> Json
+            {
+                return c.files.atOnce;
+            }
+        },
+        {
+            "files.max_minutes",
+            [](const C& c) -> Json
+            {
+                return c.files.maxMinutes;
+            }
+        },
+        {
+            "files.max_gib",
+            [](const C& c) -> Json
+            {
+                return c.files.maxGib;
+            }
+        },
+        {
             "desktop.enabled",
             [](const C& c) -> Json
             {

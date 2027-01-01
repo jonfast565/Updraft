@@ -16,6 +16,7 @@
 #include "updraft/agent/TaskRunner.h"
 #include "updraft/agent/WakeSender.h"
 #include "updraft/agent_run/CommandReports.h"
+#include "updraft/agent_run/MachineFiles.h"
 #include "updraft/agent_sessions/LiveSessions.h"
 #include "updraft/agent_work/NetbootDesk.h"
 #include "updraft/agent_work/PackageDesk.h"
@@ -39,6 +40,7 @@ struct RunningParts
     std::unique_ptr<NetbootDesk> netboot;    // the boot server role
     std::unique_ptr<PackageDesk> packages;   // the packages of the operating system
     std::unique_ptr<VmDesk> vms;             // virtual machines
+    std::unique_ptr<MachineFiles> files;     // file operations, while the owner's files setting is on
     std::unique_ptr<LiveSessions> sessions;  // screen, terminal and tools, live
     std::unique_ptr<MachineReports> reports; // facts about this machine
     std::unique_ptr<AccountKeeper> accountKeeper;

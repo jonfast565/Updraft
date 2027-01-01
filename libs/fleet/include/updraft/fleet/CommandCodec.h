@@ -3,7 +3,7 @@
 // | Description: Writes commands as compact JSON and reads them back, with a size limit for each     |
 // |              action.                                                                             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet/Command.h"
@@ -51,7 +51,6 @@ private:
     static bool readParts(const base::Json& o, Command* c, std::string* why);
     static bool readSchedule(const base::Json& o, Command* c, std::string* why);
     static bool readJob(const base::Json& o, Command* c, std::string* why);
-    static bool readDesktop(const base::Json& o, Command* c, std::string* why);
     static base::Json fetchJson(const Fetch& f);
     static void setPayload(const Command& c, base::Json* json);
     static void setTargets(const Command& c, base::Json* json);

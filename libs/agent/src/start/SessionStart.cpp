@@ -14,7 +14,7 @@ namespace updraft::agent
 {
 
 void SessionStart::start(const PartContext& c, std::unique_ptr<LiveSessions>& part, TrustKeeper& trust,
-                         const RelayConnector& relay, const manage::Machine::Make& machine)
+                         const RelayConnector& relay, const manage::Machine::Make& machine, MachineFiles* files)
 {
     LiveSessions::Host host;
 
@@ -53,7 +53,7 @@ void SessionStart::start(const PartContext& c, std::unique_ptr<LiveSessions>& pa
         c.voice.log(level, {}, text);
     };
 
-    part = std::make_unique<LiveSessions>(c.config, c.link.identity(), c.scheduler, *c.told, relay, machine,
+    part = std::make_unique<LiveSessions>(c.config, c.link.identity(), c.scheduler, *c.told, relay, machine, files,
                                           std::move(host));
 
     part->begin();

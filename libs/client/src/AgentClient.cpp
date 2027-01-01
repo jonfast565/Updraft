@@ -52,28 +52,12 @@ void AgentClient::cancel(std::int64_t job)
 
 void AgentClient::controlWork(const std::string& op, std::int64_t job, const std::string& command)
 {
-    static const std::map<std::string, std::string> methods
-    {
-        {
-            "stop",
-            "stopWork"
-        },
-        {
-            "pause",
-            "pauseWork"
-        },
-        {
-            "resume",
-            "resumeWork"
-        }
-    };
-
-    const auto it = methods.find(op);
-
-    if (it == methods.end())
+    if (op != "stop" && op != "pause" && op != "resume")
     {
         return;
     }
+
+    const std::string method = op + (command.starts_with("files:") ? "File" : "Work");
 
     Json object = Json::Object();
 
@@ -114,7 +98,7 @@ void AgentClient::controlWork(const std::string& op, std::int64_t job, const std
         }
     };
 
-    m_ipc->call(it->second, object, std::move(body));
+    m_ipc->call(method, object, std::move(body));
 }
 
 void AgentClient::setChannel(const std::string& product, const std::string& channel)

@@ -10,6 +10,7 @@
 #include "updraft/agent_run/CommandReports.h"
 #include "updraft/agent_sessions/DeskBroker.h"
 #include "updraft/agent_sessions/Export.h"
+#include "updraft/agent_sessions/FilesBroker.h"
 #include "updraft/agent_sessions/ManageBroker.h"
 #include "updraft/agent_sessions/TerminalBroker.h"
 #include "updraft/base/Json.h"
@@ -46,13 +47,15 @@ public:
     };
 
     LiveSessions(const AgentConfig& config, const MachineIdentity& identity, io::Scheduler& scheduler,
-                 CommandReports& reports, RelayConnector relay, manage::Machine::Make machine, Host host);
+                 CommandReports& reports, RelayConnector relay, manage::Machine::Make machine, MachineFiles* files,
+                 Host host); // `files`: null while the owner's setting is off; outlives this
 
     void begin();
     // "" when it is under way, else why not
     std::string startDesk(const fleet::Command& command, const std::string& envelope, const fleet::ApprovedBy& by);
     std::string startTerminal(const fleet::Command& command, const fleet::ApprovedBy& by);
     std::string startManage(const fleet::Command& command, const fleet::ApprovedBy& by);
+    std::string startFiles(const fleet::Command& command, const fleet::ApprovedBy& by);
 
     bool active() const;                  // somebody is in one
     void take(const base::Json& tickets); // {session: pass}, from the server's answer
@@ -63,9 +66,10 @@ public:
 private:
     void startDeskBroker();
     SessionAccess access();
-    SessionBroker::Host hostFor(const std::string& kind); // "terminal", "manage"
+    SessionBroker::Host hostFor(const std::string& kind); // "terminal", "manage", "files"
     void startTerminalBroker();
     void startManageBroker();
+    void startFilesBroker();
     std::string ticketFor(const std::string& session) const;
 
     static constexpr std::size_t kMaxTickets = 64;
@@ -76,11 +80,13 @@ private:
     CommandReports& m_reports;
     RelayConnector m_relay;
     manage::Machine::Make m_machine;
+    MachineFiles* m_files;
     Host m_host;
     std::map<std::string, std::string> m_tickets; // session -> its pass for the relay
     std::unique_ptr<DeskBroker> m_desk;
     std::unique_ptr<TerminalBroker> m_terminal;
     std::unique_ptr<ManageBroker> m_manage;
+    std::unique_ptr<FilesBroker> m_filesBroker;
 };
 
 } // namespace updraft::agent

@@ -3,7 +3,7 @@
 // | Description: What the agent is doing (its `work` list and the progress of the running install),  |
 // |              in words, and what may be asked of it.                                              |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/ui/Export.h"
@@ -22,6 +22,17 @@ class UPDRAFT_UI_EXPORT WorkWords
 {
     Q_DECLARE_TR_FUNCTIONS(updraft::ui::WorkWords)
 public:
+    // All the operations with files there are now.
+    struct Files
+    {
+        int count = 0;
+        int running = 0;
+        double progress = -1; // 0..1
+    };
+
+    static Files files(const QJsonArray& work);
+    static QString filesLine(const QJsonObject& work); // of one: "12 MiB of 40 MiB, 3 MiB a second, about 0:09 left"
+
     static bool held(const QJsonObject& work) { return work.value(u"state").toString() == u"paused"; }
 
     static bool allows(const QJsonObject& work, const QString& op); // op = stop | pause | resume
@@ -40,6 +51,11 @@ public:
     static bool stopped(const QJsonObject& job); // it ended because somebody stopped it, which is no failure
     static QString answerText(const QString& op, const QString& error,
                               bool pending); // the agent's answer, for the user
+
+private:
+    static QString action(const QJsonObject& work) { return work.value(u"action").toString(); }
+
+    static QString describeFiles(const QJsonObject& work); // "Receiving report.pdf and 3 more from Anna"
 };
 
 } // namespace updraft::ui

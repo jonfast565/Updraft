@@ -161,6 +161,13 @@ const std::vector<Rights::Entry>& Rights::table()
             false,
             true
         },
+        {
+            A::Files,
+            true,
+            false,
+            false,
+            true
+        },
     };
 
     return kTable;

@@ -127,7 +127,7 @@ void HostSession::begin()
     m_line.setLive();
     m_summary.started = true;
     m_live = true;
-    m_events.live(); // whoever lets the queue work knows the courier before anybody wants to travel
+    m_events.live(m_courier); // whoever lets the queue work knows the courier before anybody wants to travel
     m_talk->welcome();
 
     const auto identity = [this]

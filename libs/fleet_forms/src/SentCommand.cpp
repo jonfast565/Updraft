@@ -126,6 +126,10 @@ const QHash<QString, SentCommand::Words>& SentCommand::words()
             { "Services and logs", {} }
         },
         {
+            "files",
+            { "Files", {} }
+        },
+        {
             "macro",
             { "Macro %1", "subject" }
         },

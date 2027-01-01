@@ -7,6 +7,7 @@
 #pragma once
 #include "fleet/FleetSide.h"
 #include "Rounds.h"
+#include "start/RunningParts.h"
 #include "updraft/agent/Catalogue.h"
 #include "updraft/agent/PolicyHost.h"
 #include "updraft/agent/SoftwareDesk.h"
@@ -33,6 +34,7 @@ public:
         SoftwareDesk& software;
         FleetSide& fleet;
         Rounds& rounds;
+        const RunningParts& parts;
         const std::unique_ptr<InstallDesk>& installs;
     };
 
@@ -57,6 +59,11 @@ public:
     {
         m_around.fleet.nearby().share();
         m_around.fleet.link().trustChanged();
+
+        if (m_around.parts.files)
+        {
+            m_around.parts.files->trustChanged();
+        }
     }
 
     void catalogueTaken() override

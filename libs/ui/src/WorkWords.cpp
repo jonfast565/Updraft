@@ -26,6 +26,12 @@ QString WorkWords::stopConsequence(const QJsonObject& work)
         return tr("What the script has already done stays as it is.");
     }
 
+    if (kind == u"files")
+    {
+        return action(work) == u"delete" ? tr("What is already deleted stays deleted.")
+                                         : tr("What is already done stays as it is.");
+    }
+
     if (kind == u"fetch" || phase == u"download" || phase == u"resolve")
     {
         return tr("Nothing has been installed yet.");
@@ -175,6 +181,11 @@ QString WorkWords::describe(const QJsonObject& w)
         return tr("Download from the fleet");
     }
 
+    if (kind == u"files")
+    {
+        return describeFiles(w);
+    }
+
     static const std::map<QString, const char*> actions
     {
         {
@@ -225,6 +236,11 @@ QString WorkWords::stateText(const QJsonObject& w)
         }
     };
 
+    if (w.value(u"away").toBool() && !held(w))
+    {
+        return tr("Waiting for %1's console").arg(w.value(u"by").toString());
+    }
+
     const auto it = states.find(w.value(u"state").toString());
     QString text = it == states.end() ? w.value(u"state").toString() : tr(it->second);
 
@@ -234,6 +250,102 @@ QString WorkWords::stateText(const QJsonObject& w)
     }
 
     return text;
+}
+
+QString WorkWords::describeFiles(const QJsonObject& w)
+{
+    static const std::map<QString, const char*> words
+    {
+        {
+            QStringLiteral("get"),
+            "Sending %1 to %2"
+        },
+        {
+            QStringLiteral("send"),
+            "Receiving %1 from %2"
+        },
+        {
+            QStringLiteral("copy"),
+            "Copying %1 for %2"
+        },
+        {
+            QStringLiteral("move"),
+            "Moving %1 for %2"
+        },
+        {
+            QStringLiteral("make-folder"),
+            "Making the folder %1 for %2"
+        },
+        {
+            QStringLiteral("rename"),
+            "Renaming %1 for %2"
+        },
+        {
+            QStringLiteral("delete"),
+            "Deleting %1 for %2"
+        }
+    };
+
+    const auto it = words.find(action(w));
+    const int more = w.value(u"more").toInt();
+    const QString name = w.value(u"name").toString();
+    const QString what = more > 0 ? tr("%1 and %2 more").arg(name).arg(more) : name;
+
+    // both at once: a name may have "%2" in it
+    return tr(it == words.end() ? "Working on %1 for %2" : it->second).arg(what, w.value(u"by").toString());
+}
+
+QString WorkWords::filesLine(const QJsonObject& w)
+{
+    QStringList parts;
+    const double total = w.value(u"total").toDouble();
+    const double items = w.value(u"of_items").toDouble();
+
+    if (w.value(u"progress").toDouble(-1) < 0)
+    {
+        return stateText(w);
+    }
+
+    if (total > 0)
+    {
+        parts << tr("%1 of %2").arg(QtText::bytesIec(w.value(u"bytes").toDouble()), QtText::bytesIec(total));
+    }
+    else if (items > 0)
+    {
+        parts << tr("%1 of %2").arg(w.value(u"items").toInteger()).arg(w.value(u"of_items").toInteger());
+    }
+
+    if (const double speed = w.value(u"speed").toDouble(); speed > 0 && total > 0 && !held(w))
+    {
+        parts << tr("%1 a second").arg(QtText::bytesIec(speed));
+    }
+
+    if (const double left = w.value(u"remaining").toDouble(-1); left >= 1)
+    {
+        parts << tr("about %1 left").arg(QString::fromStdString(base::ProgressText::duration(left)));
+    }
+
+    return parts.join(QStringLiteral(", "));
+}
+
+WorkWords::Files WorkWords::files(const QJsonArray& work)
+{
+    Files all;
+    double sum = 0;
+
+    for (const QJsonValue& v : work)
+    {
+        const QJsonObject w = v.toObject();
+        if (w.value(u"kind").toString() == u"files")
+        {
+            ++all.count;
+            all.running += w.value(u"state").toString() == u"running" ? 1 : 0;
+            sum += std::clamp(w.value(u"progress").toDouble(), 0.0, 1.0);
+        }
+    }
+
+    all.progress = all.count ? sum / all.count : -1;
+    return all;
 }
 
 bool WorkWords::stopped(const QJsonObject& job)

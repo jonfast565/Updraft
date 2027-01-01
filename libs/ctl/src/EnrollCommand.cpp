@@ -324,7 +324,8 @@ void EnrollCommand::switchedOff(Json* o)
 {
     for (const char* what :
     {
-        "scripts", "downloads", "collect", "os_updates", "vms", "desktop", "terminal", "manage", "restart", "netboot"
+        "scripts", "downloads", "collect", "os_updates", "vms", "desktop", "terminal", "manage", "files", "restart",
+        "netboot"
     })
     {
         o->set(what, Json().set("enabled", false));

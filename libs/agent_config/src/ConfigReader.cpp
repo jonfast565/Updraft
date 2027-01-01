@@ -14,6 +14,7 @@
 #include "updraft/fleet/AccountChange.h"
 #include "updraft/fleet/Collect.h"
 #include "updraft/fleet/DesktopGrant.h"
+#include "updraft/fleet/FilesGrant.h"
 #include "updraft/fleet/ManageGrant.h"
 #include "updraft/fleet/Script.h"
 #include "updraft/fleet/TerminalGrant.h"
@@ -43,9 +44,10 @@ std::optional<AgentConfig> ConfigReader::read(std::string* error)
         &ConfigReader::scope, &ConfigReader::source, &ConfigReader::report, &ConfigReader::external,
         &ConfigReader::scripts, &ConfigReader::downloads, &ConfigReader::collect, &ConfigReader::wake,
         &ConfigReader::osPackages, &ConfigReader::osUpdates, &ConfigReader::vms, &ConfigReader::desktop,
-        &ConfigReader::terminal, &ConfigReader::manage, &ConfigReader::log, &ConfigReader::netboot,
-        &ConfigReader::nearby, &ConfigReader::policy, &ConfigReader::tuning, &ConfigReader::schedules,
-        &ConfigReader::restart, &ConfigReader::network, &ConfigReader::selfUpdate, &ConfigReader::products
+        &ConfigReader::terminal, &ConfigReader::manage, &ConfigReader::files, &ConfigReader::log,
+        &ConfigReader::netboot, &ConfigReader::nearby, &ConfigReader::policy, &ConfigReader::tuning,
+        &ConfigReader::schedules, &ConfigReader::restart, &ConfigReader::network, &ConfigReader::selfUpdate,
+        &ConfigReader::products
     };
 
     for (const auto step : steps)
@@ -635,6 +637,40 @@ bool ConfigReader::manage()
 
     return (otherManage.maxMinutes >= 1 && otherManage.maxMinutes <= fleet::ManageGrant::kMaxMinutes) ||
            fail("manage.max_minutes must be 1 or more");
+}
+
+bool ConfigReader::files()
+{
+    const base::Json& o = m_o["files"];
+    FilesConfig& files = m_c.files;
+    files.enabled = Value::flag(o["enabled"], false);
+    files.change = Value::flag(o["change"], false);
+    files.folders = Value::strings(o["folders"]);
+    files.atOnce = Value::whole(o["at_once"], files.atOnce);
+    files.maxMinutes = Value::whole(o["max_minutes"], files.maxMinutes);
+    files.maxGib = Value::whole(o["max_gib"], files.maxGib);
+
+    // a list that says nothing would open all disks
+    const bool listed =
+        !o.contains("folders") || (o["folders"].isArray() && o["folders"].size() == files.folders.size());
+    if (!listed || files.folders.size() > FilesConfig::kMostFolders ||
+        !std::ranges::all_of(files.folders, &base::Fs::isAbsolute))
+    {
+        return fail("files.folders: at most 64 absolute paths");
+    }
+
+    if (files.atOnce < 1 || files.atOnce > FilesConfig::kMostAtOnce)
+    {
+        return fail("files.at_once must be 1 to 16");
+    }
+
+    if (files.maxGib < 1 || files.maxGib > FilesConfig::kMostGib)
+    {
+        return fail("files.max_gib must be 1 to 1024");
+    }
+
+    return (files.maxMinutes >= 1 && files.maxMinutes <= fleet::FilesGrant::kMaxMinutes) ||
+           fail("files.max_minutes must be 1 or more");
 }
 
 bool ConfigReader::selfService(const base::Json& o)

@@ -284,6 +284,11 @@ bool ProductPage::canChange() const
 
 double ProductPage::progress() const
 {
+    if (isFiles())
+    {
+        return m_work.value(u"progress").toDouble(-1);
+    }
+
     const QJsonObject progress = m_agent->progress();
 
     if (!working() || progress.isEmpty() || m_work.value(u"job").toInt(-1) != progress.value(u"job").toInt(-2))
@@ -296,12 +301,24 @@ double ProductPage::progress() const
 
 double ProductPage::overall() const
 {
+    if (isFiles())
+    {
+        const WorkWords::Files all = WorkWords::files(m_agent->work());
+
+        return all.count > 1 ? all.progress : -1;
+    }
+
     return m_work.value(u"kind").toString() == u"install" ? WorkWords::overall(m_agent->progress())
                                                           : -1; // also for one that waits its turn
 }
 
 QString ProductPage::overallLine() const
 {
+    if (isFiles())
+    {
+        return overall() < 0 ? QString() : tr("All operations: %1").arg(WorkWords::files(m_agent->work()).count);
+    }
+
     return overall() < 0 ? QString() : WorkWords::overallLine(m_agent->progress());
 }
 
@@ -310,6 +327,11 @@ QString ProductPage::line() const
     if (!working())
     {
         return {};
+    }
+
+    if (isFiles())
+    {
+        return progress() < 0 ? QString() : WorkWords::filesLine(m_work);
     }
 
     if (progress() < 0)

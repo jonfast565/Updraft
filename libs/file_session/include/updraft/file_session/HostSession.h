@@ -51,7 +51,7 @@ public:
     // on the session's threads
     struct Events
     {
-        std::function<void()> live;
+        std::function<void(const std::shared_ptr<files::Courier>&)> live;
         std::function<void()> wake;                // something a transfer waits for may be there
         std::function<void(const Summary&)> ended; // once, unless the session is destroyed first
     };

@@ -6,6 +6,7 @@
 #include "AccountStart.h"
 #include "BundleStart.h"
 #include "FetchStart.h"
+#include "FilesStart.h"
 #include "MessageStart.h"
 #include "NetbootStart.h"
 #include "PackageStart.h"
@@ -70,6 +71,7 @@ void PartStarter::end()
     m_parts.adminTerms.reset();
     m_parts.accountKeeper.reset();
     m_parts.sessions.reset();
+    m_parts.files.reset();
     m_parts.bundles.reset();
     m_parts.scripts.reset();
 }
@@ -84,7 +86,9 @@ void PartStarter::start()
     PackageStart::start(m_context, m_parts.packages, m_around.access.packageTools, m_around.software,
                         m_around.catalogue, m_around.policy, m_around.releases);
     VmStart::start(m_context, m_parts.vms, m_parts.reports);
-    SessionStart::start(m_context, m_parts.sessions, m_around.trust, m_around.access.relay, m_around.access.machine);
+    FilesStart::start(m_context, m_parts.files, m_around.trust);
+    SessionStart::start(m_context, m_parts.sessions, m_around.trust, m_around.access.relay, m_around.access.machine,
+                        m_parts.files.get());
     RestartStart::start(m_context, m_parts.restarts, m_around.access.restarter);
     TaskStart::start(m_context, m_parts.tasks, m_around.trust, m_parts.scripts);
     MessageStart::start(m_context, m_parts.messages);

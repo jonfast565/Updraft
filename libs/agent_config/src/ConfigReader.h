@@ -2,7 +2,7 @@
 // | File:        ConfigReader.h                                                                      |
 // | Description: The parser, one section per method.                                                 |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent_config/AgentConfig.h"
@@ -70,6 +70,7 @@ private:
     }
 
     bool manage();
+    bool files();
 
     bool selfService(const base::Json& o);
 

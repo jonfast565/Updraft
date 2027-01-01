@@ -176,17 +176,12 @@ UpdatesModel::Row UpdatesModel::row(const ProductView& p) const
 
 UpdatesModel::Row UpdatesModel::row(const QJsonObject& work)
 {
+    const double progress = work.value(u"progress").toDouble(-1);
     return
     {
-        WorkWords::key(work),
-        WorkWords::describe(work),
-        WorkWords::stateText(work),
-        {},
-        Group::Working,
-        WorkWords::held(work) ? Tone::Warning : Tone::Accent,
-        -1,
-        false,
-        false
+        WorkWords::key(work), WorkWords::describe(work), WorkWords::stateText(work),
+        progress < 0 ? QString() : QStringLiteral("%1%").arg(int(progress * 100)), Group::Working,
+        WorkWords::held(work) ? Tone::Warning : Tone::Accent, progress, false, false
     };
 }
 

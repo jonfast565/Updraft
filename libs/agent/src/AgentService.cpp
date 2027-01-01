@@ -1,5 +1,8 @@
 #include "updraft/agent/AgentService.h"
 
+#include "updraft/agent_run/MachineFiles.h"
+#include "updraft/agent_sessions/ConsoleUser.h"
+
 #include "updraft/agent/WorkControl.h"
 
 #include "updraft/agent/SoftwarePortal.h"
@@ -139,6 +142,12 @@ std::string AgentService::authorize(const std::string& method, const ipc::Peer& 
     }
 
     if (peer.known && (peer.admin || peer.sameUser))
+    {
+        return {};
+    }
+
+    // they are told of what is done with the files here, and can stop it
+    if (method.ends_with("File") && ConsoleUser::is(peer))
     {
         return {};
     }
@@ -461,6 +470,27 @@ const std::map<std::string, AgentService::Method>& AgentService::methods()
             }
         },
         {
+            "stopFile",
+            [](AgentService& s, const Json& p)
+            {
+                return controlFile(s, p, fleet::JobControl::Op::Stop);
+            }
+        },
+        {
+            "pauseFile",
+            [](AgentService& s, const Json& p)
+            {
+                return controlFile(s, p, fleet::JobControl::Op::Pause);
+            }
+        },
+        {
+            "resumeFile",
+            [](AgentService& s, const Json& p)
+            {
+                return controlFile(s, p, fleet::JobControl::Op::Resume);
+            }
+        },
+        {
             "work",
             [](AgentService& s, const Json&)
             {
@@ -527,6 +557,12 @@ Reply AgentService::controlWork(AgentService& s, const Json& p, fleet::JobContro
     }
 
     return Reply::ok(single("pending", Json(answer.pending)));
+}
+
+Reply AgentService::controlFile(AgentService& s, const Json& p, fleet::JobControl::Op op)
+{
+    return arg(p, "command").starts_with(MachineFiles::kWork) ? controlWork(s, p, op)
+                                                              : Reply::fail("only for operations with files");
 }
 
 Reply AgentService::setChannel(AgentService& s, const Json& p)

@@ -411,6 +411,14 @@ std::string DoctorCommand::setting(const std::string& code)
             "manage.control"
         },
         {
+            "files-off",
+            "files.enabled"
+        },
+        {
+            "files-change-off",
+            "files.change"
+        },
+        {
             "vendor-off",
             "external_installers.enabled"
         },

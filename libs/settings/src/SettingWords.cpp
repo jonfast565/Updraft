@@ -182,6 +182,30 @@ const std::map<std::string, Named>& names()
             { "Services and logs", "Longest session (min)" }
         },
         {
+            "files.enabled",
+            { "Files", "Look and get" }
+        },
+        {
+            "files.change",
+            { "Files", "Send, move and delete" }
+        },
+        {
+            "files.folders",
+            { "Files", "Only these folders" }
+        },
+        {
+            "files.at_once",
+            { "Files", "Operations at once" }
+        },
+        {
+            "files.max_minutes",
+            { "Files", "Longest session (min)" }
+        },
+        {
+            "files.max_gib",
+            { "Files", "Largest operation (GiB)" }
+        },
+        {
             "desktop.enabled",
             { "Remote desktop", "Allowed" }
         },

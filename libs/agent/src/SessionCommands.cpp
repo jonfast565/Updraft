@@ -22,6 +22,11 @@ std::string SessionCommands::start(const CommandOrder& order)
         return m_sessions ? m_sessions->startManage(order.command, order.by) : "manage-off";
     }
 
+    if (order.command.action == fleet::CommandAction::Files)
+    {
+        return m_sessions ? m_sessions->startFiles(order.command, order.by) : "files-off";
+    }
+
     return m_sessions ? m_sessions->startDesk(order.command, order.envelope, order.by) : "desktop-off";
 }
 

@@ -324,7 +324,7 @@ void CommandSender::sendCommand(const fleet::Command& given, const keys::KeyRef&
 bool CommandSender::hasResults(const fleet::Command& c)
 {
     using A = fleet::CommandAction;
-    static const QSet<A> others{ A::Job, A::Terminal, A::Desktop, A::Manage, A::Wake };
+    static const QSet<A> others{ A::Job, A::Terminal, A::Desktop, A::Manage, A::Files, A::Wake };
 
     return !others.contains(c.action);
 }

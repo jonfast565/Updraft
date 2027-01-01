@@ -247,7 +247,7 @@ public:
     std::unique_ptr<file_session::HostSession> h;
     std::unique_ptr<file_session::ViewerSession> v;
 
-private:
+protected:
     void startHost()
     {
         file_session::HostSession::Options options;
@@ -262,11 +262,11 @@ private:
 
         file_session::HostSession::Events events;
 
-        events.live = [this]
+        events.live = [this](const std::shared_ptr<Courier>& theirs)
         {
             const auto key = [&]
             {
-                courier = h->courier();
+                courier = theirs;
             };
 
             set(key);

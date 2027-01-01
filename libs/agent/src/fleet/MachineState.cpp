@@ -258,6 +258,7 @@ fleet::Abilities MachineState::lacks() const
     if (!m_context.relay)
     {
         out.lack(CommandAction::Manage, Why::System);
+        out.lack(CommandAction::Files, Why::System);
     }
 
     if (os == base::Os::Linux && !os_packages::PackageManagers::detect(m_context.config.osPackages.manager))
