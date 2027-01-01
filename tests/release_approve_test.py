@@ -14,6 +14,7 @@ import tempfile
 SOURCE = pathlib.Path(__file__).resolve().parents[1]
 CTL = pathlib.Path(sys.argv[1]).resolve()
 VERSION = "1.2.3"
+OLD = ("windows9x-x86", "windowsnt-x86", "macos9-ppc", "macos9-m68k", "macosx-x86", "riscos-arm")
 GH = """#!/bin/sh
 # What approve.sh wants of GitHub: `gh release upload TAG --repo R --clobber FILES`
 echo "$@" >> "$GH_LOG"
@@ -86,6 +87,10 @@ class Place:
                     (to / f"{product}-{VERSION}-{system}.dmg").write_bytes(b"image" * 100)
                     continue
                 self.package(product, system, to / f"{product}-{VERSION}-{system}.upkg")
+        (self.out / "old-systems").mkdir()
+        for system in OLD:
+            self.package("updraft", system, self.out / f"old-systems/updraft-{VERSION}-{system}.upkg")
+        (self.out / f"windows-x64/Updraft-{VERSION}-windows-2000-to-8.1.msi").write_bytes(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"y" * 500)
         (self.out / f"windows-x64/Updraft-{VERSION}-windows-x64.msi").write_bytes(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"x" * 500)
         (self.out / f"linux-x64/updraft-agent_{VERSION}_amd64.deb").write_bytes(b"!<arch>\n" + b"x" * 500)
         (self.out / "SHA256SUMS").write_text("".join(f"{'0' * 64}  {f.name}\n" for f in sorted(self.out.rglob("*")) if f.is_file()))
@@ -121,10 +126,18 @@ def main():
         assert code and "nothing was approved" in said, said
         assert place.git("rev-parse", "origin/updates") == before and not (place.at / "gh.log").exists()
 
+        one = place.out / f"old-systems/updraft-{VERSION}-riscos-arm.upkg"
+        kept = one.read_bytes()
+        one.unlink()   # those computers would stay old, and nobody would know
+        code, said = place.approve(ok=False)
+        assert code and "riscos-arm would stay old" in said, said
+        assert place.git("rev-parse", "origin/updates") == before and not (place.at / "gh.log").exists()
+        one.write_bytes(kept)
+
         place.approve()
         manifests = place.out / "manifests"
         agent = json.loads((manifests / "updraft.manifest.json").read_text())
-        assert {a["platform"] for a in agent["artifacts"]} == {"linux-x64", "linux-x64-deb", "windows-x64", "windows-x64-msi", "macos-arm64"}, agent
+        assert {a["platform"] for a in agent["artifacts"]} == {"linux-x64", "linux-x64-deb", "windows-x64", "windows-x64-msi", "macos-arm64", "windowsnt-x86-msi", *OLD}, agent
         fleet = json.loads((manifests / "updraft-fleet.manifest.json").read_text())
         assert {a["platform"] for a in fleet["artifacts"]} == {"linux-x64", "windows-x64", "macos-arm64"}, fleet
         assert "updraft-fleet.manifest.json.sig" in (place.at / "gh.log").read_text()

@@ -97,7 +97,15 @@ public:
     void aCodeWithoutTheRootSaysSo()
     {
         FindBench bench;
-        const auto code = *EnrollCode::parse(bench.code(), nullptr); // as consoles made them before 0.41
+        const auto code = *EnrollCode::from(Crypto::randomBytes(EnrollCode::kHalf), bench.sam);
+        const auto made = bench.post("/admin/enrollment/codes", // as consoles made them before 0.41
+                                     base::Json()
+                                         .set("hash", code.hash())
+                                         .set("uses", 1)
+                                         .set("until", Time::toIso(Time::now() + std::chrono::hours(24))));
+
+        REQUIRE_MESSAGE(made.status == 200, made.text);
+
         const auto papers = bench.papers(bench.local(bench.s->server().port()), code.hash());
 
         REQUIRE(papers);
