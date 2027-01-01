@@ -1,43 +1,43 @@
 {
-    "expires": "2027-04-01T11:09:46Z",
+    "expires": "2027-04-01T23:24:19Z",
     "products": {
         "updraft": {
             "channels": {
                 "stable": {
-                    "previous": "0.40.3",
+                    "previous": "0.43.0",
                     "rollout_pct": 100,
-                    "version": "0.43.0"
+                    "version": "0.44.0"
                 }
             }
         },
         "updraft-fleet": {
             "channels": {
                 "stable": {
-                    "previous": "0.40.3",
+                    "previous": "0.43.0",
                     "rollout_pct": 100,
-                    "version": "0.43.0"
+                    "version": "0.44.0"
                 }
             }
         },
         "updraft-fleet-server": {
             "channels": {
                 "stable": {
-                    "previous": "0.40.3",
+                    "previous": "0.43.0",
                     "rollout_pct": 100,
-                    "version": "0.43.0"
+                    "version": "0.44.0"
                 }
             }
         },
         "updraft-window": {
             "channels": {
                 "stable": {
-                    "previous": "0.40.3",
+                    "previous": "0.43.0",
                     "rollout_pct": 100,
-                    "version": "0.43.0"
+                    "version": "0.44.0"
                 }
             }
         }
     },
-    "serial": 24,
+    "serial": 28,
     "valid_days": 90
 }
