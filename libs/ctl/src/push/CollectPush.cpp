@@ -27,7 +27,7 @@ updraft::fleet::BuiltCommand CollectPush::build(const Frame& frame) const
 
 void CollectPush::sayNext(const std::string& id, const Frame& frame, std::ostream& say) const
 {
-    say << "then save them: updraftctl fleet files --server " << server() << " --command " << id << " --machine "
+    say << "then save them: updraftctl fleet files --server " << shownServer() << " --command " << id << " --machine "
         << oneMachine(frame.target) << (updraft::keys::ApprovalKey::available({}) ? "" : " --key FILE")
         << " --out FILE.tar\n";
 }

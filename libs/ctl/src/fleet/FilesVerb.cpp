@@ -2,6 +2,7 @@
 
 #include "BundleCommand.h"
 #include "fleet/FleetApi.h"
+#include "fleet/ParcelFiles.h"
 
 #include <string>
 
@@ -12,5 +13,14 @@ int FilesVerb::run() const
         return FleetApi::call(m_p.value("server"), FleetApi::tokenFor(m_p.value("server")), "GET", path, {}, why);
     };
 
-    return BundleCommand::save(m_p, fetch);
+    if (!m_p.isSet("command"))
+    {
+        return BundleCommand::save(m_p, fetch); // it says what is missing
+    }
+
+    std::string why;
+    const auto parcels = m_admin.call("GET", "/admin/files/" + m_p.value("command"), {}, &why);
+
+    return parcels && (*parcels)["parcels"].size() > 0 ? ParcelFiles(m_p, m_admin).save((*parcels)["parcels"])
+                                                       : BundleCommand::save(m_p, fetch);
 }

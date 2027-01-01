@@ -1,6 +1,7 @@
 #include "updraft/session_ui/DiskWords.h"
 
 #include "updraft/base/ProgressText.h"
+#include "updraft/files/CodeWords.h"
 #include "updraft/files/Names.h"
 #include "updraft/model/ApproverLabel.h"
 #include "updraft/qt_convert/QtText.h"
@@ -35,139 +36,9 @@ QString DiskWords::shown(const std::string& text)
 
 QString DiskWords::reason(const QString& code)
 {
-    static const QHash<QString, QString> words
-    {
-        {
-            "files-off",
-            tr("The machine's owner has not allowed it (files.enabled in its agent's settings).")
-        },
-        {
-            "files-change-off",
-            tr("The machine's owner allows looking and getting only (files.change in its agent's settings).")
-        },
-        {
-            "cosign",
-            tr("The machine's owner wants two people to approve some commands, so one person may only look and get.")
-        },
-        {
-            "gone",
-            tr("It is no longer there.")
-        },
-        {
-            "exists",
-            tr("There is one with that name already.")
-        },
-        {
-            "permission",
-            tr("The system doesn't let the agent do that.")
-        },
-        {
-            "link",
-            tr("The way there leads over a link, and links are not followed.")
-        },
-        {
-            "special",
-            tr("It is a device or something like it, not a file.")
-        },
-        {
-            "volume",
-            tr("That isn't done across two disks, or to a whole disk.")
-        },
-        {
-            "full",
-            tr("There is no room for it.")
-        },
-        {
-            "not-empty",
-            tr("The folder is not empty.")
-        },
-        {
-            "not-folder",
-            tr("It is not a folder.")
-        },
-        {
-            "failed",
-            tr("The system refused it.")
-        },
-        {
-            "in-use",
-            tr("Something on the machine is using it.")
-        },
-        {
-            "name",
-            tr("The machine's system doesn't allow that name.")
-        },
-        {
-            "own",
-            tr("It belongs to Updraft itself.")
-        },
-        {
-            "not-listed",
-            tr("The machine's owner allows only certain folders.")
-        },
-        {
-            "system-folder",
-            tr("The system needs this folder.")
-        },
-        {
-            "path",
-            tr("That is not a path on this machine.")
-        },
-        {
-            "into-itself",
-            tr("A folder can't go into itself.")
-        },
-        {
-            "same",
-            tr("It is there already.")
-        },
-        {
-            "size",
-            tr("It is larger than the machine's owner allows.")
-        },
-        {
-            "disk",
-            tr("The disk could not be read or written.")
-        },
-        {
-            "hash",
-            tr("It did not arrive as it was sent.")
-        },
-        {
-            "protocol",
-            tr("The two sides did not understand each other.")
-        },
-        {
-            "too-many",
-            tr("Those are too many at once.")
-        },
-        {
-            "links-left",
-            tr("Links in it were left out.")
-        },
-        {
-            "away",
-            tr("Nobody came back for it.")
-        },
-        {
-            "unknown",
-            tr("This computer no longer knows about it.")
-        },
-        {
-            "removed",
-            tr("It was removed.")
-        },
-        {
-            "over",
-            tr("It is over already.")
-        },
-        {
-            "more",
-            tr("There is more than is shown.")
-        }
-    };
+    const std::string words = files::CodeWords::of(code.toStdString());
 
-    return words.value(code, code);
+    return words.empty() ? code : QString::fromStdString(words);
 }
 
 QString DiskWords::place(const std::string& place)

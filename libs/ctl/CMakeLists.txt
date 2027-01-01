@@ -23,6 +23,7 @@ add_library(updraft_ctl STATIC
   src/fleet/AuditVerb.cpp
   src/fleet/ComplianceVerb.cpp
   src/fleet/ExampleFiles.cpp
+  src/fleet/FileQueueVerb.cpp
   src/fleet/FilesVerb.cpp
   src/fleet/FleetApi.cpp
   src/fleet/FleetVerb.cpp
@@ -32,12 +33,14 @@ add_library(updraft_ctl STATIC
   src/fleet/NetbootCommand.cpp
   src/fleet/OutputFollower.cpp
   src/fleet/OutputVerb.cpp
+  src/fleet/ParcelFiles.cpp
   src/fleet/PushVerb.cpp
   src/fleet/RunsVerb.cpp
   src/fleet/StatusVerb.cpp
   src/fleet/VmCommand.cpp
   src/push/AccountPush.cpp
   src/push/CollectPush.cpp
+  src/push/FileJobPush.cpp
   src/push/FetchPush.cpp
   src/push/GuardedPush.cpp
   src/push/JobPush.cpp
@@ -196,6 +199,8 @@ target_link_libraries(updraft_ctl PUBLIC
   Updraft::fleet_client
   Updraft::fleet_find
   Updraft::fleet_setup
+  Updraft::file_post
+  Updraft::files
   Updraft::installers
   Updraft::packager
   Updraft::agent

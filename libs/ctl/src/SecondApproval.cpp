@@ -173,6 +173,16 @@ bool SecondApproval::openScript(CommandReview* r, std::string* why) const
 {
     for (const std::string& key : updraft::keys::ApprovalKey::opening(m_opt.keyFile, why))
     {
+        if (r->command().action == CommandAction::FileJob)
+        {
+            if (auto job = updraft::sealed_script::ScriptSealer::openFileJob(r->command(), key, why))
+            {
+                return r->setFileJob(std::move(*job)), true;
+            }
+
+            continue;
+        }
+
         if (const auto script = updraft::sealed_script::ScriptSealer::open(r->command(), key, why))
         {
             return r->setScript(*script), true;
@@ -234,7 +244,7 @@ int SecondApproval::approve() const
 
     if (found->scriptUnread() && !openScript(&*found, &why))
     {
-        return fail("its script can't be read, so it can't be approved: " + why);
+        return fail("what it does can't be read, so it can't be approved: " + why);
     }
 
     print(*found);

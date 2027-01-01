@@ -290,17 +290,17 @@ T.ApplicationWindow {
                 least: 220
                 most: Math.max(220, work.width - places.width - 380)
             }
-            DiskQueueView {
+            TransfersView {
                 id: lower
                 anchors.bottom: parent.bottom
                 width: parent.width
                 height: depth.size
-                desk: win.desk
+                board: win.desk.queue
             }
             UGrip {
                 id: depth
                 keptAs: "files.queue"
-                about: qsTr("Height of the operations")
+                about: qsTr("Height of the transfers")
                 flat: true
                 after: true
                 at: lower.y

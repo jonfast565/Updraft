@@ -81,6 +81,26 @@ Json FileQueueStore::queue(const std::string& machine) const
         .set("sealed", row->text(3));
 }
 
+Json FileQueueStore::queues(const std::string& since) const
+{
+    Json out = Json::Array{};
+
+    const auto rows =
+        m_db.query("SELECT machine, received, open, thousandths FROM machine_files WHERE open > 0 OR received >= ? "
+                   "ORDER BY machine",
+                   { since });
+    for (const updraft::db::Row& row : rows ? *rows : updraft::db::Rows{})
+    {
+        out.push(Json()
+                     .set("machine", row.text(0))
+                     .set("received", row.text(1))
+                     .set("open", row.integer(2))
+                     .set("thousandths", row.integer(3)));
+    }
+
+    return out;
+}
+
 std::map<std::string, Json> FileQueueStore::progress(const std::string& command) const
 {
     std::map<std::string, Json> out;

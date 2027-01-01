@@ -26,6 +26,7 @@
 //   POST   /admin/files {"name", "size"}                 -> {"have": chunks}; the same one again goes on
 //   PUT    /admin/files/<name>/<chunk>                   whole chunks from there on -> {"have"}; 409: from there
 //   instead DELETE /admin/files/<name>                           gives up, before a command names it
+//   GET    /admin/files/queue                            -> {"machines": [{machine, received, open, thousandths}]}
 //   GET    /admin/files/queue/<machine>                  -> {"received", "open", "thousandths", "sealed"}
 //   GET    /admin/files/<command>                        -> {"parcels": [{machine, size, have, ready, letter}]}
 //   GET    /admin/files/<command>/<machine>/<chunk>/<count>   the bytes of these chunks

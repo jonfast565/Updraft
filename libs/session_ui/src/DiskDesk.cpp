@@ -155,7 +155,7 @@ DiskDesk::DiskDesk(ConsoleCore* core, const QString& machine, const QString& mac
 
     const auto ask = [this](const Listed& one)
     {
-        DiskQueue::Here here;
+        TransferBoard::Here here;
 
         if (!one.mine || !one.command.empty() || (one.kind != Kind::Get && one.kind != Kind::Send))
         {
@@ -176,6 +176,13 @@ DiskDesk::DiskDesk(ConsoleCore* core, const QString& machine, const QString& mac
     };
 
     m_queue.setHere(ask);
+
+    const auto onAsked = [this](const QString&, const Listed& one, int what)
+    {
+        this->onAsked(one, what);
+    };
+
+    connect(&m_queue, &TransferBoard::asked, this, onAsked);
 
     m_tick.setInterval(1000);
     m_again.setInterval(300);
@@ -397,7 +404,14 @@ void DiskDesk::onWelcome(const files::Messages::Welcome& w)
     m_ends = QDateTime::currentMSecsSinceEpoch() + std::int64_t(w.seconds) * 1000;
     m_welcome = w;
     m_live = true;
-    m_queue.setMayAlter(w.change);
+
+    TransferBoard::Machine mine;
+
+    mine.id = machine();
+    mine.name = machineName();
+    mine.mayAlter = w.change;
+
+    m_queue.put({ mine });
     go({});
     m_tick.start();
     say({}, 1);
@@ -476,7 +490,7 @@ void DiskDesk::onPresent(const files::Messages::Present& present)
 void DiskDesk::onRows(const std::vector<Listed>& rows, bool all)
 {
     const std::string here = m_folder.path().toStdString();
-    for (const Listed& one : m_queue.told(rows, all))
+    for (const Listed& one : m_queue.told(machine(), rows, all))
     {
         const bool from = one.kind != Kind::Send && Names::folderOf(one.path) == here;
         const bool to = one.to == here;
@@ -784,34 +798,25 @@ void DiskDesk::askRename()
     }
 }
 
-void DiskDesk::alter(const QString& operation, Change change)
+void DiskDesk::onAsked(const Listed& one, int what)
 {
-    if (const Listed* one = m_queue.find(operation); one && m_live)
+    if (what == TransferBoard::ShowPlace)
     {
-        m_session->alter(one->number, change);
+        return showPlace(one.number);
+    }
+
+    if (m_live)
+    {
+        m_session->alter(one.number, what == TransferBoard::Pause    ? Change::Pause
+                                     : what == TransferBoard::Resume ? Change::Resume
+                                                                     : Change::Remove);
     }
 }
 
-void DiskDesk::pause(const QString& operation)
-{
-    alter(operation, Change::Pause);
-}
-
-void DiskDesk::resume(const QString& operation)
-{
-    alter(operation, Change::Resume);
-}
-
-void DiskDesk::remove(const QString& operation)
-{
-    alter(operation, Change::Remove);
-}
-
 // Its folder with it marked. It came from another computer, so it is never opened from here.
-void DiskDesk::showPlace(const QString& operation)
+void DiskDesk::showPlace(std::uint64_t operation)
 {
-    const Listed* one = m_queue.find(operation);
-    const std::vector<std::string> places = one ? m_transfers.places(one->number) : std::vector<std::string>();
+    const std::vector<std::string> places = m_transfers.places(operation);
 
     if (places.empty())
     {

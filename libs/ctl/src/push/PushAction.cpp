@@ -11,7 +11,7 @@ bool PushAction::wrong(const std::string& why)
     return false;
 }
 
-std::string PushAction::server() const
+std::string PushAction::shownServer() const
 {
     return updraft::base::Text::shellQuote(m_p.value("server"));
 }

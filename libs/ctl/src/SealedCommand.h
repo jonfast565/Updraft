@@ -1,9 +1,9 @@
 // +--------------------------------------------------------------------------------------------------+
 // | File:        SealedCommand.h                                                                     |
-// | Description: Scripts, which the fleet server can't read: who can be sent one, and their output   |
-// |              opened again.                                                                       |
+// | Description: Scripts and operations with files, which the fleet server can't read: who can be    |
+// |              sent one, and their output opened again.                                            |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/CommandLine.h"
@@ -19,7 +19,8 @@
 #include <string>
 #include <vector>
 
-// Scripts, which the fleet server can't read: who can be sent one, and their output opened again.
+// Scripts and operations with files, which the fleet server can't read: who can be sent one, and their output opened
+// again.
 class SealedCommand
 {
 public:

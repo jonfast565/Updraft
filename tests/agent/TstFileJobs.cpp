@@ -3,6 +3,7 @@
 #include "FileJobRig.h"
 
 #include "updraft/files/Listed.h"
+#include "updraft/model/KeyFingerprint.h"
 
 #include <filesystem>
 
@@ -184,7 +185,82 @@ public:
         UPDRAFT_COMPARE(rig.text("b.txt"), std::string("(none)"));
     }
 
+    // The same as a person does it in a terminal.
+    void updraftctlSendsAndGets()
+    {
+        const test::TempDir place;
+        FileJobRig rig(place);
+        auto engine = started(rig);
+        const std::string mine = place.filePath("mine");
+        const std::string large = text(5 * 1024 * 1024 + 3);
+
+        REQUIRE(Fs::makeDirs(mine + "/docs/empty"));
+        REQUIRE(Fs::writeFileAtomic(mine + "/docs/large.bin", large));
+        REQUIRE(Fs::writeFileAtomic(mine + "/a.txt", "hello"));
+
+        const auto vouched = rig.ctl(
+            { "vouch", rig.me, "--fingerprint", KeyFingerprint::of(test::TestMachines::keyOf(rig.server, rig.me)) });
+
+        REQUIRE_MESSAGE(vouched.first == 0, vouched.second);
+
+        const auto sent = rig.ctl(
+        {
+            "push", "--action", "file-job", "--send", mine + "/docs", "--send", mine + "/a.txt", "--to", rig.folder,
+            "--machine", rig.me
+        });
+
+        REQUIRE_MESSAGE(sent.first == 0, sent.second);
+        REQUIRE(rig.over(*engine, idIn(sent.second)));
+        UPDRAFT_COMPARE(rig.outcome(idIn(sent.second)), std::string("applied/"));
+        REQUIRE(rig.text("docs/large.bin") == large);
+        UPDRAFT_COMPARE(rig.text("a.txt"), std::string("hello"));
+        REQUIRE(Fs::existsAny(rig.folder + "/docs/empty"));
+
+        const auto got =
+            rig.ctl({ "push", "--action", "file-job", "--get", rig.folder + "/docs", "--machine", rig.me });
+
+        REQUIRE_MESSAGE(got.first == 0, got.second);
+        REQUIRE(rig.over(*engine, idIn(got.second)));
+
+        const std::string here = place.filePath("here");
+        const auto saved = rig.ctl({ "files", "--command", idIn(got.second), "--out", here });
+
+        REQUIRE_MESSAGE(saved.first == 0, saved.second);
+
+        const std::string folder = saved.second.substr(0, saved.second.find('\n'));
+
+        REQUIRE_MESSAGE(Fs::readFile(folder + "/docs/large.bin", 1 << 26).value_or("") == large, saved.second);
+
+        const auto listed = [&]
+        {
+            const auto queue = rig.ctl({ "file-queue", "--machine", rig.me });
+
+            return base::Text::contains(queue.second, "done     ") && base::Text::contains(queue.second, "get ") &&
+                   base::Text::contains(queue.second, rig.folder + "/docs");
+        };
+
+        REQUIRE(rig.until(*engine, listed));
+
+        const auto nothing = rig.ctl(
+            { "push", "--action", "file-job", "--send", mine + "/gone", "--to", rig.folder, "--machine", rig.me });
+
+        REQUIRE(nothing.first == 2);
+
+        const auto two =
+            rig.ctl({ "push", "--action", "file-job", "--get", "/a", "--delete", "/b", "--machine", rig.me });
+
+        REQUIRE(two.first == 2);
+    }
+
 private:
+    static std::string idIn(const std::string& said) // "queued cmd-... (serial"
+    {
+        const std::size_t at = said.find("queued ");
+
+        REQUIRE_MESSAGE(at != std::string::npos, said);
+        return said.substr(at + 7, said.find(' ', at + 7) - at - 7);
+    }
+
     static std::string text(std::size_t size)
     {
         std::string out;
@@ -219,3 +295,4 @@ UPDRAFT_CASE(TstFileJobs, filesComeBack)
 UPDRAFT_CASE(TstFileJobs, whatNeedsNoFilesIsDoneHere)
 UPDRAFT_CASE(TstFileJobs, theOwnerDecides)
 UPDRAFT_CASE(TstFileJobs, aJobOutlivesARestart)
+UPDRAFT_CASE(TstFileJobs, updraftctlSendsAndGets)

@@ -153,10 +153,21 @@ void DiskOrders::getAll(const std::vector<std::string>& paths)
     {
         Operation op;
         op.kind = Kind::Get;
-        op.paths = paths;
         op.replace = replace;
 
-        m_host.add(op, { QDir::fromNativeSeparators(folder).toStdString() });
+        const std::string to = QDir::fromNativeSeparators(folder).toStdString();
+
+        for (const std::string& path : paths.size() <= kApart ? paths : std::vector<std::string>())
+        {
+            op.paths = { path };
+            m_host.add(op, { to });
+        }
+
+        if (paths.size() > kApart)
+        {
+            op.paths = paths;
+            m_host.add(op, { to });
+        }
     };
 
     askToReplace(there, tr("That folder"), go);
@@ -210,34 +221,46 @@ void DiskOrders::send(const QStringList& files)
         return;
     }
 
-    Operation op;
-    op.kind = Kind::Send;
-    op.to = m_host.folder().path().toStdString();
+    std::vector<Operation> ops;
+    std::vector<std::vector<std::string>> mine;
+    std::vector<std::string> names;
 
-    std::vector<std::string> mine;
     bool whole = true; // without folders it is known how much it is
-
     for (const QString& file : files)
     {
         const QFileInfo info(QDir::cleanPath(QDir::fromNativeSeparators(file)));
 
-        op.paths.push_back(info.fileName().normalized(QString::NormalizationForm_C).toStdString());
-        mine.push_back(info.absoluteFilePath().toStdString());
-        op.bytes += info.isFile() ? std::uint64_t(info.size()) : 0;
+        if (ops.empty() || std::size_t(files.size()) <= kApart)
+        {
+            ops.emplace_back();
+            ops.back().kind = Kind::Send;
+            ops.back().to = m_host.folder().path().toStdString();
+            mine.emplace_back();
+            whole = true;
+        }
+
+        Operation& op = ops.back();
+
+        names.push_back(info.fileName().normalized(QString::NormalizationForm_C).toStdString());
+        op.paths.push_back(names.back());
+        mine.back().push_back(info.absoluteFilePath().toStdString());
         whole = whole && info.isFile();
+        op.bytes = whole ? op.bytes + std::uint64_t(info.size()) : 0;
     }
 
-    op.bytes = whole ? op.bytes : 0;
-
-    const auto go = [this, op, mine](bool replace)
+    const auto go = [this, ops, mine](bool replace)
     {
-        Operation mineToo = op;
-        mineToo.replace = replace;
+        for (std::size_t i = 0; i < ops.size(); ++i)
+        {
+            Operation op = ops[i];
 
-        m_host.add(mineToo, mine);
+            op.replace = replace;
+
+            m_host.add(op, mine[i]);
+        }
     };
 
-    unlessThere(op.paths, go);
+    unlessThere(names, go);
 }
 
 // How much it is, is counted first: that is what the question is about.

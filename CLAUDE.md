@@ -140,6 +140,8 @@ telemetry and compliance and pushes signed commands through `updraftfleetd`.
 - Lines: each part ends with one, none begins with one, and it goes from edge to edge.
 - One main action per view. What cannot be undone asks first, names its verb on the button, and has Cancel as default.
 - Every list has four states: loading, empty, no match, failed.
+- **One display for one machine and for many** (decided by the owner): what shows something of machines is one view on one model, grouped by machine, and where only some of them matter it is the same view limited to those.
+  Never a second display for a single machine, or for "many". What happens at the same time is shown at the same time, with a bar for each and one for the machine.
 - Nothing wide or lossy on one click: no target is preselected, and an action says how many machines it reaches.
 - A disabled control says why beside it. A label ends in "…" exactly when a click asks something first. State is never colour alone.
 

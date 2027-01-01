@@ -3,6 +3,7 @@
 #include "push/AccountPush.h"
 #include "push/CollectPush.h"
 #include "push/FetchPush.h"
+#include "push/FileJobPush.h"
 #include "push/JobPush.h"
 #include "push/MacroPush.h"
 #include "push/MessagePush.h"
@@ -40,6 +41,10 @@ std::unique_ptr<PushAction> PushActions::of(updraft::fleet::CommandAction action
         {
             CommandAction::Fetch,
             &PushActions::make<FetchPush>
+        },
+        {
+            CommandAction::FileJob,
+            &PushActions::make<FileJobPush>
         },
         {
             CommandAction::Netboot,

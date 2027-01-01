@@ -385,6 +385,13 @@ const std::vector<Endpoint>& EndpointTable::all()
         },
         {
             "GET",
+            "/admin/files/queue",
+            Access::Viewer,
+            Proof::Shown,
+            kLook
+        },
+        {
+            "GET",
             "/admin/files/queue/*",
             Access::Operator,
             Proof::Machine,

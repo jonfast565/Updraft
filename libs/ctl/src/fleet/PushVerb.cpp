@@ -36,7 +36,7 @@ int PushVerb::run() const
     if (!action)
     {
         std::cerr
-            << "error: --action must be install, rollback, uninstall, check-now, pause, resume, run-script, fetch, netboot, packages, vm, job, macro, restart, collect, wake, message or local-account\n";
+            << "error: --action must be install, rollback, uninstall, check-now, pause, resume, run-script, fetch, netboot, packages, vm, job, macro, restart, collect, file-job, wake, message or local-account\n";
         return kUsage;
     }
 
@@ -210,7 +210,7 @@ updraft::fleet::BuiltCommand PushVerb::build(const PushAction& content, const Wa
     return way.sealed ? way.sealed->seal(std::move(clear), way.key.key, *way.trust, m_p.isSet("leave-out")) : clear;
 }
 
-int PushVerb::buildAndSend(const PushAction& content, Way* way) const
+int PushVerb::buildAndSend(PushAction& content, Way* way) const
 {
     std::string why;
     const auto existing = m_admin.call("GET", "/admin/commands", {}, &why);
@@ -267,7 +267,23 @@ int PushVerb::buildAndSend(const PushAction& content, Way* way) const
         return kUsage;
     }
 
-    return way->needsTwo ? pushFirst(built, way->key.key) : send(content, *way, *built.command);
+    if (why = content.bring(); !why.empty())
+    {
+        return fail(why);
+    }
+
+    built = build(content, *way, last);
+
+    const int rc = !built.command  ? fail(built.error)
+                   : way->needsTwo ? pushFirst(built, way->key.key)
+                                   : send(content, *way, *built.command);
+
+    if (rc != kOk)
+    {
+        content.takeBack(); // does nothing once a command names it
+    }
+
+    return rc;
 }
 
 int PushVerb::send(const PushAction& content, const Way& way, const updraft::fleet::Command& command) const

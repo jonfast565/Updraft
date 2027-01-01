@@ -119,8 +119,15 @@ public:
         REQUIRE(rig.c->click("get"));
         UPDRAFT_TRY(Fs::readFile(rig.here("got/logs/two.log"), 100).value_or("") == "22", 10000);
         UPDRAFT_TRY(Fs::readFile(rig.here("got/report.pdf"), 1 << 20).value_or("").size() == 300'000, 10000);
-        UPDRAFT_TRY(desk->queue()->rows()->count() == 1 && desk->queue()->rows()->rows()[0]["here"].toBool(), 10000);
-        UPDRAFT_COMPARE(desk->queue()->rows()->rows()[0]["title"].toString(), QString("Get logs and 1 more"));
+
+        // each has an operation, and a bar, of its own below the machine
+        const auto isAt = [&](qsizetype i)
+        {
+            return desk->queue()->rows()->rows().size() == 3 && desk->queue()->rows()->rows()[i]["here"].toBool();
+        };
+
+        UPDRAFT_TRY(isAt(1) && isAt(2), 10000);
+        UPDRAFT_COMPARE(desk->queue()->rows()->rows()[0]["depth"].toInt(), 0);
         UPDRAFT_COMPARE(QuickLook::unnamed(window), QString());
         QuickLook::snapBoth(window, "files-2-folder");
 
@@ -128,7 +135,7 @@ public:
         REQUIRE(rig.c->click("get"));
         QuickLook::snapBoth(window, "files-3-replace");
         rig.c->answer(false);
-        UPDRAFT_COMPARE(desk->queue()->rows()->count(), 1);
+        UPDRAFT_COMPARE(desk->queue()->rows()->count(), 3);
 
         // and from it
         rig.toSend = { QString::fromStdString(rig.here("letter.txt")) };

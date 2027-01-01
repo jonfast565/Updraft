@@ -106,43 +106,13 @@ UList {
         lead: Row {
             leftPadding: row.depth * 12
             spacing: 6
-            Item {
+            TreeSign {
                 objectName: "sign-" + row.key
-                width: 15
-                height: 20
                 visible: !view.finds
                 anchors.verticalCenter: parent.verticalCenter
-                Rectangle {
-                    visible: row.isBranch
-                    anchors.centerIn: parent
-                    width: 11
-                    height: 11
-                    color: over.hovered ? Theme.hover : Theme.page
-                    border.width: 1
-                    border.color: Theme.edge
-                    Rectangle {
-                        anchors.centerIn: parent
-                        width: 5
-                        height: 1
-                        color: Theme.ink
-                    }
-                    Rectangle {
-                        visible: row.sign === DiskTree.Plus
-                        anchors.centerIn: parent
-                        width: 1
-                        height: 5
-                        color: Theme.ink
-                    }
-                }
-                HoverHandler {
-                    id: over
-                }
-                MouseArea {
-                    enabled: row.isBranch
-                    anchors.fill: parent
-                    anchors.margins: -3
-                    onClicked: view.tree.toggle(row.key)
-                }
+                shown: row.isBranch
+                plus: row.sign === DiskTree.Plus
+                onToggled: view.tree.toggle(row.key)
             }
             UIcon {
                 anchors.verticalCenter: parent.verticalCenter

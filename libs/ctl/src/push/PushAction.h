@@ -3,7 +3,7 @@
 // | Description: What updraftctl fleet push sends for one action: which options it reads, the        |
 // |              command it makes of them, and what to say about it.                                 |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/CommandLine.h"
@@ -40,6 +40,12 @@ public:
 
     virtual updraft::fleet::BuiltCommand build(const Frame& frame) const = 0;
 
+    // What has to be on the server before the command is, once the person agreed: "" or why it isn't. build() names it
+    // from then on. takeBack(): no command will.
+    virtual std::string bring() { return {}; }
+
+    virtual void takeBack() {}
+
     virtual bool confirmed() const { return true; } // what can't be undone, said by the person
 
     virtual int minutes() const { return 24 * 60; } // how long it is valid when nobody says
@@ -65,7 +71,7 @@ public:
 protected:
     static bool wrong(const std::string& why); // says it, and is false
 
-    std::string server() const; // for a command line that is shown
+    std::string shownServer() const; // for a command line that is shown
 
     const updraft::base::CommandLine& m_p;
 };

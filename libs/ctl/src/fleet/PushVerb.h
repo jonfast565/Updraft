@@ -3,7 +3,7 @@
 // | Description: updraftctl fleet push: finds the machines and the key, has the action's class make  |
 // |              the command, approves and sends it.                                                 |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "fleet/FleetVerb.h"
@@ -52,7 +52,7 @@ private:
     static std::string problem(const PushAction& content, const Way& way);
     int minutesOf(const PushAction& content, const Way& way) const;
     updraft::fleet::BuiltCommand build(const PushAction& content, const Way& way, std::int64_t last) const;
-    int buildAndSend(const PushAction& content, Way* way) const;
+    int buildAndSend(PushAction& content, Way* way) const;
     int send(const PushAction& content, const Way& way, const updraft::fleet::Command& command) const;
     void sayNext(const PushAction& content, const Way& way, const std::string& id, std::ostream& say) const;
     int pushFirst(const updraft::fleet::BuiltCommand& built, const std::string& secretKey) const;

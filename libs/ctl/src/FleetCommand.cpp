@@ -14,6 +14,7 @@
 #include "fleet/ApprovalVerb.h"
 #include "fleet/AuditVerb.h"
 #include "fleet/ComplianceVerb.h"
+#include "fleet/FileQueueVerb.h"
 #include "fleet/FilesVerb.h"
 #include "fleet/FleetApi.h"
 #include "fleet/InstallsVerb.h"
@@ -115,6 +116,11 @@ const char* const kUsageText =
     "       updraftctl fleet push ... --action collect --entry NAME ...      (files the machine's owner listed under that name)\n"
     "       updraftctl fleet push ... --action collect --vm NAME ...         (a picture of what that VM's screen shows)\n"
     "       updraftctl fleet files --server URL --command ID --machine ID --key FILE --out FILE.tar   (what collect sent back)\n"
+    "       updraftctl fleet push ... --action file-job (--send FILE ... --to FOLDER | --get PATH ... | --copy PATH ... --to FOLDER | --move PATH ... --to FOLDER\n"
+    "                                 | --make-folder PATH | --rename PATH --to NAME | --delete PATH ...) [--replace]   (a path may begin with a place: {logs}/app)\n"
+    "       updraftctl fleet files --server URL --command ID [--machine ID ...] [--key FILE] --out FOLDER   (what file-job --get brought, a folder for each machine)\n"
+    "       updraftctl fleet file-queue --server URL --machine ID [--json]   (the operations with files of a machine)\n"
+    "       updraftctl fleet push ... --action job --op stop|pause|resume --operation NUMBER   (one of these)\n"
     "       updraftctl fleet installs --server URL --machine ID [--json]\n"
     "       updraftctl fleet audit --server URL [--after N] [--limit M] [--json]     (the server's own record of admin actions)\n";
 
@@ -138,7 +144,7 @@ CommandLine FleetCommand::options()
         .add(
             {
                 "action", "name",
-                "push: install, rollback, uninstall, check-now, pause, resume, run-script, fetch, netboot, packages, vm, job, macro, restart, collect, wake, message or local-account",
+                "push: install, rollback, uninstall, check-now, pause, resume, run-script, fetch, netboot, packages, vm, job, macro, restart, collect, file-job, wake, message or local-account",
                 ""
             })
         .add({ "version", "x.y.z", "push install: version to install", "" })
@@ -196,13 +202,22 @@ CommandLine FleetCommand::options()
         })
         .add({ "url", "url", "push fetch: where the file is (https, or http to the machine itself)", "" })
         .add({ "entry", "name", "push collect: a name in the machine's collect.entries (repeatable)", "", {}, true })
-        .add({ "out", "file", "files: where to save the archive (.tar)", "" })
+        .add({ "out", "file", "files: where to save the archive (.tar), or the folder for what file-job brought", "" })
         .add(
             {
                 "name", "name",
                 "push fetch: the file name in the machine's downloads folder (default: from the URL); push run-script with --at or --every: what to call it",
                 ""
             })
+        .add({ "send", "path", "push file-job: a file or folder of this computer (repeatable)", "", {}, true })
+        .add({ "get", "path", "push file-job: a file or folder of the machines (repeatable)", "", {}, true })
+        .add({ "copy", "path", "push file-job: what to copy there (repeatable)", "", {}, true })
+        .add({ "move", "path", "push file-job: what to move there (repeatable)", "", {}, true })
+        .add({ "make-folder", "path", "push file-job: a new folder", "", {}, true })
+        .add({ "rename", "path", "push file-job: what gets another name", "", {}, true })
+        .add({ "delete", "path", "push file-job: what to delete for good (repeatable)", "", {}, true })
+        .add({ "to", "folder", "push file-job: the folder on the machines; for --rename the new name", "" })
+        .add({ "replace", "", "push file-job: replace files that are there", "" })
         .add({ "sha256", "hex", "push fetch: the file's SHA-256", "" })
         .add({ "size", "bytes", "push fetch: the file's size", "" })
         .add({ "from-file", "path", "push fetch: a local copy of the file, for its SHA-256 and size", "" })
@@ -253,6 +268,7 @@ CommandLine FleetCommand::options()
             "vm-host", "id", "push: the machine that runs the VM to snapshot first (default: the one --machine)", ""
         })
         .add({ "job", "id", "push job: the id of the command whose work it stops, pauses or resumes", "" })
+        .add({ "operation", "number", "push job: an operation with files, as fleet file-queue shows them", "" })
         .add(
             {
                 "mac",
@@ -501,6 +517,10 @@ const std::map<std::string, FleetCommand::MakeVerb>& FleetCommand::verbs()
         {
             "files",
             &FleetCommand::make<FilesVerb>
+        },
+        {
+            "file-queue",
+            &FleetCommand::make<FileQueueVerb>
         },
         {
             "installs",

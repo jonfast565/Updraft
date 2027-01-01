@@ -7,11 +7,16 @@
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "CommandRig.h"
+#include "support/Answered.h"
+#include "support/CtlSession.h"
 #include "support/Fetch.h"
+#include "support/Process.h"
 #include "support/TempDir.h"
 #include "support/TestMachines.h"
+#include "support/Wait.h"
 #include "TestEngine.h"
 #include "updraft/base/Crypto.h"
+#include "updraft/base/Environment.h"
 #include "updraft/files/Parcel.h"
 #include "updraft/fleet/CommandBuilder.h"
 #include "updraft/fleet/MachineLetter.h"
@@ -33,6 +38,7 @@ struct FileJobRig : CommandRig
           folder(place.filePath("machine")),
           shelf(place.filePath("shelf"))
     {
+        f.fleet.account(f.publisher.id()).may.push_back(Right::kEnroll);
         REQUIRE(init());
         REQUIRE(::updraft::base::Fs::makeDirs(folder));
 
@@ -180,6 +186,44 @@ struct FileJobRig : CommandRig
     {
         return ::updraft::test::Fetch::run(method, "http://127.0.0.1:" + std::to_string(server.port()) + path,
                                            ::updraft::test::TestAdmin::kToken, body);
+    }
+
+    // updraftctl fleet with these arguments, as the person: its exit code and everything it says.
+    std::pair<int, std::string> ctl(std::vector<std::string> args) const
+    {
+        const std::string key = f.root + "/person.key";
+
+        REQUIRE(writeFile(key, Crypto::toBase64(f.keys.secretKey)));
+        ::updraft::test::CtlSession::use(::updraft::test::TestAdmin::kToken);
+
+        ::updraft::base::Environment env = ::updraft::base::Environment::system();
+        ::updraft::test::Process process;
+
+        env.remove("UPDRAFT_APPROVAL_KEY");
+        f.fleet.tell(f.root, &env);
+        process.setProcessEnvironment(env);
+        args.insert(args.begin(), "fleet");
+
+        for (const std::string& x :
+        {
+            std::string("--server"), "http://127.0.0.1:" + std::to_string(server.port()),
+            std::string("--key"), key
+        })
+        {
+            args.push_back(x);
+        }
+
+        const auto call = ::updraft::test::Answered::yes(UPDRAFTCTL_EXE, args);
+
+        process.start(call.program, call.args);
+
+        const auto done = [&]
+        {
+            return process.state() == ::updraft::test::Process::NotRunning;
+        };
+
+        ::updraft::test::Wait::waitFor(done, 60000);
+        return { process.exitCode(), std::string(process.readAllStandardOutput() + process.readAllStandardError()) };
     }
 
     std::string text(const std::string& name) const

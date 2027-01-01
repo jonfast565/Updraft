@@ -12,10 +12,10 @@
 #include "updraft/session_ui/DiskFolder.h"
 #include "updraft/session_ui/DiskInspector.h"
 #include "updraft/session_ui/DiskName.h"
-#include "updraft/session_ui/DiskQueue.h"
 #include "updraft/session_ui/DiskTree.h"
 #include "updraft/session_ui/Export.h"
 #include "updraft/session_ui/SessionDesk.h"
+#include "updraft/session_ui/TransferBoard.h"
 
 #include <QTimer>
 #include <QUrl>
@@ -43,7 +43,7 @@ class UPDRAFT_SESSION_UI_EXPORT DiskDesk : public SessionDesk
     Q_PROPERTY(updraft::fleet_ui::DiskTree* tree READ tree CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::DiskFinder* finder READ finder CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::DiskInspector* inspector READ inspector CONSTANT FINAL)
-    Q_PROPERTY(updraft::fleet_ui::DiskQueue* queue READ queue CONSTANT FINAL)
+    Q_PROPERTY(updraft::fleet_ui::TransferBoard* queue READ queue CONSTANT FINAL)
     Q_PROPERTY(QVariantList places READ places NOTIFY changed FINAL) // {text, path}: where people look
     Q_PROPERTY(QVariantList crumbs READ crumbs NOTIFY changed FINAL) // {text, path}: the way to this folder
     Q_PROPERTY(QString stats READ stats NOTIFY statsChanged FINAL)
@@ -77,7 +77,7 @@ public:
 
     DiskInspector* inspector() { return &m_inspector; }
 
-    DiskQueue* queue() { return &m_queue; }
+    TransferBoard* queue() { return &m_queue; }
 
     QVariantList places() const;
     QVariantList crumbs() const;
@@ -127,10 +127,6 @@ public:
     Q_INVOKABLE void askNewFolder();
     Q_INVOKABLE void askRename();
     Q_INVOKABLE void askDelete();
-    Q_INVOKABLE void pause(const QString& operation);
-    Q_INVOKABLE void resume(const QString& operation);
-    Q_INVOKABLE void remove(const QString& operation);
-    Q_INVOKABLE void showPlace(const QString& operation); // in the file manager of this computer
 
 signals:
     void statsChanged();
@@ -176,14 +172,15 @@ private:
     void say(const QString& text, int tone);
     void look(); // at the chosen one
     void add(const files::Operation& op, const std::vector<std::string>& mine = {});
-    void alter(const QString& operation, Change change);
+    void onAsked(const files::Listed& one, int what);
+    void showPlace(std::uint64_t operation); // in the file manager of this computer
 
     file_session::Transfers m_transfers;
     DiskFolder m_folder;
     DiskTree m_tree;
     DiskFinder m_finder;
     DiskInspector m_inspector;
-    DiskQueue m_queue;
+    TransferBoard m_queue;
     DiskName m_naming;
     std::unique_ptr<Around> m_around;
     std::unique_ptr<DiskMay> m_may;

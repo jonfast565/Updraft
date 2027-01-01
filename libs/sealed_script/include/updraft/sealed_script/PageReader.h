@@ -3,7 +3,7 @@
 // | Description: Opens what the fleet server answers about encrypted scripts, so that everything     |
 // |              which shows output or a script's text reads one shape.                              |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
@@ -76,6 +76,12 @@ public:
 
     base::Json read(const std::string& path, base::Json answer);
     std::optional<fleet::Script> script(const fleet::Command& c) const; // of a command sealed to one of these keys
+
+    // What a machine wrote for the people these keys belong to (fleet::MachineLetter). Nothing and why: "no-key",
+    // "no-proof" when nobody vouched for the machine, "forged".
+    std::optional<std::string> letter(const std::string& about, const std::string& machine, const std::string& base64,
+                                      std::string* why) const;
+    std::optional<fleet::FileJob> fileJob(const fleet::Command& c) const; // likewise
 
     static std::string
     noteName(Note n); // "opened", "unchecked", "no-key", "forged", "missing", "server", "server-part", "unproven"

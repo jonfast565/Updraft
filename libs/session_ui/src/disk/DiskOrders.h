@@ -3,7 +3,7 @@
 // | Description: Makes the operations that a person asks for in the Files window: where from, where  |
 // |              to, and what they are asked before.                                                 |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "DiskHost.h"
@@ -57,6 +57,8 @@ public:
     void clear();
 
 private:
+    static constexpr std::size_t kApart = 50; // files that each get an operation, so that they travel side by side
+
     void send(const QStringList& files);
     // Runs it with `replace` once the person said so, or at once when nothing is there already.
     void unlessThere(const std::vector<std::string>& names, const std::function<void(bool replace)>& go);

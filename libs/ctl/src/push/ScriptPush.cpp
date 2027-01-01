@@ -57,6 +57,6 @@ void ScriptPush::sayNext(const std::string& id, const Frame& /*frame*/, std::ost
     {
         say << "runs " << m_times->describe()
             << ", in each machine's own time; see all: updraftctl fleet schedules; how it went: updraftctl fleet runs --server "
-            << server() << " --command " << id << "\n";
+            << shownServer() << " --command " << id << "\n";
     }
 }

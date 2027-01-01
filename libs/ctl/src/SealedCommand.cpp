@@ -78,9 +78,10 @@ fleet::BuiltCommand SealedCommand::seal(fleet::BuiltCommand built, const std::st
         }
     }
 
-    return ScriptSealer::seal(
-        command, to.keys(),
-        command.needsTwo ? ScriptSealer::approvers(trust, base::Time::now()) : std::vector<std::string>(), secretKey);
+    return ScriptSealer::seal(command, to.keys(),
+                              command.needsTwo ? ScriptSealer::approvers(trust, base::Time::now(), command.action)
+                                               : std::vector<std::string>(),
+                              secretKey);
 }
 
 bool SealedCommand::agreed(const fleet::CommandTarget& target, bool leaveOut) const
@@ -97,7 +98,7 @@ bool SealedCommand::agreed(const fleet::CommandTarget& target, bool leaveOut) co
         return true; // seal() refuses, and says why
     }
 
-    std::cerr << "The script goes to:\n";
+    std::cerr << "It goes to:\n";
 
     for (const auto& m : to.ready)
     {

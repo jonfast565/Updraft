@@ -271,6 +271,11 @@ const std::vector<McpLeftOut::Line>& McpLeftOut::all()
         },
         {
             "GET",
+            "/admin/files/queue",
+            "files of machines: only a person sends and gets them"
+        },
+        {
+            "GET",
             "/admin/files/queue/*",
             "files of machines: only a person sends and gets them"
         },

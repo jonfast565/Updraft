@@ -29,6 +29,8 @@ public:
     bool store(const Json& entry, const std::string& now) const;
 
     Json queue(const std::string& machine) const; // {received, open, thousandths, sealed}; empty: it said nothing
+    Json queues(const std::string& since)
+        const; // [{machine, received, open, thousandths}]: open ones, and those heard of since
     std::map<std::string, Json> progress(const std::string& command) const; // machine -> {state, thousandths, number}
 
 private:

@@ -3,6 +3,7 @@
 #include "Replies.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Text.h"
+#include "updraft/files/FileBook.h"
 
 #include <algorithm>
 
@@ -88,6 +89,13 @@ bool FilesApi::handle(const ResponderPtr& s, const Request& r, const Caller& by)
 void FilesApi::one(const ResponderPtr& s, const Request& r, const std::vector<std::string>& parts, const Caller& by)
 {
     const std::string& id = parts[3];
+
+    if (r.method == "GET" && parts.size() == 4 && id == "queue")
+    {
+        const std::string since = Time::toIso(Time::now() - updraft::files::FileBook::kKept);
+
+        return s->sendJson(200, Json().set("machines", m_queues.queues(since)).set("ok", true));
+    }
 
     if (r.method == "GET" && parts.size() == 4)
     {

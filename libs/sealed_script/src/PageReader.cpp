@@ -5,6 +5,7 @@
 #include "updraft/base/Text.h"
 #include "updraft/base/Url.h"
 #include "updraft/fleet/CommandCodec.h"
+#include "updraft/fleet/MachineLetter.h"
 #include "updraft/fleet/SentCommand.h"
 #include "updraft/fleet/TaskRun.h"
 #include "updraft/model/SealedOutput.h"
@@ -66,6 +67,7 @@ const NoteText kNotes[] =
     },
 };
 
+constexpr std::size_t kMaxMachineLetter = 256 * 1024;
 constexpr const char* kPeople = "/admin/commands/";
 constexpr const char* kAutomation = "/admin/automation/runs/";
 
@@ -404,6 +406,55 @@ Json PageReader::script(const std::string& command, Json answer) const
     const auto text = script(otherCommand);
 
     return text ? answer.set("script", fleet::Script::toJson(*text)) : answer;
+}
+
+std::optional<std::string> PageReader::letter(const std::string& about, const std::string& machine,
+                                              const std::string& base64, std::string* why) const
+{
+    const std::string letter = base::Crypto::fromBase64Up(base64, kMaxMachineLetter).value_or("");
+    const auto proofs = m_machineKeys(machine);
+    *why = m_keys.empty() ? "no-key" : proofs.empty() ? "no-proof" : "forged";
+    for (const std::string& key : m_keys)
+    {
+        bool mine = false;
+
+        const auto with = [&](std::string_view a, std::string_view l)
+        {
+            auto opened = SealedLetter::open(key, a, l);
+
+            mine = mine || opened.mine;
+            return opened;
+        };
+
+        for (const std::string& proof : proofs)
+        {
+            std::string problem;
+            if (auto text = fleet::MachineLetter::open(about, letter, with, proof, &problem))
+            {
+                return text;
+            }
+        }
+
+        if (!proofs.empty() && !mine)
+        {
+            *why = "no-key";
+        }
+    }
+
+    return std::nullopt;
+}
+
+std::optional<fleet::FileJob> PageReader::fileJob(const fleet::Command& c) const
+{
+    for (const std::string& k : m_keys)
+    {
+        if (auto job = ScriptSealer::openFileJob(c, k, nullptr))
+        {
+            return job;
+        }
+    }
+
+    return std::nullopt;
 }
 
 std::optional<fleet::Script> PageReader::script(const fleet::Command& c) const
