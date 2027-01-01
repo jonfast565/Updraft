@@ -339,9 +339,10 @@ std::unique_ptr<Disk::Sink> WindowsDisk::fill(const std::string& path, bool goOn
         DeleteFileW(wide(path).c_str());
     }
 
-    const HANDLE h =
-        CreateFileW(wide(path).c_str(), keeps ? FILE_APPEND_DATA | SYNCHRONIZE : GENERIC_WRITE, 0, nullptr,
-                    keeps ? OPEN_EXISTING : CREATE_NEW, FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+    // whoever goes on reads what is there already, to check it
+    const HANDLE h = CreateFileW(wide(path).c_str(), keeps ? FILE_APPEND_DATA | SYNCHRONIZE : GENERIC_WRITE,
+                                 FILE_SHARE_READ, nullptr, keeps ? OPEN_EXISTING : CREATE_NEW,
+                                 FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
 
     if (h == INVALID_HANDLE_VALUE)
     {
