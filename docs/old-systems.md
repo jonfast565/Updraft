@@ -175,6 +175,9 @@ program stays until the new one ran. On NT the service starts again. On Mac OS 9
 On RISC OS a second copy says its version first, as on Windows; then the open Updraft starts the new one and quits.
 Two files are renamed one after the other: if the power goes just between them, the program has to be copied back by hand.
 
+**Tried** in emulators with a real fleet server: Windows 95, Mac OS 9.2 and RISC OS 5.30 joined a server that only their code vouched for, and replaced themselves without anybody there. Without a fleet, RISC OS read Updraft's policy and catalogue from GitHub.
+**Not tried:** updating itself this way on Windows 3.1, NT to 8.1, a 68K Mac and old Mac OS X, and an update that really came from GitHub: there is none for these systems before 0.44.
+
 **Where the client came by the `.msi`**, it updates itself with the newer `.msi` and never with a `.upkg`, which Windows Installer would undo. Put it into the same release, for the platform `windowsnt-x86-msi`:
 
 ```
