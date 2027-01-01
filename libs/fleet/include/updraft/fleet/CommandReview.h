@@ -2,7 +2,7 @@
 // | File:        CommandReview.h                                                                     |
 // | Description: What a second person sees and signs.                                                |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
@@ -64,12 +64,10 @@ public:
 
     // A script is encrypted for whoever may sign it: shown and approved only after it was opened
     // (sealed_script::ScriptSealer::open).
-    bool scriptUnread() const
-    {
-        return m_command.inClear() ? false : m_command.action == CommandAction::RunScript && !m_opened;
-    }
+    bool scriptUnread() const { return !m_command.sealed().empty() && !m_opened; }
 
     void setScript(Script script);
+    void setFileJob(FileJob job); // the same for a file operation
 
     // The whole command, field by field, and its long texts in full (a script's body, answer files). Characters that
     // could mislead are shown as "<U+202E>".

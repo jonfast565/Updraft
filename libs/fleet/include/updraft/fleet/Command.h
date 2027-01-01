@@ -2,7 +2,7 @@
 // | File:        Command.h                                                                           |
 // | Description: What a publisher asks a set of agents to do.                                        |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Time.h"
@@ -12,6 +12,7 @@
 #include "updraft/fleet/DesktopGrant.h"
 #include "updraft/fleet/Export.h"
 #include "updraft/fleet/Fetch.h"
+#include "updraft/fleet/FileJob.h"
 #include "updraft/fleet/FilesGrant.h"
 #include "updraft/fleet/JobControl.h"
 #include "updraft/fleet/Macro.h"
@@ -70,6 +71,7 @@ struct UPDRAFT_FLEET_EXPORT Command
     TerminalGrant terminal; // Terminal: a shell on one machine
     ManageGrant manage;     // Manage: the services, processes and log of one machine
     FilesGrant files;       // Files: what is on the disks of one machine
+    fleet::FileJob fileJob; // FileJob: one file operation for each machine
     fleet::Collect collect; // Collect: which of the owner's listed files to send back
     fleet::Wake wake;       // Wake: the hardware addresses to send Wake-on-LAN packets to
     UserMessage message;    // Message: what to tell the people at the machines
@@ -106,9 +108,12 @@ struct UPDRAFT_FLEET_EXPORT Command
     bool unusuallyLong() const;
     bool targets(const std::string& machineId, const std::vector<std::string>& groups) const;
 
+    // What only its machines and whoever approves it can read: a script, or a file operation. "" = it has none.
+    const std::string& sealed() const { return action == CommandAction::FileJob ? fileJob.sealed : sealedScript; }
+
     bool inClear() const
     {
-        return action == CommandAction::RunScript && sealedScript.empty();
+        return (action == CommandAction::RunScript || action == CommandAction::FileJob) && sealed().empty();
     } // no server keeps one, no machine runs one
 };
 

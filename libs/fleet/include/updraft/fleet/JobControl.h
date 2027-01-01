@@ -3,11 +3,12 @@
 // | Description: Stop, pause or resume work an earlier signed command started on the agent (a        |
 // |              script, a fetch, an install, a packages command waiting its turn).                  |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet/Export.h"
 
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -26,7 +27,10 @@ struct UPDRAFT_FLEET_EXPORT JobControl
         Resume
     };
     Op op = Op::Stop;
-    std::string command; // the id of the command whose work it controls
+    std::string command;         // the id of the command whose work it controls, or...
+    std::uint64_t operation = 0; // ...the number of a file operation in the machine's queue, whoever asked for it
+
+    std::string describe() const; // "stop <id>", "stop file operation 7"
 
     static std::string opName(Op op);
     static std::optional<Op> opFromName(std::string_view name);

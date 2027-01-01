@@ -1,6 +1,7 @@
 #include "updraft/files/Operation.h"
 
 #include "updraft/files/Names.h"
+#include "updraft/files/Places.h"
 
 #include <array>
 #include <set>
@@ -121,7 +122,59 @@ Json Operation::toJson() const
     return out;
 }
 
+std::optional<Operation> Operation::filled(const std::string& system) const
+{
+    Operation out = *this;
+
+    for (std::string& path : out.paths)
+    {
+        const auto whole = kind == Kind::Send ? std::optional(path) : Places::filled(path, system);
+
+        if (!whole)
+        {
+            return std::nullopt;
+        }
+
+        path = *whole;
+    }
+
+    const auto whole = kind == Kind::Rename ? std::optional(to) : Places::filled(to, system);
+
+    if (!whole)
+    {
+        return std::nullopt;
+    }
+
+    out.to = *whole;
+    return out;
+}
+
+std::string Operation::problemAnywhere() const
+{
+    const auto here = filled("linux"); // it has all of them
+
+    return here ? here->problem() : "it begins with a place that no system has";
+}
+
 std::optional<Operation> Operation::read(const Json& json, std::string* why)
+{
+    auto out = parse(json, why);
+
+    *why = out ? out->problem() : *why;
+
+    return why->empty() ? out : std::nullopt;
+}
+
+std::optional<Operation> Operation::readAnywhere(const Json& json, std::string* why)
+{
+    auto out = parse(json, why);
+
+    *why = out ? out->problemAnywhere() : *why;
+
+    return why->empty() ? out : std::nullopt;
+}
+
+std::optional<Operation> Operation::parse(const Json& json, std::string* why)
 {
     const auto refuse = [why](const std::string& text)
     {
@@ -167,11 +220,6 @@ std::optional<Operation> Operation::read(const Json& json, std::string* why)
     out.to = json["to"].asString();
     out.replace = json["replace"].asBool();
     out.bytes = std::uint64_t(json["bytes"].integer().value_or(0));
-
-    if (const std::string problem = out.problem(); !problem.empty())
-    {
-        return refuse(problem);
-    }
 
     return out;
 }

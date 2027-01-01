@@ -2,7 +2,7 @@
 // | File:        CommandAction.h                                                                     |
 // | Description: What a command tells a machine to do.                                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet/Collect.h"
@@ -38,7 +38,8 @@ enum class CommandAction
     Message,
     LocalAccount,
     Manage,
-    Files
+    Files,
+    FileJob
 };
 
 } // namespace updraft::fleet

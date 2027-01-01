@@ -91,6 +91,11 @@ BuiltCommand CommandBuilder::build(CommandAction action, std::string_view produc
         return refuse("Open the machine's Files window to see or change them.");
     }
 
+    if (action == CommandAction::FileJob)
+    {
+        return refuse("Say what is to be done with which files.");
+    }
+
     if (action == CommandAction::Macro)
     {
         return refuse("Choose a macro to play.");
@@ -219,6 +224,27 @@ BuiltCommand CommandBuilder::buildWake(const Wake& wake, const CommandTarget& ta
     return buildPart(CommandAction::Wake, &Command::wake, wake, { "", "" }, target, now, lastSerial, validForMinutes);
 }
 
+// It is sealed once its account and its machines are known.
+BuiltCommand CommandBuilder::buildFileJob(const FileJob& job, const CommandTarget& target, base::TimePoint now,
+                                          std::int64_t lastSerial, int validForMinutes)
+{
+    if (const std::string why = job.op.problemAnywhere(); !why.empty())
+    {
+        return refuse("This can't be done: " + why + ".");
+    }
+
+    if (job.letter().size() > FileJob::kMaxLetter)
+    {
+        return refuse("That are too many names for one command. Take a folder, or send it in parts.");
+    }
+
+    Command command;
+    command.action = CommandAction::FileJob;
+    command.fileJob = job;
+
+    return finish(std::move(command), target, now, lastSerial, validForMinutes);
+}
+
 BuiltCommand CommandBuilder::buildFetch(const Fetch& fetch, const CommandTarget& target, base::TimePoint now,
                                         std::int64_t lastSerial, int validForMinutes)
 {
@@ -288,7 +314,7 @@ BuiltCommand CommandBuilder::buildJob(const JobControl& job, const CommandTarget
     command.job = job;
     command.job.command = base::Text::trimmed(job.command);
 
-    if (command.job.command.empty())
+    if (command.job.command.empty() && command.job.operation == 0)
     {
         return refuse("Name the command whose work it controls (its id, such as cmd-1a2b3c4d5e6f7a8b).");
     }

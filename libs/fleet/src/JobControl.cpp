@@ -28,6 +28,11 @@ const JobOpName kJobOps[] =
 
 }
 
+std::string JobControl::describe() const
+{
+    return opName(op) + " " + (operation > 0 ? "file operation " + std::to_string(operation) : command);
+}
+
 std::string JobControl::opName(Op op)
 {
     for (const JobOpName& x : kJobOps)

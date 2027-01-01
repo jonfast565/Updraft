@@ -168,6 +168,13 @@ const std::vector<Rights::Entry>& Rights::table()
             false,
             true
         },
+        {
+            A::FileJob,
+            true,
+            false,
+            false,
+            false
+        },
     };
 
     return kTable;

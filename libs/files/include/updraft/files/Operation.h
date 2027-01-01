@@ -2,7 +2,7 @@
 // | File:        Operation.h                                                                         |
 // | Description: One thing to be done with files of a machine, whoever asked for it.                 |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
@@ -54,14 +54,20 @@ struct UPDRAFT_FILES_EXPORT Operation
 
     std::string problem() const; // "" when it can be done at all
 
+    // For machines of any system: paths may begin with a place, "{logs}/a" (files::Places). Each fills it in itself.
+    std::string problemAnywhere() const;
+    std::optional<Operation> filled(const std::string& system) const; // nothing: it has no such place
+
     base::Json toJson() const; // what was asked for
     static std::optional<Operation> read(const base::Json& json, std::string* why);
+    static std::optional<Operation> readAnywhere(const base::Json& json, std::string* why);
 
     static const char* name(Kind kind); // "get", "make-folder"
     static std::optional<Kind> kindOf(const std::string& name);
 
 private:
     std::string pathsProblem() const;
+    static std::optional<Operation> parse(const base::Json& json, std::string* why); // whatever its paths are
 };
 
 } // namespace updraft::files

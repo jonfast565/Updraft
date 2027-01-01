@@ -18,7 +18,10 @@ using base::Text;
 namespace
 {
 
-constexpr const char* kSealed = "script.sealed";
+bool sealed(const std::string& path)
+{
+    return path == "script.sealed" || path == "file_job.sealed";
+}
 
 }
 
@@ -178,9 +181,9 @@ std::vector<CommandReview::Fact> CommandReview::content(const Command& c, const 
             return;
         }
 
-        if (path == kSealed)
+        if (sealed(path))
         {
-            return out.push_back({ "script", "encrypted: your key opens it" }), void();
+            return out.push_back({ path.substr(0, path.find('.')), "encrypted: your key opens it" }), void();
         }
 
         const std::string text = v.isString() ? v.asString() : v.dump();
@@ -253,7 +256,7 @@ std::vector<CommandReview::Fact> CommandReview::longTexts(const Json& payload)
 
     const auto visit = [&](const std::string& path, const Json& v)
     {
-        if (!isHeader(path) && path != kSealed && Leaves::isLong(path, v))
+        if (!isHeader(path) && !sealed(path) && Leaves::isLong(path, v))
         {
             out.push_back({ ApproverLabel::revealed(path), ApproverLabel::revealed(v.asString()) });
         }
@@ -267,6 +270,13 @@ void CommandReview::setScript(Script script)
 {
     m_json.set("script", Script::toJson(script));
     m_command.script = std::move(script);
+    m_opened = true;
+}
+
+void CommandReview::setFileJob(FileJob job)
+{
+    m_json.set("file_job", job.shown());
+    m_command.fileJob = std::move(job);
     m_opened = true;
 }
 
@@ -311,7 +321,7 @@ CommandReview::Approval CommandReview::approve(std::string_view secretKey, base:
 
     if (scriptUnread())
     {
-        return { {}, "Read the script before you approve it." };
+        return { {}, "Read what it does before you approve it." };
     }
 
     const auto sig = CommandSigner::signPayload(m_payload, secretKey);

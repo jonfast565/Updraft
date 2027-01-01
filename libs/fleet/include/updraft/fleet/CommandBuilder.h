@@ -3,7 +3,7 @@
 // | Description: Fills in what a publisher should not type by hand (id, serial, times) and checks    |
 // |              the rest, so the console and `updraftctl fleet push` make the same commands.        |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
@@ -39,6 +39,9 @@ public:
     // A fetch command: the file's name, address, SHA-256 and size; checked again by the codec before it is returned.
     static BuiltCommand buildFetch(const Fetch& fetch, const CommandTarget& target, base::TimePoint now,
                                    std::int64_t lastSerial, int validForMinutes = 24 * 60);
+    // A file-job command, to be sealed before it goes anywhere.
+    static BuiltCommand buildFileJob(const FileJob& job, const CommandTarget& target, base::TimePoint now,
+                                     std::int64_t lastSerial, int validForMinutes = 24 * 60);
     // A netboot command: the boot server's whole set of profiles (an empty set clears it); checked by the codec.
     static BuiltCommand buildNetboot(const Netboot& netboot, const CommandTarget& target, base::TimePoint now,
                                      std::int64_t lastSerial, int validForMinutes = 24 * 60);

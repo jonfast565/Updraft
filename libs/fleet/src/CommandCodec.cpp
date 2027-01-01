@@ -16,6 +16,7 @@
 #include "updraft/model/Account.h"
 #include "updraft/model/SealedLetter.h"
 
+#include <algorithm>
 #include <cctype>
 
 namespace updraft::fleet
@@ -117,6 +118,10 @@ const ActionName kActions[] =
         CommandAction::Files,
         "files"
     },
+    {
+        CommandAction::FileJob,
+        "file-job"
+    },
 };
 
 template <typename Valid>
@@ -176,11 +181,11 @@ bool CommandCodec::readSealedTargets(const Command& c, std::string* why)
 {
     if (c.allMachines || !c.hostGroups.empty())
     {
-        return ScriptReader::refuse(why, "a sealed script must name its machines");
+        return ScriptReader::refuse(why, "what is encrypted must name its machines");
     }
 
-    return SealedLetter::readers(c.sealedScript) > c.machines.size() ||
-           ScriptReader::refuse(why, "a sealed script needs a key for each machine and its approver");
+    return SealedLetter::readers(c.sealed()) > c.machines.size() ||
+           ScriptReader::refuse(why, "what is encrypted needs a key for each machine and its approver");
 }
 
 bool CommandCodec::readTargets(const Json& o, Command* c, std::string* why)
@@ -210,7 +215,7 @@ bool CommandCodec::readTargets(const Json& o, Command* c, std::string* why)
         return ScriptReader::refuse(why, CommandCodec::actionName(c->action) + " needs exactly one machine");
     }
 
-    if (!c->sealedScript.empty() && !readSealedTargets(*c, why))
+    if (!c->sealed().empty() && !readSealedTargets(*c, why))
     {
         return false;
     }
@@ -295,7 +300,7 @@ bool CommandCodec::readJob(const Json& o, Command* c, std::string* why)
 
     for (const auto& [key, v] : json.object())
     {
-        if (key != "op" && key != "command")
+        if (key != "op" && key != "command" && key != "operation")
         {
             return ScriptReader::refuse(why, "job: unknown field " + key);
         }
@@ -310,6 +315,17 @@ bool CommandCodec::readJob(const Json& o, Command* c, std::string* why)
 
     c->job.op = *op;
     c->job.command = json["command"].asString();
+
+    if (json.contains("operation"))
+    {
+        c->job.operation = std::uint64_t(std::max<std::int64_t>(0, json["operation"].integer().value_or(0)));
+
+        // the numbers of two machines have nothing to do with each other
+        const bool one = o["machines"].size() == 1 && !o["all"].asBool() && o["host_groups"].size() == 0;
+
+        return (c->job.operation > 0 && !json.contains("command") && one) ||
+               ScriptReader::refuse(why, "job.operation must be a number in the queue of one machine");
+    }
 
     if (!json["command"].isString() || !CommandField::name(c->job.command, 64))
     {
@@ -363,7 +379,8 @@ bool CommandCodec::readParts(const Json& o, Command* c, std::string* why)
            readPart(o, "macro", "macro needs its steps", A::Macro, &C::macro, c, why) &&
            readPart(o, "terminal", "terminal needs its grant", A::Terminal, &C::terminal, c, why) &&
            readPart(o, "manage", "manage needs its grant", A::Manage, &C::manage, c, why) &&
-           readPart(o, "files", "files needs its grant", A::Files, &C::files, c, why);
+           readPart(o, "files", "files needs its grant", A::Files, &C::files, c, why) &&
+           readPart(o, "file_job", "file-job needs its sealed operation", A::FileJob, &C::fileJob, c, why);
 }
 
 bool CommandCodec::readAction(const Json& o, Command* c, std::string* why)
@@ -518,7 +535,10 @@ void CommandCodec::setPayload(const Command& c, Json* json)
 
     if (c.action == CommandAction::Job)
     {
-        json->set("job", Json().set("op", JobControl::opName(c.job.op)).set("command", c.job.command));
+        Json job = Json().set("op", JobControl::opName(c.job.op));
+
+        json->set("job", c.job.operation > 0 ? job.set("operation", std::int64_t(c.job.operation))
+                                             : job.set("command", c.job.command));
     }
 
     if (c.action == CommandAction::Desktop)
@@ -539,6 +559,11 @@ void CommandCodec::setPayload(const Command& c, Json* json)
     if (c.action == CommandAction::Files)
     {
         json->set("files", FilesGrant::toJson(c.files));
+    }
+
+    if (c.action == CommandAction::FileJob)
+    {
+        json->set("file_job", FileJob::toJson(c.fileJob));
     }
 
     if (c.action == CommandAction::Macro)
@@ -637,7 +662,7 @@ std::optional<Command> CommandCodec::decode(std::string_view json, std::string* 
         return std::nullopt;
     }
 
-    if (json.size() > (command.sealedScript.empty() ? limitFor(command.action) : kMaxSealedBytes))
+    if (json.size() > (command.sealed().empty() ? limitFor(command.action) : kMaxSealedBytes))
     {
         ScriptReader::refuse(why, "command too large");
         return std::nullopt;
