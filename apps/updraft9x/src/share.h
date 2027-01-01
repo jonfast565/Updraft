@@ -2,7 +2,7 @@
 // | File:        share.h                                                                             |
 // | Description: Windows: the resource numbers of the screen sharing question and banner windows.    |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-24                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 // The two windows of a desktop session (ShareWindows).
@@ -12,3 +12,4 @@
 #define IDC_SHARE_WHO 302
 #define IDC_SHARE_MORE 303
 #define IDC_SHARE_END 304
+#define IDC_SHARE_SEE 305

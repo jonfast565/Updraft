@@ -316,6 +316,13 @@ class TstOldDesktop
 
             ViewerSession* session = m_console.v.get();
 
+            if (parts[0] == "take" || parts[0] == "give")
+            {
+                session ? session->control(parts[0] == "take") : void();
+                say("done " + line);
+                return true;
+            }
+
             if (parts[0] == "stop")
             {
                 return false;
@@ -516,12 +523,23 @@ public:
                             std::string(bench.screen.banner.who + " wants to see and control this screen"));
             REQUIRE((Text::contains(bench.screen.banner.who, "Kim") && bench.screen.visible &&
                      bench.screen.banner.minutes == 30));
+            UPDRAFT_COMPARE(bench.screen.banner.what, std::string("see this screen")); // so far
             REQUIRE((bench.welcome->scope == desk::Scope::Control && bench.shown.codec == desk::Codec::RunTiles));
         }
 
         bench.screen.set(5, 5, 201);
         REQUIRE(bench.shows(5, 5));
 
+        bench.v->control(true); // at any time, without another question
+
+        const auto controls = [&]
+        {
+            const std::scoped_lock guard(bench.screen.lock);
+
+            return bench.screen.banner.what == "see and control this screen" && bench.screen.asked.size() == 1;
+        };
+
+        REQUIRE(Bench::soon(controls));
         bench.v->send(InputEvent::move(0, 0.5, 0.25));
         bench.v->send(InputEvent::press(fleet::MouseButton::Left, true));
         bench.v->send(InputEvent::press(fleet::MouseButton::Left, false));
@@ -628,7 +646,6 @@ public:
         using Answer = legacy::Screen::Answer;
 
         UPDRAFT_COMPARE(asks(Json::Object{}, see), std::string("refused desktop-off"));
-        UPDRAFT_COMPARE(asks(on(false), control), std::string("refused control-off"));
 
         const auto denyAsking = [](Bench& b)
         {
@@ -651,19 +668,58 @@ public:
 
         UPDRAFT_COMPARE(asks(on(true), see, lockScreen), std::string("refused locked"));
 
-        const auto refuseControl = [](Bench& b)
-        {
-            b.screen.noControl = "control-unsupported";
-        };
-
-        UPDRAFT_COMPARE(asks(on(true), control, refuseControl), std::string("refused control-unsupported"));
-
         const auto hideScreen = [](Bench& b)
         {
             b.pc.m.shown = nullptr;
         };
 
         UPDRAFT_COMPARE(asks(on(true), see, hideScreen), std::string("refused view-unsupported"));
+    }
+
+    // What the owner, the system or the person there doesn't allow leaves a session that sees.
+    void controlIsNarrowed()
+    {
+        const auto whyNot = [](const Json& desktop, const std::function<void(Bench&)>& with)
+        {
+            Bench bench(desktop);
+
+            with(bench);
+            bench.view(DesktopGrant::Scope::Control);
+            bench.check();
+            REQUIRE_MESSAGE(bench.shows(10, 10), bench.ended);
+            bench.v->control(true);
+            bench.v->send(InputEvent::key(4, true));
+
+            const auto told = [&]
+            {
+                return !bench.notices.empty();
+            };
+
+            REQUIRE(bench.until(told));
+            REQUIRE((bench.screen.inputs().empty() && bench.welcome->scope == desk::Scope::View));
+            bench.v->end();
+            bench.wait();
+            return bench.welcome->whyNot +
+                   (bench.screen.asked.empty()
+                        ? ""
+                        : ": " + bench.screen.asked[0].substr(bench.screen.asked[0].find("wants")));
+        };
+
+        const auto as = [](Bench&) {};
+
+        const auto lacking = [](Bench& b)
+        {
+            b.screen.noControl = "control-unsupported";
+        };
+
+        const auto onlySeeing = [](Bench& b)
+        {
+            b.screen.answer = legacy::Screen::Answer::OnlySeeing;
+        };
+
+        UPDRAFT_COMPARE(whyNot(on(false), as), std::string("control-off: wants to see this screen"));
+        UPDRAFT_COMPARE(whyNot(on(true), lacking), std::string("control-unsupported: wants to see this screen"));
+        UPDRAFT_COMPARE(whyNot(on(true), onlySeeing), std::string("only-see: wants to see and control this screen"));
     }
 
     // The serial is written down before anything else happens, so a key that is worked out from it is used once.
@@ -869,8 +925,10 @@ public:
         bench.check();
         REQUIRE_MESSAGE(bench.shows(10, 10), bench.ended);
         REQUIRE((!bench.known && !bench.v->trusted()));
+        bench.v->control(true);
         bench.v->send(InputEvent::key(4, true));
         bench.v->confirm();
+        bench.v->control(true);
         bench.v->send(InputEvent::key(5, true));
 
         const auto hasInput = [&]
@@ -957,6 +1015,7 @@ public:
 
 UPDRAFT_CASE(TstOldDesktop, aWholeSession)
 UPDRAFT_CASE(TstOldDesktop, thePersonAndTheOwnerDecide)
+UPDRAFT_CASE(TstOldDesktop, controlIsNarrowed)
 UPDRAFT_CASE(TstOldDesktop, aRepeatedCommandGetsNoKey)
 UPDRAFT_CASE(TstOldDesktop, aRealMachineNobodySitsAt)
 UPDRAFT_CASE(TstOldDesktop, aRealOldSystem)

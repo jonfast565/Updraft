@@ -679,7 +679,8 @@ void Classic::fit(DialogPtr dialog, const unsigned char* title, const unsigned c
         kNo = 2,
         kTitle = 3,
         kText = 4,
-        kIcon = 5
+        kIcon = 5,
+        kOther = 6
     };
 
     const Port port(dialog);
@@ -719,7 +720,7 @@ void Classic::fit(DialogPtr dialog, const unsigned char* title, const unsigned c
     const Rect yes = at(kYes);
     const short up = short(yes.top - (std::max(body.bottom, at(kIcon).bottom) + 12));
 
-    for (const short number : { kYes, kNo })
+    for (const short number : { kYes, kNo, kOther })
     {
         Rect rect = at(number);
 
@@ -761,9 +762,11 @@ OSErr Classic::StandardAlert(short kind, const unsigned char* error, const unsig
         kNo = 2,
         kTitle = 3,
         kText = 4,
-        kIcon = 5
+        kIcon = 5,
+        kOther = 6
     };
 
+    constexpr short kThird = 3; // what the Appearance Manager calls the other button
     const auto* buttons = static_cast<const AlertButtons*>(options);
     const DialogPtr dialog = GetNewDialog(130, nullptr, WindowPtr(-1));
 
@@ -797,6 +800,15 @@ OSErr Classic::StandardAlert(short kind, const unsigned char* error, const unsig
         HideDialogItem(dialog, kNo);
     }
 
+    if (buttons && buttons->other)
+    {
+        SetControlTitle(item(kOther), buttons->other);
+    }
+    else
+    {
+        HideDialogItem(dialog, kOther);
+    }
+
     short what = 0;
     Rect rect;
     Handle none = nullptr;
@@ -821,7 +833,9 @@ OSErr Classic::StandardAlert(short kind, const unsigned char* error, const unsig
     do
     {
         ModalDialog(keys, hit);
-    } while (*hit != kYes && *hit != kNo);
+    } while (*hit != kYes && *hit != kNo && *hit != kOther);
+
+    *hit = *hit == kOther ? kThird : *hit;
 
     DisposeDialog(dialog);
     return noErr;

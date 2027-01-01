@@ -137,6 +137,7 @@ resource 'DITL' (130) {
 		{ 12, 62, 44, 386 }, StaticText { disabled, "" };
 		{ 50, 62, 98, 386 }, StaticText { disabled, "" };
 		{ 14, 16, 46, 48 }, Icon { disabled, 1 };
+		{ 107, 62, 127, 146 }, Button { enabled, "Other" };
 	}
 };
 

@@ -61,7 +61,11 @@ class TstLegacyDesk
         {
             screen.manual = true;
             options.control = control;
+            start();
+        }
 
+        void start()
+        {
             auto pair = Handshake::KeyPair::make();
             auto otherPair = Handshake::KeyPair::make();
             auto host = Handshake::host(pair, otherPair.publicKey, "t");
@@ -126,6 +130,15 @@ class TstLegacyDesk
             {
                 { desk::Codec::H264, desk::Codec::Tiles, desk::Codec::RunTiles },
                 30
+            });
+        }
+
+        void takes() // a viewer that wants to do something
+        {
+            ready();
+            say(M::Control
+            {
+                true
             });
         }
 
@@ -414,9 +427,17 @@ public:
         REQUIRE(bench.screen.inputs().empty());
         UPDRAFT_COMPARE(bench.count<M::Notice>(), 1); // once is enough
 
+        bench.say(M::Control
+        {
+            true
+        });
+        bench.say(InputEvent::key(4, true));
+        REQUIRE((bench.screen.inputs().empty() && !bench.s->controls()));
+        REQUIRE(!std::get<M::Controlled>(bench.said.back()).on);
+
         Bench currentBench;
 
-        currentBench.ready();
+        currentBench.takes();
         currentBench.say(InputEvent::key(4, true));
         currentBench.say(InputEvent::type("grüß"));
         currentBench.say(InputEvent::scroll(0, 1));
@@ -451,12 +472,55 @@ public:
         UPDRAFT_COMPARE(currentBench.screen.inputs().size(), std::size_t(2));
     }
 
+    // As often as they like, and only in between something is done here.
+    void controlIsTakenAndGivenBack()
+    {
+        Bench bench;
+
+        bench.ready();
+        bench.say(InputEvent::key(4, true));
+        REQUIRE((bench.screen.inputs().empty() && bench.count<M::Notice>() == 1 && bench.count<M::Held>() == 0));
+
+        for (const std::size_t turn : { 0u, 1u })
+        {
+            bench.say(M::Control
+            {
+                true
+            });
+            REQUIRE((bench.s->controls() && bench.count<M::Held>() == 1));
+            bench.say(InputEvent::key(4, true));
+            bench.say(InputEvent::press(fleet::MouseButton::Left, true));
+            REQUIRE(!bench.screen.holdsNothing());
+            bench.round(3000);
+            bench.say(M::Control
+            {
+                false
+            });
+            REQUIRE((!bench.s->controls() && bench.screen.holdsNothing() && !bench.s->over()));
+            bench.say(InputEvent::key(5, true));
+            UPDRAFT_COMPARE(bench.screen.inputs().size(), 4 * (turn + 1));
+            bench.round(3000);
+        }
+
+        UPDRAFT_COMPARE(bench.count<M::Controlled>(), 4);
+        UPDRAFT_COMPARE(bench.s->counts(bench.screen.time).controlled, std::int64_t(6));
+
+        Bench narrowed(false);
+
+        narrowed.options.whyNotControl = "only-see";
+
+        narrowed.start();
+        narrowed.ready();
+        narrowed.round();
+        UPDRAFT_COMPARE(std::get<M::Welcome>(narrowed.said.front()).whyNot, std::string("only-see"));
+    }
+
     // However it ends, nothing stays pressed.
     void everyEndLetsGo()
     {
         const auto held = [](Bench& b)
         {
-            b.ready();
+            b.takes();
             b.say(InputEvent::key(4, true));
             b.say(InputEvent::press(fleet::MouseButton::Left, true));
             REQUIRE(!b.screen.holdsNothing());
@@ -817,6 +881,7 @@ UPDRAFT_CASE(TstLegacyDesk, showsTheScreenInEveryDepth)
 UPDRAFT_CASE(TstLegacyDesk, sendsWhatChangedAndNothingElse)
 UPDRAFT_CASE(TstLegacyDesk, waitsForTheViewerAndForTheProcessor)
 UPDRAFT_CASE(TstLegacyDesk, onlyWhoMayControlDoes)
+UPDRAFT_CASE(TstLegacyDesk, controlIsTakenAndGivenBack)
 UPDRAFT_CASE(TstLegacyDesk, everyEndLetsGo)
 UPDRAFT_CASE(TstLegacyDesk, beforeAViewerIsThere)
 UPDRAFT_CASE(TstLegacyDesk, theLinkSendsAgain)

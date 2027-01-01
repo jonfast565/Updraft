@@ -4,7 +4,7 @@
 // |              same messages, limits and ends, but in one thread and with time passed in           |
 // |              (milliseconds of Screen::milliseconds).                                             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/desk/HeldInput.h"
@@ -31,7 +31,8 @@ class UPDRAFT_LEGACY_EXPORT DeskSession
 public:
     struct Options
     {
-        bool control = false;
+        bool control = false;      // it may be taken, at any time
+        std::string whyNotControl; // else
         int maxFps = 60;
         std::uint64_t longest = 60 * 60 * 1000;
         std::uint64_t joinWithin = 2 * 60 * 1000;
@@ -79,10 +80,13 @@ public:
     std::uint64_t left(std::uint64_t now) const; // milliseconds
     fleet::DeskEnding::Counts counts(std::uint64_t now) const;
 
+    bool controls() const { return m_controls; } // the viewer has taken control
+
 private:
     using M = desk::Messages;
     static constexpr std::size_t kFrames = 3; // on their way
     void on(const M::Ready& m);
+    void on(const M::Control& m);
     void on(const desk::InputEvent& e);
     void on(const M::Ack& m);
 
@@ -129,6 +133,7 @@ private:
     void welcome(std::uint64_t now);
     void picture(std::string data, bool key, std::uint64_t now);
     void release();
+    std::uint64_t controlled(std::uint64_t now) const; // milliseconds in all
 
     Screen& m_screen;
     Options m_opt;
@@ -147,6 +152,9 @@ private:
     std::deque<std::uint32_t> m_onTheWay;
     std::uint32_t m_frame = 0;
     int m_fps = 1;
+    bool m_controls = false;
+    std::uint64_t m_since = 0;      // it was taken
+    std::uint64_t m_controlled = 0; // milliseconds, the times before
     bool m_saidCannot = false;
     bool m_live = false;
     bool m_key = true;

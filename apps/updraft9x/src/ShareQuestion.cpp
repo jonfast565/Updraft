@@ -15,7 +15,10 @@ legacy::Screen::Answer ShareQuestion::ask(const legacy::Screen::Question& questi
     const INT_PTR said = DialogBoxParamA(GetModuleHandleA(nullptr), MAKEINTRESOURCEA(IDD_SHARE_ASK), nullptr,
                                          &ShareQuestion::received, reinterpret_cast<LPARAM>(&shareQuestion));
 
-    return said == IDOK ? Answer::Allowed : said == IDABORT ? Answer::Silent : Answer::Denied;
+    return said == IDOK            ? Answer::Allowed
+           : said == IDC_SHARE_SEE ? Answer::OnlySeeing
+           : said == IDABORT       ? Answer::Silent
+                                   : Answer::Denied;
 }
 
 INT_PTR CALLBACK ShareQuestion::received(HWND window, UINT message, WPARAM w, LPARAM l)
@@ -35,12 +38,14 @@ INT_PTR CALLBACK ShareQuestion::received(HWND window, UINT message, WPARAM w, LP
         return self->count(), TRUE;
     }
 
-    if (!self || message != WM_COMMAND || (LOWORD(w) != IDOK && LOWORD(w) != IDCANCEL))
+    const WORD button = LOWORD(w);
+
+    if (!self || message != WM_COMMAND || (button != IDOK && button != IDCANCEL && button != IDC_SHARE_SEE))
     {
         return FALSE;
     }
 
-    return EndDialog(window, self->left() > 0 ? LOWORD(w) : IDABORT), TRUE;
+    return EndDialog(window, self->left() > 0 ? button : IDABORT), TRUE;
 }
 
 void ShareQuestion::setUp()
@@ -52,6 +57,12 @@ void ShareQuestion::setUp()
     SendDlgItemMessageA(m_window, IDC_SHARE_TONE, STM_SETICON,
                         reinterpret_cast<WPARAM>(LoadIconA(nullptr, MAKEINTRESOURCEA(32515))), 0); // IDI_EXCLAMATION
     count();
+
+    if (!m_question.narrows)
+    {
+        ShowWindow(GetDlgItem(m_window, IDC_SHARE_SEE), SW_HIDE);
+        EnableWindow(GetDlgItem(m_window, IDC_SHARE_SEE), FALSE);
+    }
 
     // Windows 3.1 has 32 timers for all programs. Without one, nobody would say no when nobody is there.
     if (!SetTimer(m_window, 1, kEvery, nullptr))

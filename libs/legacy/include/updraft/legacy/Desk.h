@@ -3,7 +3,7 @@
 // | Description: A signed desktop command, from the settings that allow it to the end of the         |
 // |              session: what DeskBroker and the tray app are for the agent.                        |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
@@ -82,13 +82,13 @@ private:
     static constexpr std::uint64_t kLost = 12000; // without an answer from the relay
     static constexpr std::int64_t kTooSlow = 8;   // seconds for a signature
 
-    static bool controls(const fleet::Command& c);
-
     std::string refusal(const fleet::Command& c) const;
-    std::string asked(const fleet::Command& c, const fleet::ApprovedBy& by); // the person here: "" = they allowed it
+    std::string whyNoControl(const fleet::Command& c) const; // a session that only sees; "" = it may be taken
+    // The person here: "" = they allowed it, maybe only to see.
+    std::string asked(const fleet::Command& c, const fleet::ApprovedBy& by);
     // Why there is no session, before anything is made for one.
     std::optional<End> turnedAway(const fleet::Command& c, const fleet::ApprovedBy& by, const std::string& ticket);
-    static std::string what(const fleet::Command& c);
+    static std::string what(bool control);
     void serve(DeskSession& session, DeskLink& link, const Screen::Banner& banner);
 
     Host& m_host;
@@ -96,6 +96,7 @@ private:
     const State& m_state;
     std::string m_machine;
     std::int64_t m_signing;
+    std::string m_whyNot; // control can't be taken in this session
 };
 
 } // namespace updraft::legacy

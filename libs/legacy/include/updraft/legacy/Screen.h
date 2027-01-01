@@ -3,7 +3,7 @@
 // | Description: The main screen of an old system, for a desktop session (legacy::Desk), and what    |
 // |              the person in front of it is asked and told.                                        |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/desk/InputEvent.h"
@@ -48,11 +48,13 @@ public:
         std::string who;
         std::string what;
         int seconds = 30;
+        bool narrows = false; // "Only see" is an answer, too
     }; // "Kim (kim)", "see and control this screen"
     enum class Answer
     {
         Denied,
         Allowed,
+        OnlySeeing,
         Silent
     }; // Silent: nobody answered in that time
 

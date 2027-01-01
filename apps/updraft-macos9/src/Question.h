@@ -3,7 +3,7 @@
 // | Description: One question of legacy::Contents: a line of text that is checked while it is typed, |
 // |              or a yes.                                                                           |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Time.h"
@@ -24,7 +24,7 @@ public:
     using Clock = std::function<base::TimePoint()>;
     static bool ask(Action action, const legacy::Contents::Question& question, const Clock& now, std::string* answer);
     // Somebody wants to do something here: "Deny" is what Return and Escape do, and what no answer means.
-    static legacy::Screen::Answer allow(const std::string& what, int seconds);
+    static legacy::Screen::Answer allow(const std::string& what, const legacy::Screen::Question& question);
     static bool tell(const std::string& title, const std::string& text, int seconds); // true: a person closed it
 
 private:

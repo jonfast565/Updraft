@@ -61,17 +61,39 @@ void DeskSession::on(const M::Ready& m)
     m_live = true;
 }
 
-// Input in a view session is refused here, whatever the viewer sends.
-void DeskSession::on(const InputEvent& e)
+// Taken and given back as often as they like: whoever is there said yes to it at the start. Nothing stays pressed.
+void DeskSession::on(const M::Control& m)
 {
-    if (!m_opt.control)
+    const bool now = m.on && m_opt.control;
+
+    if (!now)
     {
-        return notice("view-only");
+        m_controlled = controlled(m_heard);
+        release();
+    }
+    else if (!m_controls)
+    {
+        m_since = m_heard;
     }
 
-    if (!std::exchange(m_saidCannot, true))
+    m_controls = now;
+    send(M::Controlled
+    {
+        now
+    });
+
+    if (now && !std::exchange(m_saidCannot, true))
     {
         cannotHold();
+    }
+}
+
+// Input of somebody who only looks is refused here, whatever the viewer sends.
+void DeskSession::on(const InputEvent& e)
+{
+    if (!m_controls)
+    {
+        return notice("view-only");
     }
 
     if (!m_screen.problem(true).empty())
@@ -208,6 +230,7 @@ void DeskSession::welcome(std::uint64_t now)
 {
     M::Welcome welcome;
     welcome.scope = m_opt.control ? desk::Scope::Control : desk::Scope::View;
+    welcome.whyNot = m_opt.control ? std::string() : m_opt.whyNotControl;
     welcome.seconds = std::uint32_t(left(now) / 1000);
     welcome.backend = m_screen.backend();
 
@@ -327,8 +350,16 @@ void DeskSession::finish(std::uint64_t now)
 fleet::DeskEnding::Counts DeskSession::counts(std::uint64_t now) const
 {
     const std::uint64_t until = m_ended ? m_ended : now;
+    return
+    {
+        m_live ? std::int64_t((until - m_joined) / 1000) : 0, m_characters, m_keys, m_clicks,
+        std::int64_t((controlled(until) + 500) / 1000)
+    };
+}
 
-    return { m_live ? std::int64_t((until - m_joined) / 1000) : 0, m_characters, m_keys, m_clicks };
+std::uint64_t DeskSession::controlled(std::uint64_t now) const
+{
+    return m_controlled + (m_controls ? now - m_since : 0);
 }
 
 } // namespace updraft::legacy

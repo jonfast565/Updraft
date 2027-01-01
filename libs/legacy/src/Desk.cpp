@@ -19,11 +19,6 @@ using fleet::DesktopGrant;
 using fleet::DeskEnding;
 using sealed::Handshake;
 
-bool Desk::controls(const fleet::Command& c)
-{
-    return c.desktop.scope == DesktopGrant::Scope::Control;
-}
-
 Handshake::KeyPair Desk::keysFor(const Seed& s)
 {
     std::string text = "updraft old desk key v1";
@@ -40,9 +35,19 @@ Handshake::KeyPair Desk::keysFor(const Seed& s)
     return Handshake::KeyPair::of(Crypto::hmacSha256(text, s.secret.substr(0, 32)));
 }
 
-std::string Desk::what(const fleet::Command& c)
+std::string Desk::what(bool control)
 {
-    return controls(c) ? "see and control this screen" : "see this screen";
+    return control ? "see and control this screen" : "see this screen";
+}
+
+std::string Desk::whyNoControl(const fleet::Command& c) const
+{
+    if (c.desktop.scope != DesktopGrant::Scope::Control)
+    {
+        return "view-only";
+    }
+
+    return m_config.control ? m_host.screen()->problem(true) : "control-off";
 }
 
 // What the owner's settings and this system allow. The relay's address in the command is not used: the session goes
@@ -52,11 +57,6 @@ std::string Desk::refusal(const fleet::Command& c) const
     if (!m_config.enabled)
     {
         return "desktop-off";
-    }
-
-    if (controls(c) && !m_config.control)
-    {
-        return "control-off";
     }
 
     Screen* screen = m_host.screen();
@@ -79,17 +79,23 @@ std::string Desk::refusal(const fleet::Command& c) const
         return "serial";
     }
 
-    return screen->problem(controls(c));
+    return screen->problem(false);
 }
 
 std::string Desk::asked(const fleet::Command& c, const fleet::ApprovedBy& by)
 {
     if (m_config.ask)
     {
+        const bool control = m_whyNot.empty();
+
         m_host.working("Waiting for an answer");
 
-        const Screen::Answer answer = m_host.screen()->ask({ by.describe(), what(c) });
-        if (answer != Screen::Answer::Allowed)
+        const Screen::Answer answer = m_host.screen()->ask({ by.describe(), what(control), 30, control });
+        if (answer == Screen::Answer::OnlySeeing)
+        {
+            m_whyNot = "only-see";
+        }
+        else if (answer != Screen::Answer::Allowed)
         {
             return answer == Screen::Answer::Silent ? "no-answer" : "denied";
         }
@@ -100,7 +106,7 @@ std::string Desk::asked(const fleet::Command& c, const fleet::ApprovedBy& by)
         return "expired";
     }
 
-    return m_host.screen()->problem(controls(c)); // it may have been locked meanwhile
+    return m_host.screen()->problem(false); // it may have been locked meanwhile
 }
 
 std::optional<Desk::End> Desk::turnedAway(const fleet::Command& c, const fleet::ApprovedBy& by,
@@ -135,6 +141,8 @@ std::optional<Desk::End> Desk::turnedAway(const fleet::Command& c, const fleet::
             "the session is over already"
         };
     }
+
+    m_whyNot = whyNoControl(c);
 
     if (const std::string why = asked(c, by); !why.empty())
     {
@@ -182,7 +190,8 @@ Desk::End Desk::run(const fleet::Command& c, const fleet::ApprovedBy& by, const 
 
     DeskLink line(post, link, ticket);
     DeskSession::Options options;
-    options.control = controls(c);
+    options.control = m_whyNot.empty();
+    options.whyNotControl = m_whyNot;
     options.maxFps = m_config.maxFps;
     const int minutes = std::min(grant.minutes, m_config.maxMinutes);
     options.longest = std::uint64_t(minutes) * 60 * 1000;
@@ -201,7 +210,7 @@ Desk::End Desk::run(const fleet::Command& c, const fleet::ApprovedBy& by, const 
 
     line.send(Handshake::encode({ keys.publicKey, me.key.substr(32), proof->signature }));
     m_host.working("Showing this screen to " + by.describe());
-    serve(session, line, { by.describe(), what(c), secure->code, minutes });
+    serve(session, line, { by.describe(), what(false), secure->code, minutes });
 
     const DeskEnding ending = DeskEnding::of(session.reason());
 
@@ -216,6 +225,7 @@ void Desk::serve(DeskSession& session, DeskLink& link, const Screen::Banner& ban
     const auto goOn = [&]
     {
         Screen::Banner otherBanner = banner;
+        otherBanner.what = what(session.controls());
         otherBanner.minutes = int((session.left(screen.milliseconds()) + 59999) / 60000);
 
         screen.show(otherBanner);
