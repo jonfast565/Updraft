@@ -19,6 +19,7 @@
 #include "updraft/keys/ApprovalKey.h"
 #include "updraft/model/KeyFingerprint.h"
 
+#include <QDateTime>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QMetaObject>
@@ -452,7 +453,16 @@ void SessionDesk::askToEnd(bool closing)
         emit closeWanted();
     };
 
-    m_asksEnd = m_sure.ask({ tr("End the session?"), m_words.lost, tr("End") }, std::move(peer));
+    m_asksEnd = m_sure.ask({ tr("End the session?"), lost(), tr("End") }, std::move(peer));
+}
+
+QString SessionDesk::timeLeft(std::int64_t ends, double roundTripMs)
+{
+    const auto left = std::max<std::int64_t>(0, ends - QDateTime::currentMSecsSinceEpoch()) / 1000;
+
+    return tr("%1 · %2 ms")
+        .arg(left >= 120 ? tr("%1 minutes left").arg(left / 60) : tr("%1 seconds left").arg(left))
+        .arg(roundTripMs, 0, 'f', 0);
 }
 
 void SessionDesk::backToForm()

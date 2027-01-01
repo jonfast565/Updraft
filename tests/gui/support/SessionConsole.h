@@ -79,6 +79,10 @@ public:
         {
             core.openManage(machine, name);
         }
+        else if (kind == Kind::Files)
+        {
+            core.openFiles(machine, name);
+        }
         else
         {
             core.openDesktop(machine, name);

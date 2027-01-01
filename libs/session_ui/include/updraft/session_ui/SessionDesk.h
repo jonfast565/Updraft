@@ -57,8 +57,8 @@ class UPDRAFT_SESSION_UI_EXPORT SessionDesk : public QObject
     Q_PROPERTY(QString verifyText READ verifyText NOTIFY changed FINAL)
     Q_PROPERTY(QString hint READ hint NOTIFY changed FINAL) // the line at the bottom
     Q_PROPERTY(bool capturing READ capturing WRITE setCapturing NOTIFY changed
-                   FINAL)                                     // the keyboard goes to the machine; the view says so
-    Q_PROPERTY(QString endWords READ endWords CONSTANT FINAL) // what is lost by closing the window
+                   FINAL) // the keyboard goes to the machine; the view says so
+    Q_PROPERTY(QString endWords READ endWords NOTIFY changed FINAL) // what is lost by closing the window
     Q_PROPERTY(updraft::fleet_ui::ApproveDesk* approving READ approving CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::SureDesk* sure READ sure CONSTANT FINAL)
 public:
@@ -74,7 +74,7 @@ public:
 
     QString verb() const { return m_words.start; }
 
-    QString endWords() const { return m_words.lost; }
+    QString endWords() const { return lost(); }
 
     QString minutes() const { return m_minutes; }
 
@@ -171,8 +171,12 @@ protected:
     virtual QString reason(const QString& code) const = 0;
     virtual QString howToCompare(const QString& code, const QString& print) const = 0;
     virtual QString liveHint(bool capturing) const = 0;
+
+    virtual QString lost() const { return m_words.lost; } // by ending it
+
     virtual void fail(const QString& why); // back to the form, which says why
 
+    static QString timeLeft(std::int64_t ends, double roundTripMs); // "12 minutes left · 8 ms"
     static QString outside(const QString& number, int most);
 
     int waitMinutes() const { return m_wait.toInt(); }

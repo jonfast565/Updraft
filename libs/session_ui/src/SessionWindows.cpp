@@ -5,9 +5,13 @@
 #include "updraft/quick_style/Engine.h"
 #include "updraft/quick_style/WindowPlace.h"
 #include "updraft/session_ui/DesktopDesk.h"
+#include "updraft/session_ui/DiskDesk.h"
 #include "updraft/session_ui/ManageDesk.h"
 #include "updraft/session_ui/TerminalDesk.h"
 #include "updraft/ui_style/Icons.h"
+
+#include <QFileInfo>
+#include <QStandardPaths>
 
 namespace updraft::fleet_ui
 {
@@ -49,6 +53,14 @@ SessionWindows::Open SessionWindows::make(CommandAction kind, const QString& mac
     else if (kind == CommandAction::Manage)
     {
         use(std::make_unique<ManageDesk>(m_core, machine, name, m_settings), "ManageMain", "windows/manage");
+    }
+    else if (kind == CommandAction::Files)
+    {
+        const QString store = m_settings
+                                  ? QFileInfo(m_settings->fileName()).absolutePath()
+                                  : QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + "/files";
+
+        use(std::make_unique<DiskDesk>(m_core, machine, name, store, m_settings), "DiskMain", "windows/files");
     }
     else
     {

@@ -326,10 +326,7 @@ void TerminalDesk::showStats()
         return;
     }
 
-    const auto left = std::max<std::int64_t>(0, m_ends - QDateTime::currentMSecsSinceEpoch()) / 1000;
-    const QString time = left >= 120 ? tr("%1 minutes left").arg(left / 60) : tr("%1 seconds left").arg(left);
-
-    m_stats = tr("%1 · %2 ms").arg(time).arg(m_session->roundTripMs(), 0, 'f', 0);
+    m_stats = timeLeft(m_ends, m_session->roundTripMs());
     emit statsChanged();
 }
 

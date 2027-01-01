@@ -416,6 +416,14 @@ void MachinesDesk::manage()
     }
 }
 
+void MachinesDesk::files()
+{
+    if (!m_detail.machine().isEmpty())
+    {
+        m_core->openFiles(m_detail.machine(), m_detail.name());
+    }
+}
+
 void MachinesDesk::desktop()
 {
     if (!m_detail.machine().isEmpty())

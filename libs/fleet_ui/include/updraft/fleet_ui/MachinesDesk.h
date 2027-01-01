@@ -63,6 +63,7 @@ class UPDRAFT_FLEET_UI_EXPORT MachinesDesk : public QObject
     Q_PROPERTY(QString wakeText READ wakeText NOTIFY chosenChanged FINAL)
     Q_PROPERTY(QString whyNotForget READ whyNotForget NOTIFY chosenChanged FINAL)
     Q_PROPERTY(QString whyNotTerminal READ whyNotTerminal NOTIFY chosenChanged FINAL)
+    Q_PROPERTY(QString whyNotFiles READ whyNotFiles NOTIFY chosenChanged FINAL)
     Q_PROPERTY(QString whyNotManage READ whyNotManage NOTIFY chosenChanged FINAL)
     Q_PROPERTY(QString whyNotDesktop READ whyNotDesktop NOTIFY chosenChanged FINAL)
     Q_PROPERTY(QString whyNotAccounts READ whyNotAccounts NOTIFY chosenChanged FINAL)
@@ -166,6 +167,8 @@ public:
     // The same for one machine, and what its system can't do.
     QString whyNotTerminal() const { return whyNotOne(fleet::CommandAction::Terminal); }
 
+    QString whyNotFiles() const { return whyNotOne(fleet::CommandAction::Files); }
+
     QString whyNotManage() const { return whyNotOne(fleet::CommandAction::Manage); }
 
     QString whyNotDesktop() const { return whyNotOne(fleet::CommandAction::Desktop); }
@@ -191,6 +194,7 @@ public:
     Q_INVOKABLE void wake();
     Q_INVOKABLE void editAbout();
     Q_INVOKABLE void terminal();
+    Q_INVOKABLE void files();  // its disks
     Q_INVOKABLE void manage(); // its services, processes and log
     Q_INVOKABLE void desktop();
     Q_INVOKABLE QVariantList results() const; // [{command, text}] all of them had

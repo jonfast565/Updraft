@@ -126,6 +126,13 @@ Item {
                 onClicked: pane.desk.manage()
             }
             Tool {
+                objectName: "files"
+                glyph: UIcon.Folder
+                tip: qsTr("Files…")
+                why: pane.desk.whyNotFiles
+                onClicked: pane.desk.files()
+            }
+            Tool {
                 objectName: "runScript"
                 glyph: UIcon.Script
                 tip: qsTr("Run script…")

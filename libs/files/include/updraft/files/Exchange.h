@@ -34,6 +34,8 @@ public:
     };
 
     Exchange(Latch& latch, Events events);
+    Exchange(const Exchange&) = delete;
+    Exchange& operator=(const Exchange&) = delete;
     ~Exchange() override;
 
     std::shared_ptr<Incoming> incoming(const Operation& operation) override;

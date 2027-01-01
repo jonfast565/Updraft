@@ -1,6 +1,6 @@
 {
   "qmlformat": "6.11",
-  "noRanges": ["libs/base/", "libs/bundle/", "libs/desk/", "libs/fleet/", "libs/rule_lang/", "libs/script_text/", "libs/day_rules/", "libs/legacy/", "libs/stuffit/", "libs/live/", "libs/model/", "libs/package/",
+  "noRanges": ["libs/base/", "libs/bundle/", "libs/desk/", "libs/files/", "libs/fleet/", "libs/rule_lang/", "libs/script_text/", "libs/day_rules/", "libs/legacy/", "libs/stuffit/", "libs/live/", "libs/model/", "libs/package/",
                "libs/sealed/", "libs/settings/", "libs/uds_lang/", "libs/uds_runtime/", "apps/updraft9x/", "apps/updraft-macos9/",
                "apps/updraft-macosx/"],
   "folders": [
@@ -117,7 +117,7 @@
                      "Q_OS_WIN", "Q_OS_MACOS", "Q_OS_LINUX", "Q_OS_HAIKU"],
   "overLimit": {
     "apps/updraft9x/window/MainWindow.h:MainWindow": { "classLines": 1150, "why": "one window drawn with the controls of Windows 3.1 to 8.1; what it shows is decided in legacy::Contents" },
-    "libs/agent_config/src/ConfigReader.h:ConfigReader": { "classLines": 1190, "why": "one method for each section of the settings file, no state between them" },
+    "libs/agent_config/src/ConfigReader.h:ConfigReader": { "classLines": 1240, "why": "one method for each section of the settings file, no state between them" },
     "libs/agent_install/include/updraft/agent_install/InstallDesk.h:InstallDesk": { "classLines": 1100, "why": "the order of the phases and the way back stay in one place; how something is installed is an InstallWay" },
     "libs/agent_run/src/system/ProgramList.cpp": { "fileConditions": 6, "why": "only chooses: includes and makes the class for this system" },
     "libs/base/src/system/SystemCalls.cpp": { "fileConditions": 6, "why": "only chooses: includes and makes the class for this system" },
@@ -128,8 +128,10 @@
     "libs/fleet_server/src/McpTools.h:McpTools": { "classLines": 1240, "why": "a table: one entry for each endpoint, or the reason why there is none" },
     "libs/fleet_server/src/OAuthDoor.h:OAuthDoor": { "classLines": 1010, "why": "the steps of one sign-in, whose checks must be read together" },
     "libs/fleet_ui/include/updraft/fleet_ui/ConsoleDesk.h:ConsoleDesk": { "classMethods": 96, "why": "what the bars and menus of the console's main window bind to; the work is in src/console" },
+    "libs/fleet_ui/include/updraft/fleet_ui/MachinesDesk.h:MachinesDesk": { "classMethods": 85, "why": "what the page of machines binds to; the work is in src/machines" },
     "libs/ide_ui/include/updraft/ide_ui/IdeDesk.h:IdeDesk": { "classMethods": 81, "why": "what the IDE's window binds to" },
     "libs/keys/include/updraft/keys/KeyRing.h:KeyRing": { "classLines": 1020, "why": "the only place that finds a signing key" },
+    "libs/model/include/updraft/model/SettingsSchema.h:SettingsSchema": { "classLines": 1050, "why": "a table: one line for each setting the fleet may give" },
     "libs/legacy/include/updraft/legacy/Contents.h:Contents": { "classLines": 1020, "why": "what the windows of all old clients show, once for all of them" },
     "libs/legacy/include/updraft/legacy/SettingsBook.h:SettingsBook": { "classLines": 1220, "why": "the settings window of all old clients, once for all of them" },
     "libs/machine_care/src/AccountSystem.cpp": { "fileConditions": 5, "why": "only chooses: includes and makes the class for this system" },

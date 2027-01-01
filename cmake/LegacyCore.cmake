@@ -99,7 +99,7 @@ foreach(_f IN ITEMS Answer FleetPapers FoundPlace Place Question)
   list(APPEND _core "${UPDRAFT_ROOT}/libs/discover/src/${_f}.cpp")
 endforeach()
 # How commands are read and checked: the agent's own code.
-foreach(_f IN ITEMS Abilities AccountChange Collect Command CommandCodec CommandField CommandJson Fetch FetchReader JobControl Script ScriptCheck ScriptReader CommandDoor CommandEnvelope CommandSigner CommandVerifier SentCommand SerialsJson VerifiedCommand DeskEnding DesktopGrant ManageGrant RelayTicket SessionGrant SessionProof TerminalGrant KeyCombo Keys Macro MacroReader MacroStep BootPlaceholders ExampleNames GuestTools Netboot ProfileCheck ProfileReader ProfilesFile SealedScript ApprovedBy Approver Rights ScheduledTask TaskBook TaskJson TaskRun TaskSchedule TaskScheduleReader Written UserMessage Words EntryCheck EntryReader Vms Wake)
+foreach(_f IN ITEMS Abilities AccountChange Collect Command CommandCodec CommandField CommandJson Fetch FetchReader JobControl Script ScriptCheck ScriptReader CommandDoor CommandEnvelope CommandSigner CommandVerifier SentCommand SerialsJson VerifiedCommand DeskEnding DesktopGrant FilesGrant ManageGrant RelayTicket SessionGrant SessionProof TerminalGrant KeyCombo Keys Macro MacroReader MacroStep BootPlaceholders ExampleNames GuestTools Netboot ProfileCheck ProfileReader ProfilesFile SealedScript ApprovedBy Approver Rights ScheduledTask TaskBook TaskJson TaskRun TaskSchedule TaskScheduleReader Written UserMessage Words EntryCheck EntryReader Vms Wake)
   list(APPEND _core "${UPDRAFT_ROOT}/libs/fleet/src/${_f}.cpp")
 endforeach()
 foreach(_f IN ITEMS DayRule MonthDays DayRuleParser RuleTimes)

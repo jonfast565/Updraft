@@ -51,6 +51,13 @@ UMenu {
         onTriggered: menu.desk.manage()
     }
     UMenuItem {
+        objectName: "menuFiles"
+        text: qsTr("Files…")
+        enabled: menu.desk.whyNotFiles === ""
+        why: menu.desk.whyNotFiles
+        onTriggered: menu.desk.files()
+    }
+    UMenuItem {
         objectName: "menuDesktop"
         text: qsTr("Desktop…")
         enabled: menu.desk.whyNotDesktop === ""

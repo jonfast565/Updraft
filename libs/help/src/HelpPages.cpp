@@ -148,6 +148,10 @@ const std::vector<HelpPages::Page>& HelpPages::all()
             "look-after-a-machine"
         },
         {
+            "console.files",
+            "files-on-a-machine"
+        },
+        {
             "console.results",
             "run-a-script"
         },
