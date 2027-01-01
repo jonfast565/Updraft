@@ -30,11 +30,12 @@ public:
         DiskDesk* desk = rig.desk();
         DiskFolder* folder = desk->folder();
 
-        UPDRAFT_COMPARE(rig.names(), QString("archive, logs, notes.txt, old <b>plans.txt, report.pdf"));
+        UPDRAFT_COMPARE(rig.names(), QString("archive, logs, notes.txt, %1, report.pdf").arg(DiskQuickRig::kMarked));
         REQUIRE((!QuickLook::enabled(window, "get") && !QuickLook::enabled(window, "delete")));
         REQUIRE((QuickLook::enabled(window, "sendHere") && QuickLook::enabled(window, "newFolder")));
         folder->sortBy(DiskFolder::Size);
-        UPDRAFT_TRY(rig.names() == "archive, logs, report.pdf, notes.txt, old <b>plans.txt", 5000);
+        UPDRAFT_TRY(rig.names() == QString("archive, logs, report.pdf, notes.txt, %1").arg(DiskQuickRig::kMarked),
+                    5000);
         REQUIRE(rig.c->click("hidden"));
         UPDRAFT_TRY(rig.names().contains(".profile"), 5000);
         rig.c->write("folderSearch", "zzz");

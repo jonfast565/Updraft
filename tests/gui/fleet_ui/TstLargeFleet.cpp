@@ -175,6 +175,26 @@ public:
         CHECK(key(Qt::Key_Home) == 0);
     }
 
+    // A machine's row that scrolled away waits to be deleted. The window can be gone before that.
+    void aRowThatWentAsksNoMore()
+    {
+        QtFleetClient client;
+        auto core = std::make_unique<ConsoleCore>(&client);
+        auto details = std::make_unique<MachineDetails>(core.get());
+
+        details->show({ QJsonObject{ { "id", "a" } }, QJsonObject{ { "id", "b" } } });
+
+        const QPointer<MachineDetail> row = details->take("a");
+
+        REQUIRE(row);
+        details->release("a");
+        REQUIRE(row); // what shows it may still look at it
+        details.reset();
+        core.reset();
+        CHECK(!row);
+        QTest::qWait(2 * MachineDetail::kPassingMs);
+    }
+
     // Rushing through the list asks about the machine one stops at, and a refresh that brings nothing new asks nothing
     // again.
     void oneMachineIsNotAskedAboutAgainAndAgain()
@@ -420,6 +440,7 @@ UPDRAFT_CASE(TstLargeFleet, howLongItTakesToShow)
 UPDRAFT_CASE(TstLargeFleet, whatARefreshCosts)
 UPDRAFT_CASE(TstLargeFleet, whatAPersonDoesCosts)
 UPDRAFT_CASE(TstLargeFleet, theKeysGoOnFromTheSelectedRow)
+UPDRAFT_CASE(TstLargeFleet, aRowThatWentAsksNoMore)
 UPDRAFT_CASE(TstLargeFleet, oneMachineIsNotAskedAboutAgainAndAgain)
 UPDRAFT_CASE(TstLargeFleet, whatIsOldIsAskedForAgain)
 UPDRAFT_CASE(TstLargeFleet, nothingKnownIsNotAnEmptyFleet)

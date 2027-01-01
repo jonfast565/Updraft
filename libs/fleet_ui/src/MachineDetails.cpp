@@ -1,5 +1,7 @@
 #include "updraft/fleet_ui/MachineDetails.h"
 
+#include "updraft/console_core/ConsoleCore.h"
+
 #include <QQmlEngine>
 
 #include <algorithm>
@@ -147,9 +149,13 @@ void MachineDetails::release(const QString& machine)
         return;
     }
 
-    it->second.detail->disconnect(this);
-    it->second.detail.release()->deleteLater(); // its row may still be going away
+    MachineDetail* gone = it->second.detail.release();
+
     m_shown.erase(it);
+    gone->disconnect(this);
+    gone->rest();
+    gone->setParent(m_core); // never longer than what it asks
+    gone->deleteLater();     // its row may still be going away
 }
 
 void MachineDetails::again()

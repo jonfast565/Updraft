@@ -24,7 +24,10 @@ ListView {
         property MachineDetail one: null
         width: view.width
         Component.onCompleted: one = view.details.take(key)
-        Component.onDestruction: view.details.release(key)
+        Component.onDestruction: {
+            page.active = false; // it goes before what it shows
+            view.details.release(key);
+        }
         UListRow {
             id: row
             objectName: "machine-" + machine.key
@@ -52,6 +55,7 @@ ListView {
             onAgain: machine.one.ask()
         }
         Loader {
+            id: page
             width: parent.width
             active: machine.open && machine.one !== null
             visible: active

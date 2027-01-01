@@ -20,6 +20,12 @@ using namespace updraft;
 class DiskQuickRig
 {
 public:
+#ifdef _WIN32
+    static constexpr const char* kMarked = "old &amp;plans.txt"; // no < in a name there
+#else
+    static constexpr const char* kMarked = "old <b>plans.txt"; // and it stays text
+#endif
+
     test::TempDir dir;
     test::Me me;
     std::unique_ptr<FleetServer> server;

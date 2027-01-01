@@ -55,7 +55,7 @@ DiskQuickRig::DiskQuickRig(bool change, bool limited)
 
     fill(there("report.pdf"), std::string(300'000, 'r'));
     fill(there("notes.txt"), "remember the milk");
-    fill(there("old <b>plans.txt"), "no markup");
+    fill(there(kMarked), "no markup");
     fill(there(".profile"), "hidden");
     fill(there("logs/one.log"), "1");
     fill(there("logs/two.log"), "22");

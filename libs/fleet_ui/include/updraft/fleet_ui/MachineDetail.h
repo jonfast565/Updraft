@@ -78,6 +78,9 @@ public:
     MachineDetail(ConsoleCore* core, QObject* parent = nullptr);
     void show(const QJsonObject& listed);     // as the list has it; asks for the rest. {} = none
     void showSoon(const QJsonObject& listed); // the same, asked for only when nobody rushes past
+
+    void rest() { m_soon.stop(); } // nobody looks at it any more: it asks no more
+
     Q_INVOKABLE void ask();
 
     QString machine() const { return m_listed.value(u"id").toString(); }
