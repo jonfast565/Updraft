@@ -443,7 +443,8 @@ bool FleetServer::startListening(std::string* err)
         return m_machineDoor->answer(request);
     };
 
-    m_old = std::make_unique<OldClients>(m_lock, *m_approver, *m_register, m_updates, m_desk, *m_filesApi, onMachineAnswer);
+    m_old =
+        std::make_unique<OldClients>(m_lock, *m_approver, *m_register, m_updates, m_desk, *m_filesApi, onMachineAnswer);
 
     if (!m_old->start(m_opt.updates.bind.empty() ? m_opt.http.bindAddress : m_opt.updates.bind, m_opt.oldClientsPort,
                       m_opt.http.proxies, err))

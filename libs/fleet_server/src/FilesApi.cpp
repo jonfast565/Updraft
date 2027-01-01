@@ -52,6 +52,7 @@ FilesApi::Told FilesApi::chunks(const std::string& name, const std::string& chun
     const FileShelf::Answer a = from && many && *many <= kAtOnce
                                     ? m_shelf.get(name, *from, *many, &bytes, Time::now())
                                     : FileShelf::Answer{ 400, 0, "expected a chunk, and how many" };
+
     return a.why.empty() ? Told{ 200, {}, std::move(bytes) } : told(a);
 }
 
@@ -178,7 +179,7 @@ FilesApi::Told FilesApi::tell(const Request& r, const std::string& machine)
     const auto chunk = what == "put" && parts.size() == 6 ? number(parts[5]) : std::nullopt;
 
     return told(chunk ? m_shelf.putBack(job->id, machine, *chunk, r.body, Time::now())
-                    : FileShelf::Answer{ 404, 0, "not found" });
+                      : FileShelf::Answer{ 404, 0, "not found" });
 }
 
 std::string FilesApi::claim(const Command& c, updraft::base::TimePoint now)

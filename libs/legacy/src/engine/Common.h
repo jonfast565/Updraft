@@ -3,7 +3,7 @@
 // | Description: What the parts of the engine work with: this computer, its settings and what is     |
 // |              remembered.                                                                         |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Offer.h"
@@ -12,6 +12,7 @@
 #include "updraft/legacy/Catalogue.h"
 #include "updraft/legacy/Commands.h"
 #include "updraft/legacy/Config.h"
+#include "updraft/legacy/FileOrders.h"
 #include "updraft/legacy/Host.h"
 #include "updraft/legacy/Membership.h"
 #include "updraft/legacy/Product.h"
@@ -63,6 +64,7 @@ struct Common
     std::map<std::string, std::string> accepted; // product -> the licence a signed command accepted, for this run
     std::unique_ptr<Membership> membership;      // null without a fleet server
     std::unique_ptr<Commands> commands;          // likewise
+    std::unique_ptr<FileOrders> files;           // where people of the fleet may use this computer's files
     std::string fleetTrouble;
     bool automatic = false; // nobody asked for what runs now
     bool takesOver = false; // this client runs beside the one it is to replace

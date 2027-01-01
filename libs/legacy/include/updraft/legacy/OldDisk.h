@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        OldDisk.h                                                                           |
+// | Description: The disks of an old computer for the operations and the browser that every agent    |
+// |              shares.                                                                             |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2027-01-01                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/files/Disk.h"
 #include "updraft/legacy/DiskCalls.h"

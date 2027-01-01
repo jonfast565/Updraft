@@ -45,13 +45,41 @@ std::string FileLine::said(const FileBook::Row& row)
 
     static constexpr Words kWords[] =
     {
-        { Kind::Get, "Sending ", " to " },
-        { Kind::Send, "Receiving ", " from " },
-        { Kind::Copy, "Copying ", " for " },
-        { Kind::Move, "Moving ", " for " },
-        { Kind::MakeFolder, "Making the folder ", " for " },
-        { Kind::Rename, "Renaming ", " for " },
-        { Kind::Delete, "Deleting ", " for " }
+        {
+            Kind::Get,
+            "Sending ",
+            " to "
+        },
+        {
+            Kind::Send,
+            "Receiving ",
+            " from "
+        },
+        {
+            Kind::Copy,
+            "Copying ",
+            " for "
+        },
+        {
+            Kind::Move,
+            "Moving ",
+            " for "
+        },
+        {
+            Kind::MakeFolder,
+            "Making the folder ",
+            " for "
+        },
+        {
+            Kind::Rename,
+            "Renaming ",
+            " for "
+        },
+        {
+            Kind::Delete,
+            "Deleting ",
+            " for "
+        }
     };
 
     std::string what = files::Names::last(row.op.paths.front());
@@ -109,6 +137,18 @@ FileLine FileLine::of(const FileBook::Row& row)
     out.over = row.over();
     out.failed = row.state == RowState::Failed;
     out.paused = row.state == RowState::Paused;
+
+    return out;
+}
+
+FileLine FileLine::session(const std::string& by)
+{
+    FileLine out;
+
+    out.number = kSession;
+    out.text = by + " has this computer's files open";
+    out.state = "Connected";
+
     return out;
 }
 
@@ -185,7 +225,6 @@ std::vector<FileLine::Wished> FileLine::wishes(Host& host, const std::string& fo
         const std::size_t space = line.find(' ');
         const auto known = std::ranges::find(kWishNames, line.substr(0, space));
         Wished one;
-
         if (known != kWishNames.end() && space != std::string::npos &&
             Text::toUInt64(line.substr(space + 1), &one.number))
         {

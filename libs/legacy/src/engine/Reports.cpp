@@ -79,6 +79,11 @@ base::Json Reports::about() const
         all.push(std::move(system));
     }
 
+    if (const auto files = m_common.files ? m_common.files->report() : std::nullopt)
+    {
+        all.push(*files);
+    }
+
     if (m_common.config.report.telemetry)
     {
         all.push(telemetryReport(groups));

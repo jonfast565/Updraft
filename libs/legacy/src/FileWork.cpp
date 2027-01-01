@@ -3,6 +3,7 @@
 #include "updraft/legacy/Files.h"
 
 #include <algorithm>
+#include <iterator>
 #include <utility>
 
 namespace updraft::legacy
@@ -23,8 +24,13 @@ FileWork::FileWork(Host& host, DiskCalls& calls, const Config::Files& config, st
     const auto around = [this](const Operation& op)
     {
         constexpr std::uint64_t kGib = std::uint64_t(1) << 30;
-
-        return files::Task::Around{ m_disk, m_reach, courierFor(op), std::uint64_t(m_config.maxGib) * kGib };
+        return files::Task::Around
+        {
+            m_disk,
+            m_reach,
+            courierFor(op),
+            std::uint64_t(m_config.maxGib) * kGib
+        };
     };
 
     const auto clock = [this]
@@ -92,6 +98,13 @@ void FileWork::carry(const std::string& account, std::shared_ptr<files::Courier>
 void FileWork::carryJobs(std::shared_ptr<files::Courier> courier)
 {
     m_jobs = std::move(courier);
+}
+
+void FileWork::opened(const std::string& by)
+{
+    m_by = by;
+    m_endAsked = false;
+    show();
 }
 
 std::uint64_t FileWork::add(Operation op)
@@ -164,6 +177,12 @@ void FileWork::heed()
 
     for (const FileLine::Wished& one : FileLine::wishes(m_host, m_folder))
     {
+        if (one.number == FileLine::kSession)
+        {
+            m_endAsked = m_endAsked || (one.wish == FileLine::Wish::Stop && !m_by.empty());
+            continue;
+        }
+
         one.wish == FileLine::Wish::Stop    ? remove(one.number)
         : one.wish == FileLine::Wish::Pause ? pause(one.number)
                                             : resume(one.number);
@@ -262,8 +281,15 @@ void FileWork::show()
     };
 
     std::ranges::reverse(all); // of what is over the latest first
+
     const auto over = std::ranges::stable_partition(all, isOver).begin();
+
     std::reverse(all.begin(), over); // and what comes next in its order
+
+    if (!m_by.empty())
+    {
+        all.insert(all.begin(), FileLine::session(m_by));
+    }
 
     m_shownAt = m_host.uptimeSeconds();
     Files::write(m_host, fileOf(FileLine::kList), FileLine::ini(all), &ignored);

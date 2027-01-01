@@ -198,7 +198,8 @@ void ParcelOut::pump()
 
         fill();
 
-        const bool enough = m_box.size() >= m_to.atOnce * Parcel::kLocked || m_next == Parcel::chunks(m_parcel->locked());
+        const bool enough =
+            m_box.size() >= m_to.atOnce * Parcel::kLocked || m_next == Parcel::chunks(m_parcel->locked());
         if (m_box.empty() || !enough)
         {
             return;

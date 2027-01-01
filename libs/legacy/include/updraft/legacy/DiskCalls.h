@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        DiskCalls.h                                                                         |
+// | Description: What an old system can do with its disks, for the fleet's people who look around    |
+// |              there.                                                                              |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2027-01-01                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/files/Entry.h"
 #include "updraft/legacy/Export.h"
@@ -20,9 +27,9 @@ class UPDRAFT_LEGACY_EXPORT DiskCalls
 public:
     struct Thing
     {
-        std::string name;    // in its folder; of a disk, its whole path
-        std::string same;    // another name for it that is always the same one, where the system has several; else ""
-        std::string target;  // of a link
+        std::string name;   // in its folder; of a disk, its whole path
+        std::string same;   // another name for it that is always the same one, where the system has several; else ""
+        std::string target; // of a link
         files::Entry::Kind kind = files::Entry::Kind::Other;
         std::uint64_t size = 0;   // of a file: what read() gives
         std::int64_t changed = 0; // milliseconds since 1970, 0 = not known
@@ -65,7 +72,8 @@ public:
         return {};
     }
 
-    virtual bool shortNames(const std::string& folder) const // only "README.TXT": the system cuts others, and says nothing
+    virtual bool
+    shortNames(const std::string& folder) const // only "README.TXT": the system cuts others, and says nothing
     {
         (void)folder;
 

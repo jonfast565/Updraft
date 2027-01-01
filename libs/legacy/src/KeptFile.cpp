@@ -14,7 +14,6 @@ Json KeptFile::load() const
     {
         std::string why;
         const auto text = Files::read(m_host, path(ending), kMost, &why);
-
         if (auto json = text ? Json::parse(*text) : std::nullopt)
         {
             return std::move(*json);

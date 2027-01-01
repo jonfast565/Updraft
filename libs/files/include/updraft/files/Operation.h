@@ -8,6 +8,7 @@
 #include "updraft/base/Json.h"
 #include "updraft/base/Time.h"
 #include "updraft/files/Export.h"
+#include "updraft/files/Places.h"
 
 #include <cstdint>
 #include <optional>
@@ -56,6 +57,7 @@ struct UPDRAFT_FILES_EXPORT Operation
 
     // For machines of any system: paths may begin with a place, "{logs}/a" (files::Places). Each fills it in itself.
     std::string problemAnywhere() const;
+    std::optional<Operation> filled(const Places::Find& find) const;
     std::optional<Operation> filled(const std::string& system) const; // nothing: it has no such place
 
     base::Json toJson() const; // what was asked for

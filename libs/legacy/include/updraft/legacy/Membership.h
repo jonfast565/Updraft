@@ -3,7 +3,7 @@
 // | Description: This computer as a member of its fleet: joining with a code, reports, the settings  |
 // |              the fleet made for it, and its next key.                                            |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
@@ -54,6 +54,10 @@ public:
     // (Desk::Relay).
     std::string relay(const std::string& session, const Json& body, int* status, Json* answer);
 
+    // One about the files of a command (FileOrders::Post).
+    std::string files(const std::string& what, const Json& body, int* status, Json* answer);
+    void tellNow(const Json& report); // one report, in the middle of long work; when it is lost, the next one tells
+
     std::string ticket(const std::string& session) const { return m_tickets[session].asString(); }
 
     std::int64_t signing() const { return m_signing; } // seconds the last signature took
@@ -72,6 +76,7 @@ private:
     std::string greet();      // the server at that address: "" or why it is none of the fleet's
     bool goTo(const discover::FoundPlace& place);
     std::string search(const std::string& why);
+    std::string quick(const std::string& path, const Json& body, int* status, Json* answer);
     std::string ask(const std::string& path, const Json& body,
                     SealedPost::Answer* out); // and remembers what the next one needs
     std::string post(const std::string& path, const Json& body, SealedPost::Answer* out);

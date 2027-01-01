@@ -8,7 +8,6 @@
 namespace updraft::agent
 {
 
-
 QueueReports::QueueReports(io::Scheduler& scheduler, Host host)
     : m_host(std::move(host)),
       m_timer(scheduler)

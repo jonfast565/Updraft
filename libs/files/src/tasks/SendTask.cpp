@@ -83,8 +83,7 @@ std::string SendTask::check()
             top.resize(top.size() - Names::kWrapped.size());
         }
 
-        if (!item.valid() || !placed || !asked(top) ||
-            !seen.insert(item.path).second)
+        if (!item.valid() || !placed || !asked(top) || !seen.insert(item.path).second)
         {
             return "protocol";
         }

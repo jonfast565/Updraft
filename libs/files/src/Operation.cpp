@@ -124,11 +124,21 @@ Json Operation::toJson() const
 
 std::optional<Operation> Operation::filled(const std::string& system) const
 {
+    const auto here = [&system](const std::string& place)
+    {
+        return Places::path(place, system);
+    };
+
+    return filled(Places::Find(here));
+}
+
+std::optional<Operation> Operation::filled(const Places::Find& find) const
+{
     Operation out = *this;
 
     for (std::string& path : out.paths)
     {
-        const auto whole = kind == Kind::Send ? std::optional(path) : Places::filled(path, system);
+        const auto whole = kind == Kind::Send ? std::optional(path) : Places::filled(path, find);
 
         if (!whole)
         {
@@ -138,7 +148,7 @@ std::optional<Operation> Operation::filled(const std::string& system) const
         path = *whole;
     }
 
-    const auto whole = kind == Kind::Rename ? std::optional(to) : Places::filled(to, system);
+    const auto whole = kind == Kind::Rename ? std::optional(to) : Places::filled(to, find);
 
     if (!whole)
     {

@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        FileLine.h                                                                          |
+// | Description: A file operation as the window of an old client shows it to everybody there: names  |
+// |              without their folders.                                                              |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2027-01-01                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/files/FileBook.h"
 #include "updraft/legacy/Export.h"
@@ -15,7 +22,8 @@ namespace updraft::legacy
 // way from the window to the client that works, which may be another program: two small files in the client's folder.
 struct UPDRAFT_LEGACY_EXPORT FileLine
 {
-    static constexpr std::size_t kMost = 99; // in the list
+    static constexpr std::size_t kMost = 99;     // in the list
+    static constexpr std::uint64_t kSession = 0; // instead of a number: somebody has the files open, and Stop ends it
     static constexpr const char* kList = "files.ini";
     static constexpr const char* kWishes = "files.ask";
 
@@ -43,11 +51,13 @@ struct UPDRAFT_LEGACY_EXPORT FileLine
     static std::string said(const files::FileBook::Row& row); // the text
     static FileLine of(const files::FileBook::Row& row);
 
+    static FileLine session(const std::string& by);
+
     static std::string ini(const std::vector<FileLine>& all);
     static std::vector<FileLine> read(std::string_view ini);
 
     static bool ask(Host& host, const std::string& folder, Wished wished, std::string* why); // the window
-    static std::vector<Wished> wishes(Host& host, const std::string& folder);                // the client, which takes them
+    static std::vector<Wished> wishes(Host& host, const std::string& folder); // the client, which takes them
     static const char* name(Wish wish);
 
 private:

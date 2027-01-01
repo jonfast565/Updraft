@@ -45,7 +45,7 @@ public:
         std::string machine;
     };
 
-    static constexpr std::chrono::seconds kAgain{ 60 };    // for those that found nobody
+    static constexpr std::chrono::seconds kAgain{ 60 }; // for those that found nobody
 
     FileJobs(io::Scheduler& scheduler, MachineFiles& files, Host host)
         : m_scheduler(scheduler),

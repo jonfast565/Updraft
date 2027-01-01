@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        FileWork.h                                                                          |
+// | Description: The file operations of an old computer.                                             |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2027-01-01                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/files/Courier.h"
 #include "updraft/files/FileBook.h"
@@ -50,7 +56,11 @@ public:
     void carry(const std::string& account, std::shared_ptr<files::Courier> courier);
     void carryJobs(std::shared_ptr<files::Courier> courier);
 
-    Did step(); // does a little, and what the window asked for
+    void opened(const std::string& by); // whose session it is, for the window; "": nobody's
+
+    bool endAsked() const { return m_endAsked; } // somebody here ended it
+
+    Did step();  // does a little, and what the window asked for
     void show(); // to the window, now
     void rest(); // nothing runs for a while: what did waits again, and all of it is on the disk
 
@@ -67,6 +77,7 @@ private:
     void changed(); // somebody asked for something, or something ended
     void bar();
     void keep();
+
     std::string fileOf(const char* name) const { return m_host.paths().join(m_folder, name); }
 
     Host& m_host;
@@ -80,6 +91,8 @@ private:
     std::shared_ptr<files::Courier> m_jobs;
     std::string m_account; // whose session it is
     std::unique_ptr<files::FileTurn> m_turn;
+    std::string m_by;
+    bool m_endAsked = false;
     bool m_runs = false;
     std::uint64_t m_running = 0;
     std::int64_t m_keptAt = 0;

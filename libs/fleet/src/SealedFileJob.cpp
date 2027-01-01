@@ -24,6 +24,16 @@ std::optional<FileJob> SealedFileJob::open(const Command& c, const Open& with, s
 
 std::string SealedFileJob::openIn(Command* c, const std::string& system, const Open& with, std::string* why)
 {
+    const auto here = [&system](const std::string& place)
+    {
+        return files::Places::path(place, system);
+    };
+
+    return openIn(c, files::Places::Find(here), with, why);
+}
+
+std::string SealedFileJob::openIn(Command* c, const files::Places::Find& places, const Open& with, std::string* why)
+{
     if (c->action != CommandAction::FileJob)
     {
         return {};
@@ -46,7 +56,7 @@ std::string SealedFileJob::openIn(Command* c, const std::string& system, const O
         return opened ? "file-job" : "sealed-key";
     }
 
-    const auto here = job->op.filled(system);
+    const auto here = job->op.filled(places);
 
     if (!here || !here->problem().empty())
     {

@@ -145,6 +145,55 @@ void ClientEngine::joinFleet()
     m_common.membership->goWhereItWas();
     m_common.commands = std::make_unique<Commands>(m_common.host, m_common.config, m_common.state, m_common.trust,
                                                    m_common.scopeId(), m_common.folder, save);
+    openFiles();
+}
+
+// Only where commands are taken: nobody else asks for anything there.
+void ClientEngine::openFiles()
+{
+    DiskCalls* disks = m_common.host.disks();
+
+    if (!disks || !m_common.config.files.enabled || !m_common.config.report.commands || m_common.takesOver)
+    {
+        return;
+    }
+
+    const auto post = [this](const std::string& what, const base::Json& body, int* status, base::Json* answer)
+    {
+        return m_common.membership->files(what, body, status, answer);
+    };
+
+    const auto say = [this](const base::Json& report)
+    {
+        m_common.membership->tellNow(report);
+    };
+
+    const auto tell = [this](const std::string& command, const Commands::Outcome& how)
+    {
+        m_common.commands->tell(command, how);
+    };
+
+    const auto save = [this]
+    {
+        std::string why;
+
+        return m_common.file.save(m_common.state, &why);
+    };
+
+    m_common.files =
+        std::make_unique<FileOrders>(FileOrders::Around
+        {
+            m_common.host,
+            m_common.config,
+            m_common.state,
+            m_common.trust,
+            m_common.scopeId(),
+            post,
+            say,
+            tell,
+            save
+        },
+                                     *disks, m_common.folder);
 }
 
 bool ClientEngine::talk(bool takeCommands)

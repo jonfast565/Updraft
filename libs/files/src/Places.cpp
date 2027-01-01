@@ -61,6 +61,16 @@ std::string Places::path(const std::string& place, const std::string& system)
 
 std::optional<std::string> Places::filled(const std::string& path, const std::string& system)
 {
+    const auto here = [&system](const std::string& place)
+    {
+        return Places::path(place, system);
+    };
+
+    return filled(path, Find(here));
+}
+
+std::optional<std::string> Places::filled(const std::string& path, const Find& find)
+{
     if (path.empty() || path[0] != '{')
     {
         return path;
@@ -73,7 +83,7 @@ std::optional<std::string> Places::filled(const std::string& path, const std::st
         return std::nullopt;
     }
 
-    const std::string folder = Places::path(path.substr(1, end - 1), system);
+    const std::string folder = find(path.substr(1, end - 1));
 
     return folder.empty() ? std::nullopt : std::optional<std::string>(folder + path.substr(end + 1));
 }

@@ -1,3 +1,11 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        FileJobBook.h                                                                       |
+// | Description: What a machine keeps of its file-job commands beside the operations themselves, so  |
+// |              that a job goes on after a restart: the keys of the parcels, who may read what goes |
+// |              back, and until when it is tried.                                                   |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2027-01-01                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
 #include "updraft/base/Time.h"
@@ -52,7 +60,7 @@ public:
 
     std::map<std::string, Job>& all() { return m_jobs; }
 
-    bool late(const std::string& command, base::TimePoint now) const;    // nobody will bring its files any more
+    bool late(const std::string& command, base::TimePoint now) const;       // nobody will bring its files any more
     std::vector<Ended> over(const std::vector<files::FileBook::Row>& rows); // takes them out
 
     // A key for what goes back, in a letter to whoever may read it.

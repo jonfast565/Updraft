@@ -19,11 +19,12 @@ namespace updraft::legacy
 
 std::optional<Config> Reader::read(std::string* error)
 {
-    static constexpr bool (Reader::* kSteps[])() =
+    static constexpr bool (
+        Reader::* kSteps[])() =
     {
         &Reader::keys, &Reader::source, &Reader::policy, &Reader::software, &Reader::fleet, &Reader::scripts,
-        &Reader::collect, &Reader::files, &Reader::desktop, &Reader::selfService, &Reader::messages, &Reader::automation,
-        &Reader::system, &Reader::times, &Reader::proxy, &Reader::products
+        &Reader::collect, &Reader::files, &Reader::desktop, &Reader::selfService, &Reader::messages,
+        &Reader::automation, &Reader::system, &Reader::times, &Reader::proxy, &Reader::products
     };
 
     for (const auto step : kSteps)
@@ -152,7 +153,8 @@ bool Reader::keys()
                      "root_certificate", "source", "policy_path", "min_policy_serial", "machine_id", "host_groups",
                      "categories", "install_mode", "applications", "external_installers", "portal", "products",
                      "undo_window_hours", "install_schedule", "maintenance_window", "proxy", "report", "scripts",
-                     "collect", "files", "desktop", "messages", "automation", "self_service", "system", "enroll_code", "locks"
+                     "collect", "files", "desktop", "messages", "automation", "self_service", "system", "enroll_code",
+                     "locks"
                  }) &&
            applications();
 }

@@ -3,7 +3,7 @@
 // | Description: Signed commands for this computer, which come with its fleet server's answer to a   |
 // |              report.                                                                             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
@@ -19,6 +19,7 @@
 #include "updraft/model/Trust.h"
 
 #include <functional>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -49,6 +50,9 @@ public:
         std::function<Outcome(const fleet::Command&)> uninstall;
         std::function<Outcome(const fleet::Command&, const fleet::ApprovedBy&, std::string* said)>
             desktop; // `said`: for whoever asked
+        std::function<Outcome(const fleet::Command&, const fleet::ApprovedBy&, std::string* said)> files;
+        std::function<Outcome(const fleet::Command&, const fleet::ApprovedBy&)> fileJob;
+        std::function<std::optional<Outcome>(const fleet::JobControl&)> control; // nothing: not its work
     };
 
     Commands(Host& host, const Config& config, State& state, const Trust& trust, std::string machine,
@@ -69,6 +73,8 @@ public:
     fleet::Abilities abilities() const; // what obey() refuses here whatever is asked
     void describe(base::Json* report) const; // what the server has to know to send the right ones
     void take(const base::Json& envelopes);  // each is remembered before it runs, so none runs twice
+
+    void tell(const std::string& id, const Outcome& o); // how something ended that went on after its command
 
     bool waiting() const { return !m_waiting.empty(); }
 
@@ -104,10 +110,13 @@ private:
     void runTask(const fleet::ScheduledTask& task);
     void endTask(const std::string& id, const Outcome& o);
     bool keepTasks();
-    void tell(const std::string& id, const Outcome& o);
     Outcome collect(const Waiting& w);
     std::string scriptRefusal(const fleet::Script& s, std::string* file) const;
     std::string open(fleet::Command* c) const;
+    std::string placeOf(const std::string& place) const; // files::Places here, "" = there is none
+
+    bool hasFiles() const { return m_config.files.enabled && m_host.disks(); }
+
     void put(const Waiting& w, std::string_view stream,
              std::string_view text); // one sealed piece, the next of this command
     void finish(const Waiting& w, const Outcome& o, base::Json result);

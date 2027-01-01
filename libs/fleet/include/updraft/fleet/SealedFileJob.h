@@ -30,6 +30,7 @@ public:
     // the refusal code: sealed-key (not for this machine's key, or damaged), file-job (made for a newer client) or
     // no-place (this system has no such folder).
     static std::string openIn(Command* c, const std::string& system, const Open& with, std::string* why);
+    static std::string openIn(Command* c, const files::Places::Find& places, const Open& with, std::string* why);
 };
 
 } // namespace updraft::fleet

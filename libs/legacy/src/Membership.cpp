@@ -210,10 +210,9 @@ std::string Membership::ask(const std::string& path, const Json& body, SealedPos
 }
 
 // Several a second, so the server names no new run with them, and nothing has to be written to the disk each time.
-std::string Membership::relay(const std::string& session, const Json& body, int* status, Json* answer)
+std::string Membership::quick(const std::string& path, const Json& body, int* status, Json* answer)
 {
     SealedPost::Answer otherAnswer;
-    const std::string path = "/v1/desk/" + session + "/agent";
     std::string why = post(path, body, &otherAnswer);
 
     if (why.empty() && otherAnswer.status == 409 && otherAnswer.body["next"].integer())
@@ -227,6 +226,23 @@ std::string Membership::relay(const std::string& session, const Json& body, int*
     *answer = std::move(otherAnswer.body);
 
     return why;
+}
+
+std::string Membership::relay(const std::string& session, const Json& body, int* status, Json* answer)
+{
+    return quick("/v1/desk/" + session + "/agent", body, status, answer);
+}
+
+std::string Membership::files(const std::string& what, const Json& body, int* status, Json* answer)
+{
+    return quick("/v1/files/" + what, body, status, answer);
+}
+
+void Membership::tellNow(const Json& report)
+{
+    std::vector<Json> one{ report };
+
+    send(one);
 }
 
 std::string Membership::join()

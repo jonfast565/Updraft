@@ -3,7 +3,7 @@
 // | Description: The engine of all old clients: puts the parts together and says in which order they |
 // |              work.                                                                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "AboutPage.h"
@@ -144,6 +144,7 @@ public:
 
 private:
     void joinFleet();
+    void openFiles();
     void settle(); // an install that was cut off
 
     Common m_common;

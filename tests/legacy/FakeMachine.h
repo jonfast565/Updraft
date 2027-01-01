@@ -3,12 +3,13 @@
 // | Description: The host of a pretend old computer: clock, network, character set and programs run  |
 // |              are what the test says.                                                             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Fs.h"
 #include "updraft/legacy/Address.h"
 #include "updraft/legacy/Datagrams.h"
+#include "updraft/legacy/DiskCalls.h"
 #include "updraft/legacy/Host.h"
 #include "updraft/legacy/Screen.h"
 #include "updraft/legacy/SetupWork.h"
@@ -18,6 +19,7 @@
 #include "updraft/stuffit/Charset.h"
 
 #include <cerrno>
+#include <chrono>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -49,7 +51,15 @@ public:
 
     base::TimePoint now() const override { return time; }
 
-    std::int64_t uptimeSeconds() const override { return uptime; }
+    std::int64_t uptimeSeconds() const override
+    {
+        const auto since = std::chrono::steady_clock::now() - began;
+
+        return uptime + (ticks ? std::chrono::duration_cast<std::chrono::seconds>(since).count() : 0);
+    }
+
+    bool ticks = false; // its clock goes on
+    std::chrono::steady_clock::time_point began = std::chrono::steady_clock::now();
 
     bool makeFolder(const std::string& path) override { return base::Fs::makeDirs(path); }
 
@@ -129,6 +139,10 @@ public:
 
     OwnWay way = OwnWay::InPlace;
     std::string client = "/opt/updraft/client";
+
+    legacy::DiskCalls* disks() override { return drives; }
+
+    legacy::DiskCalls* drives = nullptr; // null: nobody elsewhere sees its files
 
     legacy::Screen* screen() override { return shown; }
 

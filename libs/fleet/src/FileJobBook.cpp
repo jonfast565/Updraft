@@ -23,6 +23,7 @@ files::Operation FileJobBook::operation(const Command& c, const std::string& by)
     op.by = by;
     op.account = c.account;
     op.bytes = c.fileJob.size;
+
     return op;
 }
 
@@ -35,6 +36,7 @@ void FileJobBook::add(const Command& c, std::uint64_t number)
     job.key = c.fileJob.key;
     job.readers = c.fileJob.readers;
     job.until = c.expires + kLonger;
+
     m_jobs[c.id] = std::move(job);
 }
 
@@ -76,7 +78,9 @@ std::vector<FileJobBook::Ended> FileJobBook::over(const std::vector<FileBook::Ro
         out.push_back(
         {
             command, state == State::Done ? "applied" : "failed",
-            state == State::Failed ? row->code : state == State::Done ? "" : "cancelled"
+            state == State::Failed ? row->code
+            : state == State::Done ? ""
+                                   : "cancelled"
         });
     }
 
@@ -96,6 +100,7 @@ files::ParcelOut::Lock FileJobBook::locked(const std::string& command, const std
 
     out.letter = MachineLetter::make(MachineLetter::aboutParcel(command, machine), key, readers, sign, seed);
     out.key = std::move(key);
+
     return out;
 }
 

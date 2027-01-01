@@ -2,7 +2,7 @@
 // | File:        Orders.h                                                                            |
 // | Description: Does what the fleet's signed commands say.                                          |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Choices.h"
@@ -33,6 +33,7 @@ private:
     ordered(const fleet::Command& command); // an install somebody signed for; "" = the new client will know
     Commands::Outcome installOrdered(const fleet::Command& command);
     Commands::Outcome orderedBack(const fleet::Command& command);
+    Commands::Outcome orderedFiles(const fleet::Command& command, const fleet::ApprovedBy& by, std::string* said);
     Commands::Outcome orderedDesk(const fleet::Command& command, const fleet::ApprovedBy& by, std::string* said);
 
     Common& m_common;

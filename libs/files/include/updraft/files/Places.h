@@ -3,11 +3,12 @@
 // | Description: Folders that every system has under a path of its own: "{logs}" is "/var/log" here  |
 // |              and "C:/Windows/Logs" there.                                                        |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/files/Export.h"
 
+#include <functional>
 #include <optional>
 #include <string>
 #include <vector>
@@ -25,9 +26,12 @@ public:
     // `system` as base::Platform::osName says it. "" when that system has none.
     static std::string path(const std::string& place, const std::string& system);
 
+    using Find = std::function<std::string(const std::string& place)>; // "": there is none
+
     // "{logs}/updraft" with the folder in place of its name, and any other path as it is; nothing when this system
     // doesn't have that place.
     static std::optional<std::string> filled(const std::string& path, const std::string& system);
+    static std::optional<std::string> filled(const std::string& path, const Find& find);
 };
 
 } // namespace updraft::files

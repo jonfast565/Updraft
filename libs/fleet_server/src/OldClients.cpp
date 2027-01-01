@@ -212,8 +212,8 @@ void OldClients::files(const updraft::http::ResponderPtr& s, Request inner, cons
     }
 
     const Json body = HttpServer::parseObject(inner.body).value_or(Json());
-
-    if (const auto bytes = Crypto::fromBase64Up(body["bytes"].asString(), SealedPost::kMaxBytes); !body["bytes"].isNull())
+    if (const auto bytes = Crypto::fromBase64Up(body["bytes"].asString(), SealedPost::kMaxBytes);
+        !body["bytes"].isNull())
     {
         inner.body = *bytes;
     }

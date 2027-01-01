@@ -3,8 +3,11 @@
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Text.h"
 #include "updraft/fleet/CommandCodec.h"
+#include "updraft/fleet/SealedFileJob.h"
 #include "updraft/fleet/SealedScript.h"
 #include "updraft/legacy/Collector.h"
+#include "updraft/legacy/Computer.h"
+#include "updraft/legacy/DiskNames.h"
 #include "updraft/legacy/Engine.h"
 #include "updraft/legacy/Files.h"
 #include "updraft/model/MachineKey.h"
@@ -56,7 +59,7 @@ fleet::Abilities Commands::abilities() const
          {
              CommandAction::Fetch, CommandAction::Netboot, CommandAction::Packages, CommandAction::Vm,
              CommandAction::Macro, CommandAction::Terminal, CommandAction::Restart, CommandAction::Wake,
-             CommandAction::LocalAccount, CommandAction::Manage, CommandAction::Files
+             CommandAction::LocalAccount, CommandAction::Manage
          })
     {
         out.lack(a, Why::OldSystem);
@@ -65,6 +68,12 @@ fleet::Abilities Commands::abilities() const
     if (!m_host.screen())
     {
         out.lack(CommandAction::Desktop, Why::OldSystem);
+    }
+
+    if (!m_host.disks())
+    {
+        out.lack(CommandAction::Files, Why::OldSystem);
+        out.lack(CommandAction::FileJob, Why::OldSystem);
     }
 
     if (!m_host.tellsPeople())
@@ -271,7 +280,23 @@ Commands::Outcome Commands::obey(Waiting& w, const Updates& updates, Json* resul
     case CommandAction::Message:
         return message(w);
     case CommandAction::Job:
-        return control(w.command.job);
+    {
+        const auto outcome = hasFiles() ? updates.control(w.command.job) : std::nullopt;
+
+        return outcome ? *outcome : control(w.command.job);
+    }
+    case CommandAction::FileJob:
+        return hasFiles() ? updates.fileJob(w.command, w.by)
+                          : Outcome{ "refused", m_host.disks() ? "files-off" : kOldSystem };
+    case CommandAction::Files:
+    {
+        std::string said;
+        const Outcome outcome = hasFiles() ? updates.files(w.command, w.by, &said)
+                                           : Outcome{ "refused", m_host.disks() ? "files-off" : kOldSystem };
+
+        put(w, "out", (said.empty() ? outcome.code : said) + "\n");
+        return outcome;
+    }
     case CommandAction::Collect:
         return collect(w);
     case CommandAction::Desktop:
@@ -300,7 +325,44 @@ std::string Commands::open(fleet::Command* c) const
         return older ? SealedLetter::open(me.before, about, letter) : now;
     };
 
-    return fleet::SealedScript::openIn(c, openOwn, nullptr);
+    const auto find = [this](const std::string& place)
+    {
+        return placeOf(place);
+    };
+
+    const std::string why = fleet::SealedFileJob::openIn(c, files::Places::Find(find), openOwn, nullptr);
+
+    return why.empty() ? fleet::SealedScript::openIn(c, openOwn, nullptr) : why;
+}
+
+// Where the system itself says they are: they have another name in every language.
+std::string Commands::placeOf(const std::string& place) const
+{
+    static constexpr std::pair<std::string_view, const char*> kNames[] =
+    {
+        {
+            "programs",
+            "PROGRAMFILES"
+        },
+        {
+            "settings",
+            "PROGRAMDATA"
+        },
+        {
+            "temp",
+            "TEMP"
+        }
+    };
+
+    for (const auto& [name, variable] : kNames)
+    {
+        if (name == place && m_host.computer())
+        {
+            return DiskNames(m_host.paths().style(), m_host.charset()).path(m_host.computer()->places(true)[variable]);
+        }
+    }
+
+    return {};
 }
 
 std::string Commands::scriptRefusal(const fleet::Script& s, std::string* file) const

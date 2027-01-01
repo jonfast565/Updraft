@@ -35,7 +35,6 @@ public:
     bool read(std::uint64_t at, std::size_t most, std::string* out) override
     {
         std::string why;
-
         if (!m_in || at != m_at)
         {
             m_in = m_calls.read(m_path, at, &why);
@@ -160,8 +159,8 @@ Entry OldDisk::entry(const Thing& thing, const std::string& folder) const
     if (!e.id.known())
     {
         const char separator = m_host.paths().builder().separator();
-        const std::string whole =
-            (folder.ends_with(separator) ? folder : folder + separator) + (thing.same.empty() ? thing.name : thing.same);
+        const std::string whole = (folder.ends_with(separator) ? folder : folder + separator) +
+                                  (thing.same.empty() ? thing.name : thing.same);
 
         e.id = { volume(whole), number(whole) };
     }
@@ -209,7 +208,6 @@ std::string OldDisk::reached(const std::string& path, std::string* native) const
 std::string OldDisk::newName(const std::string& path, std::string* native) const
 {
     const std::string folder = m_names.native(Names::folderOf(path));
-
     if (!m_names.possible(Names::last(path), !folder.empty() && m_calls.shortNames(folder)))
     {
         return "name";
@@ -261,8 +259,8 @@ std::string OldDisk::look(const std::string& path, Entry* out) const
 {
     std::string native;
     Thing thing;
-    std::string why = reached(path, &native);
 
+    std::string why = reached(path, &native);
     if (why = why.empty() ? m_calls.look(native, &thing) : why; !why.empty())
     {
         return why;
@@ -275,6 +273,7 @@ std::string OldDisk::look(const std::string& path, Entry* out) const
     out->usable = true;
     out->kind = thing.kind == Kind::Volume ? Kind::Folder : thing.kind;
     out->id = thing.id.known() ? thing.id : Entry::Id{ volume(whole), number(whole) };
+
     return {};
 }
 
@@ -293,7 +292,6 @@ std::vector<Entry::Id> OldDisk::way(const std::string& path) const
     for (std::string at = path; !at.empty(); at = Names::folderOf(at))
     {
         Entry e;
-
         if (look(at, &e).empty())
         {
             out.insert(out.begin(), e.id);
@@ -325,6 +323,7 @@ std::unique_ptr<files::Disk::Source> OldDisk::open(const std::string& path, std:
     if (!m_calls.read(native, 0, why))
     {
         *why = why->empty() ? "failed" : *why;
+
         return nullptr;
     }
 
@@ -356,6 +355,7 @@ std::unique_ptr<files::Disk::Sink> OldDisk::fill(const std::string& path, bool g
     if (!out)
     {
         *why = why->empty() ? "failed" : *why;
+
         return nullptr;
     }
 
@@ -387,7 +387,6 @@ std::string OldDisk::settle(const std::string& filled, const std::string& path, 
     std::string to;
 
     std::string barred = reached(filled, &from);
-
     if (barred = barred.empty() ? newName(path, &to) : barred; !barred.empty())
     {
         return barred;
@@ -425,7 +424,6 @@ std::string OldDisk::settle(const std::string& filled, const std::string& path, 
     }
 
     const std::string why = place(from, to, wrapped);
-
     if (!why.empty())
     {
         if (exists)
@@ -523,7 +521,7 @@ std::string OldDisk::wrapping(const std::string& path) const
     const std::string native = m_names.native(path);
 
     return !native.empty() && m_calls.look(native, &thing).empty() && thing.wrapped ? std::string(Names::kWrapped)
-                                                                                   : std::string();
+                                                                                    : std::string();
 }
 
 std::vector<std::string> OldDisk::fixed() const

@@ -104,9 +104,8 @@ std::vector<std::string> QueueRecord::readers(const Trust& trust, base::TimePoin
 
     for (const Account& account : trust.file() ? trust.file()->accounts : std::vector<Account>{})
     {
-        const bool may =
-            account.kind == Account::Kind::Person && (Rights::may(account, CommandAction::Files) ||
-                                                      Rights::may(account, CommandAction::FileJob));
+        const bool may = account.kind == Account::Kind::Person &&
+                         (Rights::may(account, CommandAction::Files) || Rights::may(account, CommandAction::FileJob));
         for (const AccountCertificate& one : may ? account.certificates : std::vector<AccountCertificate>{})
         {
             if (one.valid(now) && keys.size() < kMost)

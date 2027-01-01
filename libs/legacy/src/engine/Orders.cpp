@@ -3,6 +3,7 @@
 #include "Offer.h"
 #include "updraft/base/Json.h"
 #include "updraft/legacy/Desk.h"
+#include "updraft/legacy/FilesDesk.h"
 #include "updraft/legacy/Product.h"
 #include "updraft/legacy/Release.h"
 #include "updraft/model/Grant.h"
@@ -62,11 +63,50 @@ void Orders::obey()
             return orderedDesk(c, by, said);
         };
 
-        m_common.commands->run({ checkNow, setPaused, installOrderedNow, goBackOrdered, removeOrdered, openDesk });
+        const auto openFiles = [this](const fleet::Command& c, const fleet::ApprovedBy& by, std::string* said)
+        {
+            return orderedFiles(c, by, said);
+        };
+
+        const auto doFiles = [this](const fleet::Command& c, const fleet::ApprovedBy& by)
+        {
+            return m_common.files->job(c, by);
+        };
+
+        const auto steerFiles = [this](const fleet::JobControl& job)
+        {
+            return m_common.files->control(job);
+        };
+
+        m_common.commands->run(
+        {
+            checkNow, setPaused, installOrderedNow, goBackOrdered, removeOrdered, openDesk, openFiles, doFiles,
+            steerFiles
+        });
+    }
+
+    if (m_common.files)
+    {
+        m_common.files->work();
     }
 
     m_common.commands->runTasks();
     m_common.commands->tellPeople();
+}
+
+Commands::Outcome Orders::orderedFiles(const fleet::Command& c, const fleet::ApprovedBy& by, std::string* said)
+{
+    const auto relay = [this](const std::string& session, const base::Json& body, int* status, base::Json* answer)
+    {
+        return m_common.membership->relay(session, body, status, answer);
+    };
+
+    Desk::End end = FilesDesk(m_common.host, m_common.config.files, m_common.state, m_common.scopeId(), *m_common.files,
+                              m_common.membership->signing())
+                        .run(c, by, m_common.membership->ticket(c.files.session), relay);
+    *said = std::move(end.detail);
+
+    return { end.outcome, end.code };
 }
 
 Commands::Outcome Orders::orderedDesk(const fleet::Command& c, const fleet::ApprovedBy& by, std::string* said)
