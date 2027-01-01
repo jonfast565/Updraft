@@ -2,7 +2,7 @@
 // | File:        DeskOffer.h                                                                         |
 // | Description: A session or macro to ask the person about.                                         |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
@@ -25,7 +25,10 @@ struct UPDRAFT_CLIENT_EXPORT DeskOffer
     fleet::Command command;
     DeskTrust trust = DeskTrust::OwnAccount;
     bool ask = true;
-    bool macros = false; // macros may be played inside a control session
+    bool macros = false;                      // macros may be played inside a session while it has control
+    std::string whyNotControl;                // why control can't be taken, as the viewer is told; "" = it can
+    std::string whyNotSound = "sound-off";    // likewise: what the machine plays, and the viewer's voice
+    std::string whyNotMicrophone = "mic-off"; // likewise; "" = the person is asked each time
     int minutes = 1;
     int fps = 60;
     bool hold = false; // the person's own mouse and keyboard do nothing while somebody controls the screen
@@ -39,7 +42,15 @@ struct UPDRAFT_CLIENT_EXPORT DeskOffer
 
     bool macro() const { return command.action == fleet::CommandAction::Macro; }
 
-    bool control() const { return !macro() && command.desktop.scope == fleet::DesktopGrant::Scope::Control; }
+    bool sound() const { return !macro() && whyNotSound.empty(); }
+
+    // The person allowed only the screen.
+    void narrow() { whyNotControl = whyNotSound = whyNotMicrophone = "only-see"; }
+
+    bool control() const
+    {
+        return !macro() && command.desktop.scope == fleet::DesktopGrant::Scope::Control && whyNotControl.empty();
+    }
 
     // `sent`: the agent's offer. `system`: it is served by the system. Null, with the reason, when the command's
     // signature, expiry or target is wrong. Nothing else the messenger names is opened or believed.

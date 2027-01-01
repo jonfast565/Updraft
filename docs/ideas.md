@@ -15,6 +15,7 @@ What was thought of and not built. Nothing here is promised.
 | Parallels Desktop as a host for virtual machines | |
 | Several pictures of a virtual machine's screen in a row | to watch a fast start |
 | Proxy, the token of an update source, the Proxmox server and network boot set by the fleet, approved by a person | they are in each machine's own file today |
+| The operator's voice as a microphone that programs on the machine can use | needs a driver of our own on each system |
 | HEVC and AV1 for screen sharing, and the pointer apart from the picture on Wayland | less data |
 | macOS versions installed without somebody at the Mac | [macOS doesn't allow it](packages.md) to a program like this |
 | A review by somebody outside the project: [outside-review.md](outside-review.md) | before it guards a fleet that matters |

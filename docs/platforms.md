@@ -221,8 +221,9 @@ Seeing, controlling and macros are in the table of commands. The [rest](desktop.
 |---|---|---|---|---|
 | With nobody there, and at the sign-in screen | Untried | Yes | Yes | No (1) |
 | Hold the mouse and keyboard of the person there | Untried | Untried | Part (2) | No |
+| [Sound](desktop.md#sound) both ways, and the machine's microphone | Untried (3) | Untried | Untried (3) | No |
 
-(1) Haiku has no sign-in screen: turning `desktop.ask` off is enough. (2) X11 only.
+(1) Haiku has no sign-in screen: turning `desktop.ask` off is enough. (2) X11 only. (3) macOS 13 or later; Linux with PulseAudio or PipeWire.
 
 ## Settings of the operating system
 

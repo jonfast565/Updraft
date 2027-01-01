@@ -1,8 +1,11 @@
 #include "updraft/desk/HostSession.h"
 
+#include "ControlTurn.h"
 #include "PictureSender.h"
 #include "PointerFeed.h"
+#include "ScreenWatch.h"
 #include "SessionMacro.h"
+#include "sound/HostSound.h"
 #include "updraft/desk/Codecs.h"
 #include "updraft/desk/PointerPack.h"
 #include "updraft/fleet/SessionProof.h"
@@ -24,8 +27,8 @@ constexpr std::size_t kMaxQueued =
 
 }
 
-// The session as its pictures know it.
-class HostSession::Showing final : public PictureHost
+// The session as its pictures and its input know it.
+class HostSession::Showing final : public PictureHost, public TurnHost, public SoundHost
 {
 public:
     explicit Showing(HostSession& session)
@@ -36,11 +39,65 @@ public:
 
     bool linkFull() const override { return m_session.linkFull(); }
 
+    std::size_t piece() const override { return m_session.piece(); }
+
+    bool waitForRoom() override { return m_session.waitForRoom(); }
+
+    // What a moment of everything takes, at most: behind more than that it would come too late.
+    bool soundFits() const override { return m_session.m_link->queued() <= 5 * M::kSoundChunk; }
+
+    void asksMicrophone(bool asking) override
+    {
+        if (m_session.m_events.microphone)
+        {
+            m_session.m_events.microphone(asking);
+        }
+    }
+
+    void sounds(SoundLine line, bool on) override
+    {
+        if (m_session.m_events.sounds)
+        {
+            m_session.m_events.sounds(line, on);
+        }
+    }
+
     bool usable() override { return m_session.usable(); }
+
+    bool macroRuns() const override { return m_session.m_macro->running(); }
+
+    bool macroWaits() const override { return m_session.m_macro->paused(); }
+
+    void stopMacro() override { m_session.m_macro->stop("ended-by-viewer"); }
 
     void send(const Wire::Any& m) override { m_session.send(m); }
 
+    void answer(const Wire::Any& m) override { m_session.answer(m); }
+
     void end(const std::string& reason) override { m_session.end(reason); }
+
+    void steers(double x, double y) override
+    {
+        const std::lock_guard lock(m_session.m_lock);
+
+        m_session.m_pointer->steered(x, y);
+    }
+
+    void held(LocalInput state) override
+    {
+        if (m_session.m_events.held)
+        {
+            m_session.m_events.held(state);
+        }
+    }
+
+    void controlled(bool on) override
+    {
+        if (m_session.m_events.controlled)
+        {
+            m_session.m_events.controlled(on);
+        }
+    }
 
 private:
     HostSession& m_session;
@@ -70,7 +127,73 @@ HostSession::HostSession(Desktop& desktop, Options options, Events events)
     m_showing = std::make_unique<Showing>(*this);
     m_pictures = std::make_unique<PictureSender>(*m_showing, m_lock);
     m_pointer = std::make_unique<PointerFeed>();
+    m_turn = std::make_unique<ControlTurn>(
+        m_desktop, *m_showing,
+        ControlTurn::Options
+        {
+            m_opt.scope == Scope::Control,
+            m_opt.whyNotControl,
+            m_opt.hold,
+            m_opt.attention
+        });
+    m_screen = std::make_unique<ScreenWatch>(m_desktop, m_opt.unattended);
     makeMacro();
+    makeSound();
+}
+
+// A microphone needs somebody there who says yes.
+void HostSession::makeSound()
+{
+    const bool nobody = m_opt.unattended || !m_events.microphone;
+
+    m_sound = std::make_unique<HostSound>(
+        *m_showing,
+        HostSound::Options
+        {
+            m_opt.whyNotSound,
+            m_opt.whyNotMicrophone.empty() && nobody ? "unattended" : m_opt.whyNotMicrophone,
+            m_opt.sound
+        });
+}
+
+std::size_t HostSession::piece() const
+{
+    return m_sound->any() ? M::kSoundChunk : M::kChunk;
+}
+
+// Without sound a picture goes out whole. With it, its pieces wait for each other, so that sound gets in between.
+bool HostSession::waitForRoom()
+{
+    const auto since = Clock::now();
+    while (m_sound->any() && linkFull())
+    {
+        {
+            std::unique_lock lock(m_lock);
+
+            const auto over = [this]
+            {
+                return !m_reason.empty();
+            };
+
+            if (m_wake.wait_for(lock, milliseconds(3), over))
+            {
+                return false;
+            }
+        }
+
+        if (!tick(Clock::now()))
+        {
+            return false;
+        }
+
+        if (Clock::now() - since > m_opt.quietEnd)
+        {
+            end("timeout");
+            return false;
+        }
+    }
+
+    return true;
 }
 
 void HostSession::makeMacro()
@@ -193,6 +316,11 @@ bool HostSession::prepare()
         return false;
     }
 
+    if (const std::string refusal = m_desktop.controlRefusal(); m_turn->allowed() && !refusal.empty())
+    {
+        m_turn->refuse(refusal);
+    }
+
     const auto onEnded = [this](const std::string& reason)
     {
         end(reason);
@@ -209,7 +337,8 @@ bool HostSession::prepare()
         }
 
         m_state = State::Waiting;
-        m_began = m_knownAt = Clock::now();
+        m_began = Clock::now();
+        m_screen->begin(m_began);
     }
 
     Link::Events events;
@@ -285,7 +414,7 @@ bool HostSession::tick(Clock::time_point now)
 
     m_pictures->check(now);
 
-    if (now - m_checked < milliseconds(400))
+    if (!m_turn->changed() && now - m_checked < milliseconds(400))
     {
         return true;
     }
@@ -319,107 +448,26 @@ bool HostSession::tick(Clock::time_point now)
     {
         end("timeout");
     }
-    else if (stillThere(m_desktop.sessionState(), letGo, now))
+    else if (const std::string over = m_screen->look(letGo, now); !over.empty())
     {
-        holdLocal();
+        end(over);
+    }
+    else
+    {
+        bool there = false;
+
+        {
+            const std::lock_guard quick(m_lock);
+
+            there = !m_released;
+        }
+
+        m_turn->hold(there);
         return true;
     }
 
     lock.lock();
     return m_reason.empty();
-}
-
-// Not before the viewer does something, which it can't until its person made sure that this is the machine: until then
-// the two compare a code.
-void HostSession::holdLocal()
-{
-    if (!m_opt.hold || m_opt.scope != Scope::Control || !m_controls)
-    {
-        return;
-    }
-
-    bool there = false;
-
-    {
-        const std::lock_guard lock(m_lock);
-
-        there = !m_released;
-    }
-
-    const bool want = there && m_holdWish && !m_macro->paused();
-    LocalInput now = LocalInput::Free;
-
-    if (want || m_holding)
-    {
-        now = m_desktop.holdLocal(want);
-    }
-
-    m_holding = want;
-
-    if (!want && m_holds == LocalInput::Cannot)
-    {
-        now = LocalInput::Cannot; // it still can't
-    }
-
-    if (std::exchange(m_holds, now) == now)
-    {
-        return;
-    }
-
-    send(M::Held
-    {
-        now
-    });
-
-    if (m_events.held)
-    {
-        m_events.held(now);
-    }
-}
-
-bool HostSession::stillThere(SessionState s, bool letGo, Clock::time_point now)
-{
-    if (m_opt.unattended)
-    {
-        // unknown for a moment while somebody signs in or out
-        if (letGo)
-        {
-            m_desktop.releaseAll();
-        }
-
-        if (s != SessionState::Unknown)
-        {
-            m_knownAt = now;
-        }
-
-        if (now - m_knownAt < std::chrono::seconds(5))
-        {
-            return true;
-        }
-
-        end("session-moved");
-        return false;
-    }
-
-    const bool back = s == SessionState::Active && std::exchange(m_owesRelease, false);
-
-    if (s == SessionState::Secure)
-    {
-        m_owesRelease = true; // the system's own prompt: what was held is released behind it
-    }
-
-    if (letGo || back || s == SessionState::Secure)
-    {
-        m_desktop.releaseAll();
-    }
-
-    if (s == SessionState::Active || s == SessionState::Secure)
-    {
-        return true;
-    }
-
-    end("locked");
-    return false;
 }
 
 void HostSession::finish()
@@ -434,6 +482,7 @@ void HostSession::finish()
     }
 
     m_desktop.releaseAll();
+    m_sound->stop();
     m_desktop.onEnded({});
 
     Summary summary;
@@ -452,6 +501,16 @@ void HostSession::finish()
         }
 
         m_summary.frames = m_pictures->sent();
+        m_summary.controlled = m_turn->seconds();
+        m_summary.characters += m_turn->count().characters;
+        m_summary.keys += m_turn->count().keys;
+        m_summary.clicks += m_turn->count().clicks;
+
+        for (int i = 0; i < kSoundLines; ++i)
+        {
+            m_summary.sound[std::size_t(i)] = m_sound->seconds(SoundLine(i));
+        }
+
         summary = m_summary;
         m_pictures->drop();
     }
@@ -577,76 +636,49 @@ void HostSession::on(const M::Ready& m)
     {
         m_events.live();
     }
+
+    m_sound->begin();
 }
 
-// Input in a view session is refused here, whatever the viewer sends.
 void HostSession::on(const InputEvent& e)
 {
-    if (m_opt.scope != Scope::Control)
-    {
-        if (!m_toldViewOnly.exchange(true))
-        {
-            send(M::Notice
-            {
-                "view-only"
-            });
-        }
+    m_turn->input(e);
+}
 
-        return;
+void HostSession::on(const M::Control& m)
+{
+    m_turn->take(m.on);
+    m_wake.notify_all();
+}
+
+void HostSession::on(const M::SoundWish& m)
+{
+    m_sound->wish(m);
+}
+
+void HostSession::on(const M::Sound& m)
+{
+    if (m.line != SoundLine::Voice)
+    {
+        return end("protocol"); // the others are the machine's
     }
 
-    if (m_macro->running() || !usable())
-    {
-        return;
-    }
+    m_sound->play(m);
+}
 
-    m_controls = true;
+void HostSession::answerMicrophone(bool yes)
+{
+    m_sound->answerMicrophone(yes);
+}
 
-    if (attends(e))
-    {
-        return;
-    }
+void HostSession::endMicrophone()
+{
+    m_sound->endMicrophone();
+}
 
-    std::string why;
-
-    if (e.kind == InputEvent::Kind::Move)
-    {
-        const std::lock_guard lock(m_lock);
-
-        m_pointer->steered(e.x, e.y); // first: the system may tell of it before inject() is back
-    }
-
-    if (!m_desktop.inject(e, &why))
-    {
-        return answer(M::Notice
-        {
-            "input-refused"
-        });
-    }
-
-    const std::lock_guard lock(m_lock);
-
-    if (e.kind == InputEvent::Kind::Key && e.down)
-    {
-        ++m_summary.keys;
-    }
-
-    if (e.kind == InputEvent::Kind::Button && e.down)
-    {
-        ++m_summary.clicks;
-    }
-
-    if (e.kind != InputEvent::Kind::Text)
-    {
-        return;
-    }
-
-    const auto matches = [](char c)
-    {
-        return (c & 0xC0) != 0x80;
-    };
-
-    m_summary.characters += int(std::count_if(e.text.begin(), e.text.end(), matches));
+void HostSession::on(const M::Hold& m)
+{
+    m_turn->wishHold(m.on);
 }
 
 void HostSession::on(const M::Ack& m)
@@ -748,7 +780,7 @@ void HostSession::on(const M::Bye&)
 
 void HostSession::on(const M::PlayMacro& m)
 {
-    if (m_opt.scope != Scope::Control || !m_opt.macros)
+    if (!m_turn->allowed() || !m_opt.macros)
     {
         return answer(M::Notice
         {
@@ -764,7 +796,13 @@ void HostSession::on(const M::PlayMacro& m)
         });
     }
 
-    m_controls = true;
+    if (!m_turn->taken())
+    {
+        return answer(M::Notice
+        {
+            "view-only"
+        });
+    }
 
     std::string why;
     auto macro = fleet::Macro::parse(m.json, &why);
@@ -788,42 +826,6 @@ void HostSession::resumeMacro()
 bool HostSession::usable()
 {
     return m_opt.unattended || m_desktop.sessionState() == SessionState::Active;
-}
-
-bool HostSession::attends(const InputEvent& e)
-{
-    constexpr std::uint16_t kDelete = 0x4C;
-    constexpr std::uint16_t kLeftCtrl = 0xE0;
-    constexpr std::uint16_t kLeftAlt = 0xE2;
-    constexpr std::uint16_t kRight = 4;
-
-    if (!m_opt.attention || e.kind != InputEvent::Kind::Key)
-    {
-        return false;
-    }
-
-    if (e.down)
-    {
-        m_down.insert(e.usage);
-    }
-    else
-    {
-        m_down.erase(e.usage);
-    }
-
-    const auto held = [this](std::uint16_t left)
-    {
-        return m_down.contains(left) || m_down.contains(left + kRight);
-    };
-
-    if (e.usage != kDelete || !e.down || !held(kLeftCtrl) || !held(kLeftAlt))
-    {
-        return false;
-    }
-
-    m_desktop.releaseAll(); // the screen that comes gets no half of it
-    m_opt.attention();
-    return true;
 }
 
 void HostSession::send(const Wire::Any& m)
@@ -982,8 +984,9 @@ bool HostSession::capture(int display)
 void HostSession::welcome()
 {
     M::Welcome welcome;
-    welcome.scope = m_opt.scope;
-    welcome.macros = m_opt.macros && m_opt.scope == Scope::Control;
+    welcome.scope = m_turn->allowed() ? Scope::Control : Scope::View;
+    welcome.whyNot = m_turn->allowed() ? std::string() : m_turn->whyNot();
+    welcome.macros = m_opt.macros && m_turn->allowed();
     welcome.backend = m_desktop.backend();
     welcome.displays = m_desktop.displays();
 

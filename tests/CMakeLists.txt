@@ -323,9 +323,11 @@ target_compile_definitions(tst_rollout_flow PRIVATE UPDRAFTCTL_EXE="$<TARGET_FIL
 add_dependencies(tst_rollout_flow updraftctl)
 updraft_add_test(tst_macro SOURCES fleet/TstMacro.cpp LIBS Updraft::fleet updraft_testsupport)
 updraft_add_test(tst_live SOURCES live/LiveClient.cpp live/Server.cpp live/TstLive.cpp LIBS Updraft::live Updraft::live_server Updraft::io_curl updraft_testsupport)
+updraft_add_test(tst_sound SOURCES sound/TstSound.cpp LIBS Updraft::sound)
 updraft_add_test(tst_desk SOURCES desk/TstDesk.cpp LIBS Updraft::desk)
 target_include_directories(tst_desk PRIVATE ${PROJECT_SOURCE_DIR}/libs/desk/src)
-updraft_add_test(tst_desk_session SOURCES desk/TstDeskSession.cpp LIBS Updraft::desk Updraft::desk_net Updraft::desk_relay Updraft::tls_openssl updraft_testsupport)
+updraft_add_test(tst_desk_sound SOURCES desk/TstDeskSound.cpp LIBS Updraft::desk Updraft::sound Updraft::desk_net Updraft::desk_relay Updraft::tls_openssl updraft_testsupport)
+updraft_add_test(tst_desk_session SOURCES desk/TstDeskSession.cpp LIBS Updraft::desk Updraft::sound Updraft::desk_net Updraft::desk_relay Updraft::tls_openssl updraft_testsupport)
 if(NOT WIN32)   # plays an old computer on this one's Unix file system
   updraft_add_test(tst_legacy SOURCES legacy/TstLegacy.cpp legacy/FakeMachine.h legacy/UpdateFolder.h LIBS Updraft::legacy Updraft::model Updraft::publish updraft_testsupport)
 endif()
@@ -382,7 +384,7 @@ updraft_add_test(tst_relay_link SOURCES desk/TstRelayLink.cpp LIBS Updraft::desk
 # The same sessions where a side has no WebSocket: "<machine>,<console>" (support/RelayVia.h).
 foreach(via "sse,sse" "poll,poll" "poll,websocket" "websocket,sse")
   string(REPLACE "," "_" via_name ${via})
-  foreach(suite tst_desk_session tst_terminal tst_manage tst_file_session)
+  foreach(suite tst_desk_session tst_desk_sound tst_terminal tst_manage tst_file_session)
     add_test(NAME ${suite}_${via_name} COMMAND ${suite})
     set_tests_properties(${suite}_${via_name} PROPERTIES ENVIRONMENT "UPDRAFT_TEST_RELAY=${via}")
   endforeach()
@@ -420,9 +422,9 @@ updraft_add_test(tst_desk_lock SOURCES desk/TstDeskLock.cpp ${_desk_linux}/Linux
 target_include_directories(tst_desk_lock PRIVATE ${PROJECT_SOURCE_DIR}/libs/desk/src)
 updraft_add_test(tst_desk_trust SOURCES client/Rig.cpp client/TstDeskTrust.cpp LIBS Updraft::client Updraft::fleet updraft_testsupport)
 # Not a test: measures the moving pattern through a local relay (build it in Release and run it by hand).
-add_executable(updraft-deskbench desk/DeskBench.cpp desk/SlowLink.cpp desk/Wanted.cpp)
+add_executable(updraft-deskbench desk/DeskBench.cpp desk/SlowLink.cpp desk/SoundProbe.cpp desk/Wanted.cpp)
 target_include_directories(updraft-deskbench PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(updraft-deskbench PRIVATE Updraft::desk Updraft::desk_net Updraft::desk_relay Updraft::fleet Updraft::base)
+target_link_libraries(updraft-deskbench PRIVATE Updraft::desk Updraft::sound Updraft::desk_net Updraft::desk_relay Updraft::fleet Updraft::base)
 updraft_add_test(tst_state SOURCES state/TstState.cpp   LIBS Updraft::state)
 updraft_add_test(tst_ipc SOURCES ipc/TstIpc.cpp LIBS Updraft::ipc)
 updraft_add_test(tst_ipc_server SOURCES ipc/Loops.cpp ipc/TstIpcServer.cpp LIBS Updraft::ipc)

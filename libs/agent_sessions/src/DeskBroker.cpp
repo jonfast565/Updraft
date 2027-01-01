@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <map>
+#include <utility>
 
 namespace updraft::agent
 {
@@ -27,8 +28,7 @@ std::string DeskBroker::Offer::what() const
         return "play the macro \"" + command.macro.name + "\"";
     }
 
-    return command.desktop.scope == fleet::DesktopGrant::Scope::Control ? "see and control this screen"
-                                                                        : "see this screen";
+    return control ? "see and control this screen" : "see this screen";
 }
 
 std::string DeskBroker::Offer::who() const
@@ -58,6 +58,7 @@ std::string DeskBroker::start(const fleet::Command& c, const std::string& envelo
     offer.envelope = envelope;
     offer.by = by;
     offer.trust = m_host.trust(by);
+    offer.control = c.desktop.scope == fleet::DesktopGrant::Scope::Control && m_opt.config.control;
     std::string why = refusal(c);
 
     if (why == "no-tray" || (why.empty() && unattended(c)))
@@ -76,6 +77,12 @@ std::string DeskBroker::start(const fleet::Command& c, const std::string& envelo
     offer.minutes = std::min(asked, m_opt.config.maxMinutes);
     offer.stageAt = m_host.clock();
     m_offer = std::move(offer);
+
+    if (m_offer->stage == Stage::Offered)
+    {
+        narrow();
+    }
+
     m_timer.start(std::chrono::seconds(1));
     m_host.changed();
     return {};
@@ -139,11 +146,6 @@ std::string DeskBroker::ownerRefusal(const fleet::Command& c) const
         return m_opt.config.macros ? "" : "macros-off";
     }
 
-    if (c.desktop.scope == fleet::DesktopGrant::Scope::Control && !m_opt.config.control)
-    {
-        return "control-off";
-    }
-
     return relayIsOurs(c.desktop.relay) ? "" : "relay-host";
 }
 
@@ -183,9 +185,19 @@ std::string DeskBroker::trayRefusal(const fleet::Command& c) const
         return lacks(m_tray.view, "view-unsupported");
     }
 
-    const bool control = macro || c.desktop.scope == fleet::DesktopGrant::Scope::Control;
+    return macro && !m_tray.control.empty() ? lacks(m_tray.control, "control-unsupported") : "";
+}
 
-    return control && !m_tray.control.empty() ? lacks(m_tray.control, "control-unsupported") : "";
+void DeskBroker::narrow()
+{
+    Offer& offer = *m_offer;
+    const std::string& lacking = worker().control;
+
+    offer.whyNotControl = offer.command.desktop.scope != fleet::DesktopGrant::Scope::Control ? "view-only"
+                          : !m_opt.config.control                                            ? "control-off"
+                          : !lacking.empty() ? lacks(lacking, "control-unsupported")
+                                             : "";
+    offer.control = offer.whyNotControl.empty();
 }
 
 // Only of a session that is there to be asked: the next one may be another kind. A helper finds out by itself.
@@ -229,16 +241,9 @@ void DeskBroker::describe(fleet::Abilities* out) const
 }
 
 // Locked or not, signed in or not: only what the system can't do stands in the way.
-std::string DeskBroker::helperRefusal(const fleet::Command& c) const
+std::string DeskBroker::helperRefusal() const
 {
-    if (!m_helper.view.empty())
-    {
-        return lacks(m_helper.view, "view-unsupported");
-    }
-
-    return c.desktop.scope == fleet::DesktopGrant::Scope::Control && !m_helper.control.empty()
-               ? lacks(m_helper.control, "control-unsupported")
-               : "";
+    return m_helper.view.empty() ? "" : lacks(m_helper.view, "view-unsupported");
 }
 
 bool DeskBroker::relayIsOurs(const std::string& relay) const
@@ -254,13 +259,13 @@ bool DeskBroker::present(const Tray& t) const
 // What there was to ask of the app at the start is asked now.
 bool DeskBroker::offer()
 {
-    if (const std::string why = m_offer->helper() ? helperRefusal(m_offer->command) : trayRefusal(m_offer->command);
-        !why.empty())
+    if (const std::string why = m_offer->helper() ? helperRefusal() : trayRefusal(m_offer->command); !why.empty())
     {
         finish("refused", why);
         return false;
     }
 
+    narrow();
     m_offer->stage = Stage::Offered;
     m_offer->stageAt = m_host.clock();
     return true;
@@ -385,6 +390,10 @@ Reply DeskBroker::handle(const std::string& method, const Json& params)
             &DeskBroker::started
         },
         {
+            "deskNow",
+            &DeskBroker::now
+        },
+        {
             "deskEnded",
             &DeskBroker::ended
         },
@@ -424,6 +433,10 @@ Json DeskBroker::offerJson() const
         .set("minutes", offer.minutes)
         .set("fps", m_opt.config.maxFps)
         .set("macros", m_opt.config.macros)
+        .set("control", offer.control)
+        .set("why_not_control", offer.whyNotControl)
+        .set("sound", m_opt.config.sound)
+        .set("microphone", m_opt.config.microphone && !offer.helper())
         .set("hold", m_opt.config.holdInput);
 }
 
@@ -434,7 +447,9 @@ Json DeskBroker::sharingJson() const
 
     return Json()
         .set("who", offer.who())
-        .set("control", offer.command.desktop.scope == fleet::DesktopGrant::Scope::Control)
+        .set("control", offer.controls)
+        .set("hears", offer.sound.hears)
+        .set("speaks", offer.sound.speaks)
         .set("live", offer.started)
         .set("code", offer.code)
         .set("hold", m_opt.config.holdInput);
@@ -563,6 +578,17 @@ Reply DeskBroker::answer(const Json& p)
         return Reply::fail("the request has expired");
     }
 
+    if (!p["control"].asBool(true)) // the person there said so
+    {
+        m_offer->onlySeeing = true;
+
+        if (m_offer->control)
+        {
+            m_offer->control = false;
+            m_offer->whyNotControl = "only-see";
+        }
+    }
+
     m_offer->stage = Stage::Allowed;
     m_offer->stageAt = m_offer->heldAt = m_host.clock();
     return Reply::ok();
@@ -626,6 +652,54 @@ Reply DeskBroker::started(const Json& p)
     return Reply::ok();
 }
 
+// Taking control needs no question of its own: whoever is there said yes to it at the start, and sees it on the banner.
+Reply DeskBroker::now(const Json& p)
+{
+    const bool controls = p["controls"].asBool(false);
+
+    const Offer::Sound sound
+    {
+        p["hears"].asBool(false),
+        p["listens"].asBool(false),
+        p["speaks"].asBool(false)
+    };
+
+    if (!current(p) || !m_offer->started || (controls && !m_offer->control) || !maySound(sound))
+    {
+        return Reply::fail("refused");
+    }
+
+    // The microphone is the one that whoever was there may want to know of later; the rest is in the summary.
+    if (m_offer->sound.listens != sound.listens)
+    {
+        m_host.log("info",
+                   "desktop: " + m_offer->who() +
+                       (sound.listens ? ": listens to the microphone" : ": stopped listening to the microphone"));
+    }
+
+    if (std::exchange(m_offer->sound, sound) != sound)
+    {
+        m_host.changed();
+    }
+
+    if (std::exchange(m_offer->controls, controls) != controls)
+    {
+        m_host.log("info", "desktop: " + m_offer->who() + (controls ? ": took control" : ": gave control back"));
+        m_host.changed();
+    }
+
+    return Reply::ok();
+}
+
+bool DeskBroker::maySound(const Offer::Sound& sound) const
+{
+    const Offer& offer = *m_offer;
+    const bool any = sound.hears || sound.speaks;
+
+    return (!any || (m_opt.config.sound && !offer.onlySeeing)) &&
+           (!sound.listens || (m_opt.config.microphone && !offer.helper() && !offer.onlySeeing));
+}
+
 // The End button of the banner, when a helper has the session.
 Reply DeskBroker::end(const Json&)
 {
@@ -639,11 +713,11 @@ Reply DeskBroker::end(const Json&)
     return Reply::ok();
 }
 
-// Only for a session that may control the screen, and only from its helper.
+// Only while the viewer controls the screen, and only from its helper.
 Reply DeskBroker::attention(const Json& p)
 {
     const bool may = m_offer && m_offer->helper() && m_offer->started && p["helper"].asString() == m_offer->pass &&
-                     m_offer->command.desktop.scope == fleet::DesktopGrant::Scope::Control;
+                     m_offer->controls;
     if (!may)
     {
         return Reply::fail("refused");
@@ -689,9 +763,12 @@ Reply DeskBroker::ended(const Json& p)
         detail += (detail.empty() ? "" : ", ") + part;
     }
 
-    detail +=
-        fleet::DeskEnding::Counts{ count(p, "seconds"), count(p, "characters"), count(p, "keys"), count(p, "clicks") }
-            .text();
+    detail += fleet::DeskEnding::Counts
+    {
+        count(p, "seconds"), count(p, "characters"), count(p, "keys"), count(p, "clicks"), count(p, "controlled"),
+        count(p, "heard"), count(p, "listened"), count(p, "spoke")
+    }
+                  .text();
     finish(one.outcome, one.code(), detail);
     return Reply::ok();
 }

@@ -3,10 +3,12 @@
 // | Description: Screen sharing, mouse and keyboard control, and macros, from signed desktop and     |
 // |              macro commands.                                                                     |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent_config/Export.h"
+
+#include <string>
 
 namespace updraft::agent
 {
@@ -28,6 +30,10 @@ struct UPDRAFT_AGENT_CONFIG_EXPORT DesktopConfig
     bool holdInput =
         // while somebody controls it, the machine's own mouse and keyboard do nothing, where the system lets us
         true;
+    bool sound = false;      // hearing what the machine plays, and speaking through its loudspeaker
+    bool microphone = false; // listening to its microphone: the person there is asked each time, whatever `ask` says
+
+    std::string problem() const; // with what was read; "" = none
 };
 
 } // namespace updraft::agent

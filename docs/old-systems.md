@@ -299,20 +299,23 @@ The machine must have [joined](#joining-a-fleet), and the server needs the relay
 |---|---|
 | Mac OS 9 and earlier | see and control. In System 6 without MultiFinder there is only Updraft itself to see |
 | Windows 95 to 8.1 | see and control |
-| Windows 3.1 | see, and control with `updinput.exe` beside the client; without it `control-unsupported` |
+| Windows 3.1 | see, and control with `updinput.exe` beside the client; without it only see |
 | All of them | the computer's own mouse and keyboard [can't be locked](desktop.md#their-mouse-and-keyboard-wait) meanwhile: the client does everything in one thread, so it would keep them waiting, and the systems' own means hide the key that ends the session |
 | RISC OS | refused with `view-unsupported`: not written |
 | Mac OS X | refused with `view-unsupported`: the hourly job runs outside anyone's session, and capturing would need code for each generation of the system |
 
 - **It starts at the next check**, so let the console wait long enough, or have somebody press Check Now. Nothing else is checked or installed while a session runs.
-- **The person is asked** as everywhere: Deny is the default, for Return and Escape too, and 30 seconds without an answer is Deny. Then a small window says who sees or controls the screen, the six digits, how long, and has **End**.
+- **The person is asked** as everywhere, with Allow, Only see and Deny, and control is then taken and given back at any time: Deny is the default, for Return and Escape too, and 30 seconds without an answer is Deny. Then a small window says who sees or controls the screen at the moment, the six digits, how long, and has **End**.
   It stays in front of other windows. On a Mac, where only the front program has windows there, the client draws it over them again and again; what moves underneath can leave traces for a moment.
 - With `"ask": false` the client believes its settings file. On Windows 95 to Me and Mac OS 9 anybody at the computer can change that file.
 - **`"unattended"`** counts nowhere here. These clients can leave out the question and nothing more: a locked or sign-in screen stays out of reach, and so does one on NT with nobody signed in.
 - **What it can't tell.** Mac OS 9 and earlier have no lock that a program can see. Windows 95 to Me have none either: a screen saver with a password is a program like others, and is shown. NT 4 and later end the session when the computer is locked or asks for an administrator; NT 3.1 can't be asked.
   On Windows nothing is shown before somebody signed in (`no-user`). While a DOS program has the whole screen nobody could see the window with End, so there is no session then (`view-unsupported`), and one that runs ends (`capture`).
 - **NT's service** has no screen: `service-install` and this do not go together, because the service takes the command and refuses it (`view-unsupported`). Use the window there.
-- Only the main screen. No macros, no sound. The relay's address in the command isn't used: the client goes to the server in its own settings and nowhere else.
+- Only the main screen. No macros, no sound: `desktop.sound` and `desktop.microphone` do not exist here.
+  The operator's voice was tried on Windows 95 in QEMU (2027-01-01: `waveOut`, 8 kHz, one byte a sample, 0.8 seconds queued ahead) and taken out again. The queue never ran dry, but the sound repeated itself every two or three seconds, and the system's clock went on by 9 seconds in 22.
+  It was the same with the pictures left out. Whether a real computer does better isn't known, and Mac OS 9 was not tried.
+- The relay's address in the command isn't used: the client goes to the server in its own settings and nowhere else.
 
 **The keys.** No random number of these systems is good enough for a session's key, so the machine's half is worked out (`legacy::Desk::keysFor`): HMAC-SHA-256 with a label of its own, over the session, the account, the command's number, the console's key from the approved command and the number of the machine's last request, with the machine's secret.
 A command's number is written down before anything else happens and only a higher one is taken, so no key is used for two sessions. The console's half is random, as always.

@@ -2,7 +2,7 @@
 // | File:        Rig.h                                                                               |
 // | Description: Everything between the operator and the person at the machine.                      |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "../../../libs/fleet_server/src/FleetServer.h"
@@ -15,6 +15,7 @@
 #include "updraft/agent/AgentService.h"
 #include "updraft/desk/TestDesktop.h"
 #include "updraft/session_ui/DesktopDesk.h"
+#include "updraft/sound/TestSoundDevices.h"
 #include "updraft/ui/DeskController.h"
 
 #include <QTimer>
@@ -30,6 +31,9 @@ public:
     QSettings traySettings{ QString::fromStdString(dir.filePath("tray.ini")), QSettings::IniFormat };
     DeskQuickSink sink;
     notify::Notifier notifier{ &sink, &traySettings };
+    // made up, both: nothing of this computer is heard
+    std::shared_ptr<sound::TestSoundDevices> soundThere = std::make_shared<sound::TestSoundDevices>();
+    std::shared_ptr<sound::TestSoundDevices> soundHere = std::make_shared<sound::TestSoundDevices>();
     std::unique_ptr<FleetServer> server;
     std::unique_ptr<test::TestNetwork> net;
     std::unique_ptr<agent::AgentService> agent;
@@ -76,24 +80,23 @@ public:
 
     std::string key() const { return test::TestMachines::keyOf(*server, agent->engine().machineId()); }
 
-    void ask(bool control) const
-    {
-        REQUIRE(c->click(control ? "choice1" : "choice0"));
-        REQUIRE_MESSAGE(c->click("start"), qPrintable(desk()->whyNot()));
-    }
+    void ask() const { REQUIRE_MESSAGE(c->click("start"), qPrintable(desk()->whyNot())); }
 
-    void live(bool control);
+    void live(bool control); // asked and allowed, and control is taken where it can be
+    void take() const;       // control, with the button
 
     void clickScreen() const { QTest::mouseClick(c->w(), Qt::LeftButton, {}, middle()); }
 
     void key(int k) const { QTest::keyClick(c->w(), Qt::Key(k)); }
 
-    void consent(bool allow)
+    void consent(bool allow) { consent(allow ? "allow" : "deny"); }
+
+    void consent(const char* button)
     {
         UPDRAFT_TRY_MESSAGE(tray->consent() != nullptr,
                             qPrintable(desk()->problem() + "\n" + QString::fromStdString(history())), 10000);
         test::Wait::wait(50);
-        REQUIRE(test::QuickLook::click(tray->consent()->window(), allow ? "allow" : "deny"));
+        REQUIRE(test::QuickLook::click(tray->consent()->window(), button));
         c->w()->requestActivate(); // both people are at the same screen here
     }
 

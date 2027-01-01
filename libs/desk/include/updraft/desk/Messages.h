@@ -2,13 +2,17 @@
 // | File:        Messages.h                                                                          |
 // | Description: What travels inside the sealed records.                                             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/desk/Codec.h"
 #include "updraft/desk/Display.h"
 #include "updraft/desk/LocalInput.h"
+#include "updraft/desk/SoundLine.h"
+#include "updraft/desk/SoundStep.h"
+#include "updraft/sound/SoundDevice.h"
 
+#include <array>
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -23,6 +27,7 @@ namespace updraft::desk
 struct Messages
 {
     static constexpr std::size_t kChunk = 256 * 1024;          // video data in one message
+    static constexpr std::size_t kSoundChunk = 32 * 1024;      // while there is sound, which must not wait long
     static constexpr std::size_t kMaxVideo = 96 * 1024 * 1024; // one packet, all its chunks
     static constexpr std::size_t kMaxSteps = 64;               // in one Moves
     static constexpr int kPointerSide = 256;                   // a pointer's picture, at most
@@ -75,15 +80,27 @@ struct Messages
         bool on = false;
     }; // whether the person's own mouse and keyboard are to be held (HostSession::Options::hold)
 
+    struct Control
+    {
+        bool on = false;
+    }; // take control, or give it back: input counts only in between
+
     struct Pace
     {
         int fps = 60;
     }; // pictures a second from now on: few while nobody looks
 
+    struct SoundWish
+    {
+        SoundLine line = SoundLine::Machine;
+        bool on = false;
+        std::string device; // the machine's, of SoundOffer; "" = its own choice
+    };
+
     // from the machine
     struct Welcome
     {
-        Scope scope = Scope::View;
+        Scope scope = Scope::View; // Control: it may be taken, at any time
         bool macros = false;
         std::uint32_t seconds = 0; // left
         int display = 0;
@@ -91,6 +108,7 @@ struct Messages
         std::vector<Display> displays;
         bool lighter = false; // it takes Moves and Pace; false unless Ready asked, and then this is not sent at all
         bool pointerApart = false; // its pointer is not in the pictures, and comes as PointerLook and PointerAt
+        std::string whyNot;        // control can't be taken: "control-off", "only-see", "no-permission", ...
     };
 
     struct Video
@@ -137,6 +155,11 @@ struct Messages
         LocalInput state = LocalInput::Free;
     }; // what became of it, at each change
 
+    struct Controlled
+    {
+        bool on = false;
+    }; // who has control now: the answer to each Control, and when it changes by itself
+
     struct MacroState
     {
         bool running = false;
@@ -146,7 +169,32 @@ struct Messages
         std::string reason;
     };
 
+    // What sound there can be; comes some time after the first Welcome.
+    struct SoundOffer
+    {
+        std::array<std::string, kSoundLines>
+            whyNot;                               // by SoundLine: "sound-off", "no-device", ...; "" = can be asked for
+        std::vector<sound::SoundDevice> speakers; // only where they may be used
+        std::vector<sound::SoundDevice> microphones;
+        bool there = false; // it came; not sent
+    };
+
+    // At each change of a line.
+    struct SoundState
+    {
+        SoundLine line = SoundLine::Machine;
+        SoundStep step = SoundStep::Off;
+        std::string why; // Off without the viewer having said so
+    };
+
     // from either
+    struct Sound
+    {
+        SoundLine line = SoundLine::Machine;
+        std::uint32_t number = 0; // goes up by one with each packet of the line
+        std::string data;         // Opus, 20 ms
+    };
+
     struct Bye
     {
         std::string reason;

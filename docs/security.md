@@ -34,7 +34,7 @@ A machine goes back only on a person's word: [central-control.md](central-contro
 - The agent's folder belongs to its user or root, and nobody else may write there. The agent sees to that, and doesn't start otherwise. It refuses a settings file that others can write.
 - Anyone who can reach the agent may ask for its status, products and history, and have it look for updates. Everything else takes an administrator or the agent's own user.
 - The daemon's files are readable by all users (`umask 022`), so the software it installs works for them.
-- The switches that give away most: `scripts`, `terminal`, `desktop.unattended`, `manage.control`, `accounts`, `automation`. All are off from the start, and `locks` keeps them so: [agent-settings.md](agent-settings.md).
+- The switches that give away most: `scripts`, `terminal`, `desktop.unattended`, `desktop.microphone`, `manage.control`, `accounts`, `automation`. All are off from the start, and `locks` keeps them so: [agent-settings.md](agent-settings.md).
 
 ## Packages outside of an agent
 

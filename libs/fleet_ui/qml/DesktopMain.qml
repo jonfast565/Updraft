@@ -90,35 +90,8 @@ T.ApplicationWindow {
             }
             spacing: 8
             UButton {
-                objectName: "attention"
-                visible: win.desk.attends
-                text: qsTr("Ctrl+Alt+Del")
-                onClicked: {
-                    win.desk.pressAttention();
-                    pad.item.forceActiveFocus(Qt.OtherFocusReason);
-                }
-            }
-            Row {
-                visible: win.desk.holdAct !== ""
-                spacing: 2
-                UButton {
-                    objectName: "hold"
-                    text: win.desk.holdAct
-                    enabled: win.desk.whyNotHold === ""
-                    why: win.desk.whyNotHold
-                    onClicked: {
-                        win.desk.toggleHold();
-                        pad.item.forceActiveFocus(Qt.OtherFocusReason);
-                    }
-                }
-                UInfo {
-                    about: qsTr("their input")
-                    article: "terminal-and-screen"
-                    words: (win.desk.whyNotHold !== "" ? win.desk.whyNotHold + " " : "") + qsTr("While you control the machine, its own mouse and keyboard do nothing. Unlock them when the person there has to do something, like typing a password. Pressing Esc three times there always ends the session.")
-                }
-            }
-            UButton {
                 objectName: "macros"
+                visible: !win.desk.live
                 text: win.macros ? qsTr("Hide macros") : qsTr("Macros")
                 onClicked: win.macros = !win.macros
             }
@@ -146,13 +119,6 @@ T.ApplicationWindow {
         }
         visible: !win.desk.inSession
         desk: win.desk
-        UChoice {
-            objectName: "scope"
-            name: qsTr("What to ask for")
-            options: [qsTr("See the screen"), qsTr("See and control it")]
-            current: win.desk.control ? 1 : 0
-            onPicked: index => win.desk.control = index === 1
-        }
     }
     Item {
         id: page
@@ -163,8 +129,17 @@ T.ApplicationWindow {
             right: side.left
         }
         visible: win.desk.inSession
+        DeskTools {
+            id: tools
+            width: parent.width
+            desk: win.desk
+            macros: win.macros
+            onMacrosWanted: on => win.macros = on
+            onPictureWanted: pad.item.forceActiveFocus(Qt.OtherFocusReason)
+        }
         SessionVerify {
             id: verify
+            anchors.top: tools.bottom
             width: parent.width
             desk: win.desk
         }

@@ -45,7 +45,7 @@ legacy::Screen::Answer Mac9Screen::ask(const Question& q)
     const Nudge nudge;
     const InFront front(onEvent);
 
-    return macos9::Question::allow(q.who + " wants to " + q.what + ".", q.seconds);
+    return macos9::Question::allow(q.who + " wants to " + q.what + ".", q);
 }
 
 // An alert has room for 255 bytes: a longer text goes on in the next one.

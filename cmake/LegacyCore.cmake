@@ -76,7 +76,7 @@ function(updraft_old_roots target folder)
 endfunction()
 
 # The export headers the main build generates; nothing is exported here.
-foreach(_lib IN ITEMS base model fleet day_rules script_text rule_lang stuffit package bundle legacy uds_lang uds_runtime sealed desk live settings discover files)
+foreach(_lib IN ITEMS base model fleet day_rules script_text rule_lang stuffit package bundle legacy uds_lang uds_runtime sealed desk live settings discover files sound)
   string(TOUPPER ${_lib} _upper)
   file(WRITE "${_gen}/updraft/${_lib}/Export.h.in" "#pragma once\n#define UPDRAFT_${_upper}_EXPORT\n#define UPDRAFT_${_upper}_NO_EXPORT\n")
   configure_file("${_gen}/updraft/${_lib}/Export.h.in" "${_gen}/updraft/${_lib}/Export.h" COPYONLY)
@@ -158,7 +158,7 @@ target_compile_definitions(updraft_legacy_core PRIVATE UPDRAFT_SETTINGS_PLAIN)
 target_include_directories(updraft_legacy_core PUBLIC "${UPDRAFT_ROOT}/libs/base/include" "${UPDRAFT_ROOT}/libs/model/include"
   "${UPDRAFT_ROOT}/libs/legacy/include" "${UPDRAFT_ROOT}/libs/settings/include" "${UPDRAFT_ROOT}/libs/discover/include"
   "${UPDRAFT_ROOT}/libs/fleet/include" "${UPDRAFT_ROOT}/libs/files/include" "${UPDRAFT_ROOT}/libs/day_rules/include" "${UPDRAFT_ROOT}/libs/script_text/include" "${UPDRAFT_ROOT}/libs/rule_lang/include" "${UPDRAFT_ROOT}/libs/stuffit/include" "${UPDRAFT_ROOT}/libs/bundle/include" "${UPDRAFT_ROOT}/libs/package/include" "${UPDRAFT_ROOT}/libs/uds_lang/include" "${UPDRAFT_ROOT}/libs/uds_runtime/include" "${UPDRAFT_ROOT}/libs/legacy/cross" "${_gen}"
-  "${UPDRAFT_ROOT}/libs/sealed/include" "${UPDRAFT_ROOT}/libs/live/include" "${UPDRAFT_ROOT}/libs/desk/include" "${_version}")
+  "${UPDRAFT_ROOT}/libs/sealed/include" "${UPDRAFT_ROOT}/libs/live/include" "${UPDRAFT_ROOT}/libs/desk/include" "${UPDRAFT_ROOT}/libs/sound/include" "${_version}")
 target_link_libraries(updraft_legacy_core PUBLIC legacy_sodium legacy_utf8proc legacy_mbedtls legacy_zlib)
 if(CMAKE_CXX_COMPILER_ID STREQUAL "AppleClang")
   target_compile_definitions(updraft_legacy_core PRIVATE UPDRAFT_OLD_CHARCONV)   # the system's own C++ library, which may be old

@@ -218,6 +218,14 @@ const std::map<std::string, Named>& names()
             { "Remote desktop", "Macros" }
         },
         {
+            "desktop.sound",
+            { "Remote desktop", "Sound" }
+        },
+        {
+            "desktop.microphone",
+            { "Remote desktop", "Microphone, asked each time" }
+        },
+        {
             "desktop.ask",
             { "Remote desktop", "Ask the person there" }
         },

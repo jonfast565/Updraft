@@ -45,14 +45,15 @@ void TestDesktop::setPermissions(Permissions p)
 bool TestDesktop::open(Scope scope, std::string* err)
 {
     const Permissions currentPermissions = permissions();
-    const std::string& why = scope == Scope::Control && currentPermissions.view.empty() ? currentPermissions.control
-                                                                                        : currentPermissions.view;
-    if (!why.empty())
+
+    if (!currentPermissions.view.empty())
     {
-        *err = why;
+        *err = currentPermissions.view;
 
         return false;
     }
+
+    m_inputRefused = scope == Scope::Control && !currentPermissions.control.empty();
 
     m_open = true;
     return true;

@@ -3,7 +3,7 @@
 // | Description: Linux: captures and steers the screen through the kernel's display driver, with no  |
 // |              desktop session needed.                                                             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "../HotSpot.h"
@@ -41,6 +41,8 @@ public:
     SessionState sessionState() override;
 
     bool open(Scope scope, std::string* err) override;
+
+    std::string controlRefusal() const override { return m_noInput ? "control-unsupported" : ""; }
 
     LocalInput holdLocal(bool on) override { return m_hold.hold(on); }
 
@@ -210,6 +212,7 @@ private:
     SeatState m_seat;
     base::ThreadHandle m_thread;
     std::atomic<bool> m_open{ false };
+    std::atomic<bool> m_noInput{ false }; // of the last open()
     std::atomic<bool> m_capturing{ false };
 };
 

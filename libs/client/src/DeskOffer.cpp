@@ -64,6 +64,16 @@ std::optional<DeskOffer> DeskOffer::read(const Json& sent, bool system, base::Ti
 
     offer.ask = !system || sent["ask"].asBool(true); // only the system can say that the person need not be asked
     offer.macros = sent["macros"].asBool(false);
+
+    if (!sent["control"].asBool(false))
+    {
+        const std::string given = sent["why_not_control"].asString().substr(0, 40);
+
+        offer.whyNotControl = given.empty() ? "control-off" : given;
+    }
+
+    offer.whyNotSound = sent["sound"].asBool(false) ? "" : "sound-off";
+    offer.whyNotMicrophone = sent["microphone"].asBool(false) ? "" : "mic-off";
     offer.minutes = int(std::clamp<std::int64_t>(sent["minutes"].asInt(1), 1, fleet::DesktopGrant::kMaxMinutes));
     offer.hold = sent["hold"].asBool(false);
     offer.fps = int(std::clamp<std::int64_t>(sent["fps"].asInt(60), 1, 60));

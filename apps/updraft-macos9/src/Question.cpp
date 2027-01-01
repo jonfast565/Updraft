@@ -46,14 +46,14 @@ bool Question::confirm(const legacy::Contents::Question& question)
     return platinum::StandardAlert(platinum::kCautionAlert, title, text, &buttons, &hit) == noErr && hit == 1;
 }
 
-legacy::Screen::Answer Question::allow(const std::string& what, int seconds)
+legacy::Screen::Answer Question::allow(const std::string& what, const legacy::Screen::Question& question)
 {
     using Answer = legacy::Screen::Answer;
     Str255 title;
     Str255 text;
 
     MacFile::pstring(what, title);
-    MacFile::pstring("Denied by itself after " + std::to_string(seconds) + " seconds.", text);
+    MacFile::pstring("Denied by itself after " + std::to_string(question.seconds) + " seconds.", text);
 
     static const ModalFilterUPP waits = NewModalFilterUPP(&Patience::filter);
 
@@ -66,7 +66,7 @@ legacy::Screen::Answer Question::allow(const std::string& what, int seconds)
         UniversalProcPtr(waits),
         "\pAllow",
         "\pDeny",
-        nullptr,
+        question.narrows ? "\pOnly See" : nullptr,
         CancelKeys::kCancel,
         0,
         0
@@ -74,7 +74,7 @@ legacy::Screen::Answer Question::allow(const std::string& what, int seconds)
 
     short hit = 0;
 
-    Patience::begin(seconds);
+    Patience::begin(question.seconds);
 
     const bool asked = platinum::StandardAlert(platinum::kCautionAlert, title, text, &buttons, &hit) == noErr;
 
@@ -83,7 +83,9 @@ legacy::Screen::Answer Question::allow(const std::string& what, int seconds)
         return Answer::Silent;
     }
 
-    return asked && hit == 1 ? Answer::Allowed : Answer::Denied;
+    constexpr short kOther = 3;
+
+    return !asked || (hit != 1 && hit != kOther) ? Answer::Denied : hit == 1 ? Answer::Allowed : Answer::OnlySeeing;
 }
 
 bool Question::tell(const std::string& title, const std::string& text, int seconds)

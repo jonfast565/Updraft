@@ -3,7 +3,7 @@
 // | Description: A made-up desktop for tests and measurements: it draws a moving pattern and writes  |
 // |              down the input it is given.                                                         |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/ThreadHandle.h"
@@ -66,6 +66,9 @@ public:
     SessionState sessionState() override { return m_session; }
 
     bool open(Scope scope, std::string* err) override;
+
+    std::string controlRefusal() const override { return m_inputRefused ? "no-permission" : ""; }
+
     void close() override;
     std::vector<Display> displays() override;
     bool startCapture(int display, int maxFps, FrameSink sink, std::string* err) override;
@@ -133,6 +136,7 @@ private:
     base::ThreadHandle m_thread;
     std::atomic<bool> m_capturing{ false };
     std::atomic<bool> m_open{ false };
+    std::atomic<bool> m_inputRefused{ false };
     std::atomic<bool> m_refuse{ false };
     std::atomic<bool> m_keepsKeys{ false };
     std::atomic<bool> m_canHold{ true };

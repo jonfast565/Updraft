@@ -2,7 +2,7 @@
 // | File:        MacDesktop.h                                                                        |
 // | Description: On a Mac, captures the screen and puts in the remote person's input.                |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "MacHold.h"
@@ -41,6 +41,8 @@ public:
 
     // The person has said yes here; if macOS has not been told yet, it now asks them itself.
     bool open(Scope scope, std::string* err) override;
+
+    std::string controlRefusal() const override { return m_noInput ? "no-permission" : ""; }
 
     void close() override;
 
@@ -143,6 +145,7 @@ private:
     PointerSink m_pointerSink; // the session's thread, like the next
     std::unique_ptr<MacPointer> m_pointer;
     std::atomic<bool> m_open{ false };
+    std::atomic<bool> m_noInput{ false }; // of the last open()
     MacHold m_hold
     {
         [this]

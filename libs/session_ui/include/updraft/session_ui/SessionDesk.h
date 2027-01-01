@@ -2,7 +2,7 @@
 // | File:        SessionDesk.h                                                                       |
 // | Description: A live session on one machine without its window: its screen, or a terminal.        |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/console_core/PushController.h"
@@ -19,6 +19,7 @@
 
 #include <QObject>
 #include <QSettings>
+#include <QStringList>
 
 #include <functional>
 #include <memory>
@@ -37,9 +38,9 @@ class UPDRAFT_SESSION_UI_EXPORT SessionDesk : public QObject
     QML_ELEMENT
     QML_UNCREATABLE("made by SessionWindows")
     Q_PROPERTY(QString machineName READ machineName CONSTANT FINAL)
-    Q_PROPERTY(QString about READ about CONSTANT FINAL)
-    Q_PROPERTY(QString more READ more CONSTANT FINAL) // the longer explanation
-    Q_PROPERTY(QString verb READ verb CONSTANT FINAL) // the start button
+    Q_PROPERTY(QStringList about READ about CONSTANT FINAL)
+    Q_PROPERTY(QStringList more READ more CONSTANT FINAL) // the longer explanation
+    Q_PROPERTY(QString verb READ verb CONSTANT FINAL)     // the start button
     Q_PROPERTY(QString minutes READ minutes WRITE setMinutes NOTIFY changed FINAL)
     Q_PROPERTY(QString minutesProblem READ minutesProblem NOTIFY changed FINAL)
     Q_PROPERTY(QString minutesHint READ minutesHint NOTIFY changed FINAL) // what a longer one needs
@@ -68,9 +69,9 @@ public:
 
     QString machineName() const { return m_name; }
 
-    QString about() const { return m_words.about; }
+    QStringList about() const { return m_words.about; }
 
-    QString more() const { return m_words.more; }
+    QStringList more() const { return m_words.more; }
 
     QString verb() const { return m_words.start; }
 
@@ -150,8 +151,8 @@ signals:
 protected:
     struct Words
     {
-        QString about;
-        QString more;
+        QStringList about; // what it is
+        QStringList more;  // what it takes
         QString start;
         QString lost;
     };

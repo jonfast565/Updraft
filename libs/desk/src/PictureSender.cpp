@@ -256,8 +256,15 @@ void PictureSender::sendPacket(const Packet& p, Clock::time_point captured)
 
     const auto stamp =
         std::uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(captured.time_since_epoch()).count());
-    for (std::size_t at = 0; at < p.data.size(); at += M::kChunk)
+    for (std::size_t at = 0; at < p.data.size();)
     {
+        if (at > 0 && !m_host.waitForRoom())
+        {
+            return;
+        }
+
+        const std::string_view piece = std::string_view(p.data).substr(at, m_host.piece());
+
         m_host.send(M::Video
         {
             frame,
@@ -268,8 +275,9 @@ void PictureSender::sendPacket(const Packet& p, Clock::time_point captured)
             stamp,
             std::uint32_t(p.data.size()),
             std::uint32_t(at),
-            std::string_view(p.data).substr(at, M::kChunk)
+            piece
         });
+        at += piece.size();
     }
 }
 

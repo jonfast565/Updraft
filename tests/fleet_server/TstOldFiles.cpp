@@ -445,7 +445,12 @@ class TstOldFiles
     // A computer that runs in an emulator beside this.
     struct Real
     {
-        Bench b{ on(), true, true };
+        Bench b
+        {
+            on(),
+            true,
+            true
+        };
         std::future<base::Process::Outcome> vm;
 
         explicit Real(const char* program)
@@ -853,7 +858,6 @@ public:
 
             UPDRAFT_COMPARE(banner->code, v.code);
         }
-
 
         std::string why;
         const auto names = v.list(b.there + "/letters", &why);

@@ -4,7 +4,7 @@
 // |              them, keeps the banner up for as long as anything runs, and does the work the agent |
 // |              cannot.                                                                             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/client/DeskClient.h"
@@ -31,6 +31,13 @@
 #include <set>
 #include <vector>
 
+namespace updraft::sound
+{
+
+class SoundDevices;
+
+}
+
 namespace updraft::ui
 {
 
@@ -45,6 +52,7 @@ public:
         std::function<std::unique_ptr<desk::Desktop>()> desktop; // empty = this platform's own (desk::Backends)
         std::function<ipc::Peer(std::intptr_t)> serverLookup;    // tests: who serves the agent's socket
         std::function<bool(const std::string&, const ipc::Peer&)> systemCheck; // tests
+        std::function<std::shared_ptr<sound::SoundDevices>()> sound;           // empty = this computer's
         int answerSeconds = 30;
         int helloMs = 4000;
         int lookAgainMs = 15000; // while this desktop cannot share its screen or be controlled
@@ -59,6 +67,8 @@ public:
     bool running() const { return m_session || m_macro; }
 
     DeskConsent* consent() const { return m_consent; }
+
+    DeskConsent* microphoneQuestion() const { return m_hears; } // while a session is on
 
     DeskBanner* banner() const { return m_banners ? m_banners->first() : nullptr; } // null when nothing runs
 
@@ -75,8 +85,11 @@ private:
     void begin(client::DeskClient* from, const base::Json& offer);
     void ask();
     void refuse(const std::string& why);
-    void allow();
+    void allow(bool onlySeeing = false);
     void runSession();
+    void addSoundEvents(desk::HostSession::Events* events);
+    void askMicrophone(bool asking); // or the question is over
+    void onDoing();                  // the viewer does something more, or less
     void runMacro();
     void showBanner(const QString& text);
     void onMacro(const desk::MacroPlayer::Progress& p);
@@ -88,6 +101,7 @@ private:
     void notice(const std::string& text);
     QString who() const;       // the name given, marked as nobody's word but theirs
     QString shownText() const; // the banner's, while a session runs
+    static QString doingText(const QString& who, const client::DeskClient::Doing& doing);
     static QString wayOut();
 
     const std::string& id() const { return m_offer->command.id; }
@@ -105,10 +119,12 @@ private:
     client::DeskClient* m_shared = nullptr; // whose helper shows this screen; the banner is for that then
     client::DeskClient* m_from = nullptr;   // who offered m_offer
     std::optional<client::DeskOffer> m_offer;
-    bool m_held = false;          // the person's own mouse and keyboard, by the session
-    int m_turn = 0;               // counts offers
-    std::set<std::string> m_seen; // the commands dealt with: each is good for once
+    client::DeskClient::Doing m_doing; // the viewer, now
+    bool m_held = false;               // the person's own mouse and keyboard, by the session
+    int m_turn = 0;                    // counts offers
+    std::set<std::string> m_seen;      // the commands dealt with: each is good for once
     QPointer<DeskConsent> m_consent;
+    QPointer<DeskConsent> m_hears; // the question about the microphone
     std::unique_ptr<DeskBanners> m_banners;
     std::unique_ptr<desk::HostSession> m_session;
     std::unique_ptr<desk::MacroRun> m_macro;

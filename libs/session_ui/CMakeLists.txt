@@ -5,6 +5,8 @@ updraft_add_library(session_ui MOC
           include/updraft/session_ui/DeskKeys.h include/updraft/session_ui/DeskPane.h src/DeskKeys.cpp src/DeskPane.cpp
           include/updraft/session_ui/DesktopDesk.h src/DesktopDesk.cpp
           include/updraft/session_ui/DiskDesk.h src/DiskDesk.cpp src/disk/DiskHost.h src/disk/DiskGoes.h src/disk/DiskGoes.cpp src/disk/DiskMay.h src/disk/DiskMay.cpp src/disk/DiskOrders.h src/disk/DiskOrders.cpp include/updraft/session_ui/DiskFinder.h src/DiskFinder.cpp include/updraft/session_ui/DiskFolder.h src/DiskFolder.cpp include/updraft/session_ui/DiskName.h src/DiskName.cpp include/updraft/session_ui/TransferBoard.h src/TransferBoard.cpp include/updraft/session_ui/GotFiles.h src/GotFiles.cpp include/updraft/session_ui/TransfersDesk.h src/TransfersDesk.cpp include/updraft/session_ui/DiskInspector.h src/DiskInspector.cpp include/updraft/session_ui/DiskTree.h src/DiskTree.cpp include/updraft/session_ui/DiskWords.h src/DiskWords.cpp
+          include/updraft/session_ui/DeskReasons.h src/DeskReasons.cpp
+          include/updraft/session_ui/SoundLineModel.h src/SoundLineModel.cpp include/updraft/session_ui/SoundReasons.h src/SoundReasons.cpp
           include/updraft/session_ui/KeyRecorder.h src/KeyRecorder.cpp
  src/MachineLimits.cpp include/updraft/session_ui/MachineLimits.h
           include/updraft/session_ui/ManageDesk.h src/ManageDesk.cpp

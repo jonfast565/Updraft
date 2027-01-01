@@ -80,9 +80,14 @@ DiskDesk::DiskDesk(ConsoleCore* core, const QString& machine, const QString& mac
     : SessionDesk(
           fleet::CommandAction::Files, core, machine, machineName, settings,
           {
-              {},
-              tr("You look through the machine's disks and get, send, copy, move and delete files there. Its owner must have allowed it. Whoever sits there is told, sees what you do and can stop it, and it is in the machine's history. "
-                 "The fleet server sees no names and no files."),
+              {
+                  tr("The person there is told, and can stop it"),
+                  tr("The history keeps what was looked into and changed")
+              },
+              {
+                  tr("The owner must have allowed it"), tr("The request is approved with your key and shows your name"),
+                  tr("The fleet server sees no names and no files")
+              },
               tr("Connect"),
               {}
           },

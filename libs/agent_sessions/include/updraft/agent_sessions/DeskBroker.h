@@ -2,7 +2,7 @@
 // | File:        DeskBroker.h                                                                        |
 // | Description: The agent's half of screen sharing, control and macros.                             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent_config/DesktopConfig.h"
@@ -29,7 +29,8 @@ namespace updraft::agent
 // The agent's half of screen sharing, control and macros. The agent cannot see a user's screen, so it checks a signed
 // desktop or macro command against the owner's settings and offers it to the tray app, which asks the person and does
 // the work. One offer at a time. The tray app's side of the conversation is handle(): deskHello (its state and which
-// offer it is busy with, sent every few seconds), deskAnswer, deskSign, deskStarted and deskEnded. When no tray app is
+// offer it is busy with, sent every few seconds), deskAnswer, deskSign, deskStarted, deskNow (the viewer took control
+// or gave it back) and deskEnded. When no tray app is
 // there, the agent opens one for the person at the screen and offers the command once it has said hello.
 // On a machine whose owner allows sessions without anybody there (`unattended`), a session goes to a helper instead,
 // which the agent starts for it alone (SessionHelper). It speaks the same words, each with the pass it was started
@@ -96,8 +97,9 @@ public:
 
     DeskBroker(io::Scheduler& scheduler, Options options, Host host);
 
-    // "" when the command was offered to the tray app, else why not: desktop-off, control-off, macros-off, relay-host,
-    // busy, no-tray, no-user, locked, session-unknown, view-unsupported, control-unsupported or no-permission.
+    // A session that may not control goes on without: the viewer is told why. That is no reason to refuse it.
+    // "" when the command was offered to the tray app, else why not: desktop-off, macros-off, relay-host, busy,
+    // no-tray, no-user, locked, session-unknown, view-unsupported, control-unsupported or no-permission.
     // `envelope`: the signed command as it came; the tray app verifies it once more and acts on nothing else.
     // `by`: who signed it, as this machine verified it.
     std::string start(const fleet::Command& c, const std::string& envelope = {}, const fleet::ApprovedBy& by = {});
@@ -127,6 +129,22 @@ private:
         Clock::time_point stageAt{};
         Clock::time_point heldAt{}; // when a tray app last said that it has this one
         bool started = false;
+        // whether the viewer may take control, if not why (as it is told), and whether it has it now
+        bool control = false;
+        std::string whyNotControl;
+        bool controls = false;
+        bool onlySeeing = false; // all that the person there allowed
+
+        // Which of it is on now.
+        struct Sound
+        {
+            bool hears = false;
+            bool listens = false; // to the microphone
+            bool speaks = false;
+            bool operator==(const Sound&) const = default;
+        };
+
+        Sound sound;
         std::string pass; // the helper's; empty: the tray app does it
         std::string code; // for the banner
                           // shut: locked, or nobody signed in
@@ -160,7 +178,8 @@ private:
     std::string ownerRefusal(const fleet::Command& c) const;
     bool offer(); // to the tray app that is there now; false: it can't, and the command has ended
     std::string trayRefusal(const fleet::Command& c) const;
-    std::string helperRefusal(const fleet::Command& c) const;
+    std::string helperRefusal() const;
+    void narrow(); // whether the offer's viewer may take control
     static std::string lacks(const std::string& why, const char* unsupported);
     bool relayIsOurs(const std::string& relay) const;
     bool present(const Tray& t) const;
@@ -175,6 +194,8 @@ private:
     ipc::Reply answer(const base::Json& p);
     ipc::Reply sign(const base::Json& p);
     ipc::Reply started(const base::Json& p);
+    bool maySound(const Offer::Sound& sound) const;
+    ipc::Reply now(const base::Json& p);
     ipc::Reply end(const base::Json& p);
     ipc::Reply attention(const base::Json& p);
     ipc::Reply ended(const base::Json& p);

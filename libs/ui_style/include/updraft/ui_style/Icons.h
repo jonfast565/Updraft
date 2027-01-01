@@ -2,7 +2,7 @@
 // | File:        Icons.h                                                                             |
 // | Description: Line icons on a 24×24 grid, stroked with round caps.                                |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/ui_style/Export.h"
@@ -59,7 +59,11 @@ enum class Glyph
     Stop,   // a square
     Resume, // a bar and a triangle
     Camera,
-    Picture // a landscape in a frame
+    Picture, // a landscape in a frame
+    Speaker,
+    SpeakerOff, // crossed out, as the next but one
+    Microphone,
+    MicrophoneOff
 };
 
 // An icon that takes its colour from the application palette when it is painted (WindowText; PlaceholderText when

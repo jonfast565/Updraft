@@ -2,7 +2,7 @@
 // | File:        ViewerSession.h                                                                     |
 // | Description: The console's side of one session.                                                  |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/ThreadHandle.h"
@@ -14,6 +14,7 @@
 #include "updraft/desk/Messages.h"
 #include "updraft/desk/Packet.h"
 #include "updraft/desk/Trail.h"
+#include "updraft/desk/ViewerSound.h"
 #include "updraft/desk/Wire.h"
 
 #include <atomic>
@@ -42,6 +43,7 @@ public:
         int fps = 60;
         bool lighter = false;      // asks for a session with less data; the machine does what it can of it
         std::vector<Codec> codecs; // empty = Codecs::decoders()
+        std::function<std::shared_ptr<sound::SoundDevices>()> sound; // empty: this computer's
         std::chrono::milliseconds quietEnd = std::chrono::seconds(12);
     };
 
@@ -67,6 +69,8 @@ public:
         std::function<void(const Messages::MacroState&)> macro;
         std::function<void(LocalInput)>
             held; // the person's own mouse and keyboard there; nothing until something was done
+        std::function<void(bool)> controlled; // control was taken, or is given back; the answer to control()
+        std::function<void()> sound;          // see sound(): something changed
         // Once, unless the session is destroyed first: the machine's reason, or disconnected, tampered, protocol,
         // not-the-machine (a bad signature), key-changed (another key than the expected one).
         std::function<void(const std::string& reason)> ended;
@@ -131,11 +135,26 @@ public:
         }
     }
 
+    void control(bool take) // input counts only from the machine's yes until it is given back
+    {
+        if (m_trusted)
+        {
+            post(Messages::Control
+            {
+                take
+            });
+        }
+    }
+
     void stopMacro() { post(Messages::StopMacro{}); }
+
+    // Nothing goes on there before trusted().
+    ViewerSound& sound() { return *m_sound; }
 
     Stats stats() const;
 
 private:
+    void makeSound();
     void received(const std::string& message);
     void hello(const std::string& message);
     void on(const Messages::Video& m);
@@ -175,6 +194,20 @@ private:
             m_events.held(m.state);
         }
     }
+
+    void on(const Messages::Controlled& m)
+    {
+        if (m_events.controlled)
+        {
+            m_events.controlled(m.on);
+        }
+    }
+
+    void on(const Messages::SoundOffer& m) { m_sound->on(m); }
+
+    void on(const Messages::SoundState& m) { m_sound->on(m); }
+
+    void on(const Messages::Sound& m) { m_sound->on(m); }
 
     void on(const Messages::Bye& m) { stop(m.reason.empty() ? "ended" : m.reason); }
 
@@ -234,6 +267,7 @@ private:
     bool m_waitingForKey = false;
     std::atomic<bool> m_silent{ false };
     std::atomic<bool> m_trusted{ false };
+    std::unique_ptr<ViewerSound> m_sound;
     base::ThreadHandle m_thread;
 };
 

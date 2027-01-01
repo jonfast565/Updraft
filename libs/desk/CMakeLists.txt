@@ -2,7 +2,7 @@
 # session and the macro player. Standard C++20; each platform's own code is in src/mac, src/win, src/linux and src/haiku. The
 # network is libs/desk_net's.
 set(_sources src/HeldInput.cpp src/InputEvent.cpp src/Picture.cpp src/Rect.cpp src/SessionStates.cpp src/LocalHold.cpp src/Pixels.cpp src/KeyMap.cpp src/AnnexB.cpp src/Codecs.cpp src/TilesDecoder.cpp src/TilesEncoder.cpp src/Bytes.cpp src/TileGrid.cpp src/TilePack.cpp src/Index.cpp src/KeptTilesDecoder.cpp src/KeptTilesEncoder.cpp src/Plan.cpp src/Shelf.cpp src/MoveFinder.cpp src/Probes.cpp src/Roll.cpp src/PointerPack.cpp src/HotSpot.cpp src/PointerTeller.cpp src/BitWriter.cpp src/H264Headers.cpp src/RunTiles.cpp src/RunTilesDecoder.cpp src/TileReader.cpp src/Decode.cpp src/Encode.cpp src/Reader.cpp src/Trail.cpp src/Wire.cpp src/Writer.cpp src/Pacer.cpp src/Expander.cpp src/MacroPlayer.cpp src/MacroRun.cpp src/MacroTimeline.cpp
-             src/MacroRecorder.cpp src/Arrow.cpp src/Page.cpp src/TestDesktop.cpp src/TestPaint.cpp src/HostSession.cpp src/PictureSender.cpp src/PointerFeed.cpp src/SessionMacro.cpp src/ViewerSession.cpp)
+             src/MacroRecorder.cpp src/Arrow.cpp src/Page.cpp src/TestDesktop.cpp src/TestPaint.cpp src/HostSession.cpp src/ControlTurn.cpp src/InputCount.cpp src/ScreenWatch.cpp src/sound/DeviceJobs.cpp src/sound/HostSound.cpp src/sound/ViewerSound.cpp src/PictureSender.cpp src/PointerFeed.cpp src/SessionMacro.cpp src/ViewerSession.cpp)
 set(_libs Updraft::zstd)
 set(_defines)
 if(APPLE)
@@ -24,7 +24,7 @@ elseif(HAIKU)
 else()
   include(DeskLinux.cmake)
 endif()
-updraft_add_library(desk SOURCES ${_sources} PUBLIC_LIBS Updraft::base Updraft::fleet Updraft::sealed PRIVATE_LIBS ${_libs})
+updraft_add_library(desk SOURCES ${_sources} PUBLIC_LIBS Updraft::base Updraft::fleet Updraft::sealed Updraft::sound PRIVATE_LIBS ${_libs})
 target_include_directories(updraft_desk PRIVATE src)
 target_compile_definitions(updraft_desk PRIVATE ${_defines})
 if(APPLE)

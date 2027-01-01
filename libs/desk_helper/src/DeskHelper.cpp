@@ -196,6 +196,7 @@ void DeskHelper::runSession()
 {
     desk::HostSession::Options options = OfferedSession::options(*m_offer);
     options.unattended = true;
+    options.whyNotMicrophone = "unattended"; // nobody is there to be asked, whatever the agent says
 
 #ifdef _WIN32
     options.attention = [this]
@@ -221,6 +222,28 @@ void DeskHelper::runSession()
         later(turn);
     };
 
+    e.controlled = [this](bool on)
+    {
+        const auto turn = [this, on]
+        {
+            m_doing.controls = on;
+            m_client.now(m_offer->command.id, m_doing);
+        };
+
+        later(turn);
+    };
+
+    e.sounds = [this](desk::SoundLine line, bool on)
+    {
+        const auto turn = [this, line, on]
+        {
+            OfferedSession::note(&m_doing, line, on);
+            m_client.now(m_offer->command.id, m_doing);
+        };
+
+        later(turn);
+    };
+
     e.ended = [this](const desk::HostSession::Summary& s)
     {
         auto turn = [this, s]
@@ -239,7 +262,7 @@ void DeskHelper::runSession()
         {
             const auto turn = [this]
             {
-                ended({ "failed", 0, 0, 0, 0, 0 });
+                ended({ "failed" });
             };
 
             return later(turn);

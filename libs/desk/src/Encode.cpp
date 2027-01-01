@@ -62,6 +62,7 @@ std::string Encode::operator()(const M::Welcome& m) const
 
     writer.u8(m.scope == Scope::Control)
         .u8(m.macros)
+        .text(m.whyNot)
         .u32(m.seconds)
         .u8(std::uint8_t(m.display))
         .text(m.backend)
@@ -93,6 +94,28 @@ std::string Encode::operator()(const M::Video& m) const
         .u32(m.offset)
         .raw(m.data)
         .take();
+}
+
+std::string Encode::operator()(const M::SoundOffer& m) const
+{
+    Writer writer(kSoundOffer);
+
+    for (const std::string& why : m.whyNot)
+    {
+        writer.text(why);
+    }
+
+    for (const auto* list : { &m.speakers, &m.microphones })
+    {
+        writer.u8(std::uint8_t(list->size()));
+
+        for (const sound::SoundDevice& d : *list)
+        {
+            writer.text(d.id).text(d.name).u8(d.primary);
+        }
+    }
+
+    return writer.take();
 }
 
 std::string Encode::operator()(const M::Moves& m) const

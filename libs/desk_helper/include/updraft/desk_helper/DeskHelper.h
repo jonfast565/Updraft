@@ -2,7 +2,7 @@
 // | File:        DeskHelper.h                                                                        |
 // | Description: One session on a machine nobody sits at.                                            |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/client/DeskClient.h"
@@ -63,6 +63,7 @@ private:
     client::DeskClient m_client;
     io::Timer m_wait;
     std::optional<client::DeskOffer> m_offer;
+    client::DeskClient::Doing m_doing;
     std::unique_ptr<desk::HostSession> m_session;
     bool m_left = false;
     std::shared_ptr<bool> m_alive = std::make_shared<bool>(true);

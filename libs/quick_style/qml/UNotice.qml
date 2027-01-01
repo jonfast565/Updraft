@@ -7,6 +7,7 @@ Window {
     property int tone: 2
     property string headline
     property string words
+    property var points: []   // the same as a list
     property string more      // the longer explanation, for who asks
     property string foot      // beside the buttons
     default property alias buttons: answers.data
@@ -73,9 +74,16 @@ Window {
                 }
                 UText {
                     objectName: "details"
+                    visible: text !== ""
                     width: parent.width
                     text: notice.words
                     lineHeight: 1.15
+                }
+                UPoints {
+                    objectName: "points"
+                    visible: notice.points.length > 0
+                    width: parent.width
+                    points: notice.points
                 }
                 UButton {
                     objectName: "more"

@@ -2,7 +2,7 @@
 // | File:        DeskBanners.h                                                                       |
 // | Description: The same banner on every screen, so there is one on whichever is being shared.      |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/ui/DeskBanner.h"
@@ -30,6 +30,7 @@ public:
     void setCode(const QString& code);
     void setLive(bool live);
     void setPaused(bool paused);
+    void setMicrophone(bool on);
     void present();
     void hide();
 
@@ -40,6 +41,7 @@ public:
 signals:
     void endRequested();
     void continueRequested();
+    void microphoneOffRequested();
 
 private:
     void add(QScreen* screen);
@@ -49,6 +51,7 @@ private:
     QString m_code;
     bool m_live = false;
     bool m_paused = false;
+    bool m_microphone = false;
 };
 
 } // namespace updraft::ui

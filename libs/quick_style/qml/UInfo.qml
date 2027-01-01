@@ -6,6 +6,7 @@ UIconButton {
     id: info
     property string about          // what it explains: its heading
     property string words
+    property var points: []        // or as a list
     property string article         // the article that goes on from here
     glyph: UIcon.Info
     text: qsTr("About %1").arg(about)
@@ -32,10 +33,16 @@ UIconButton {
                 Accessible.name: text
             }
             UText {
+                visible: text !== ""
                 width: parent.width
                 text: info.words
                 Accessible.role: Accessible.StaticText
                 Accessible.name: text
+            }
+            UPoints {
+                visible: info.points.length > 0
+                width: parent.width
+                points: info.points
             }
             UButton {
                 objectName: "bubbleMore"

@@ -21,15 +21,20 @@ QString TerminalDesk::clean(const std::string& s)
 
 TerminalDesk::TerminalDesk(ConsoleCore* core, const QString& machine, const QString& machineName, QSettings* settings,
                            QObject* parent)
-    : SessionDesk(
-          fleet::CommandAction::Terminal, core, machine, machineName, settings,
-          {
-              tr("You work there as root, or SYSTEM on Windows."),
-              tr("A shell on the machine, with the rights its agent has: usually all of them. Its owner must have turned terminals on. The machine's history says who opened a "
-                 "terminal and for how long, not what was typed. What you type and see can't be read by the fleet server."),
-              tr("Open the terminal"), tr("The shell ends, and what runs in it.")
-          },
-          parent)
+    : SessionDesk(fleet::CommandAction::Terminal, core, machine, machineName, settings,
+                  {
+                      {
+                          tr("A shell with the agent's rights: usually root, or SYSTEM on Windows"),
+                          tr("The history keeps who and how long, not what was typed")
+                      },
+                      {
+                          tr("The owner must have turned terminals on"),
+                          tr("The request is approved with your key and shows your name")
+                      },
+                      tr("Open the terminal"),
+                      tr("The shell ends, and what runs in it.")
+                  },
+                  parent)
 {
     m_tick.setInterval(1000);
     connect(&m_tick, &QTimer::timeout, this, &TerminalDesk::showStats);
@@ -177,7 +182,7 @@ void TerminalDesk::connectTo(std::unique_ptr<sealed::Link> link, const fleet::Se
 
     m_session = std::make_unique<terminal::ViewerSession>(std::move(link), std::move(options), events());
     m_session->start();
-    m_pane.setText(tr("Waiting for %1.\n\n%2").arg(m_name, whenTold()));
+    m_pane.setText(tr("Waiting for %1\n%2").arg(m_name, whenTold()));
     setLive(false);
     setHint(waitingHint());
     emit titleChanged();

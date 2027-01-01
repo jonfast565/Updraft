@@ -37,7 +37,7 @@ Flickable {
         spacing: 12
         Column {
             width: parent.width
-            spacing: 2
+            spacing: 6
             Item {
                 width: parent.width
                 height: Math.max(heading.height, info.height)
@@ -57,13 +57,12 @@ Flickable {
                     anchors.verticalCenter: parent.verticalCenter
                     about: qsTr("this session")
                     article: "terminal-and-screen"
-                    words: page.desk.more
+                    points: page.desk.more
                 }
             }
-            UText {
+            UPoints {
                 width: parent.width
-                visible: text !== ""
-                text: page.desk.about
+                points: page.desk.about
                 color: Theme.muted
             }
         }

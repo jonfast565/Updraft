@@ -178,7 +178,40 @@ public:
                 "test",
                 { { "One", 1920, 1080, true } },
                 true,
+                true,
+                "only-see"
+            },
+            M::Control
+            {
                 true
+            },
+            M::Controlled
+            {
+                true
+            },
+            M::SoundWish
+            {
+                SoundLine::Room,
+                true,
+                "mic"
+            },
+            M::SoundOffer
+            {
+                { "", "mic-off", "no-device" },
+                { { "a", "Speakers", true } },
+                { { "b", "Headset", false } }
+            },
+            M::SoundState
+            {
+                SoundLine::Voice,
+                SoundStep::On,
+                "x"
+            },
+            M::Sound
+            {
+                SoundLine::Machine,
+                7,
+                "12345678"
             },
             M::Moves
             {

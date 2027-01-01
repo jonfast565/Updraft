@@ -7,7 +7,7 @@ The agent and its window run on Haiku R1/beta6 (x86_64). Platform name: `haiku-x
 There is no `.hpkg`: Haiku shows the files of a package read-only, so the agent could not update itself. It goes into a folder instead. Build it on Haiku:
 
 ```bash
-pkgman install -y cmake ninja gcc curl_devel openssl3_devel sqlite_devel libsodium_devel zstd_devel zlib_devel libpng16_devel libpcre2_devel pugixml_devel boost1.90_devel libidn2_devel libutf8proc_devel
+pkgman install -y cmake ninja gcc curl_devel openssl3_devel sqlite_devel libsodium_devel zstd_devel zlib_devel libpng16_devel libpcre2_devel pugixml_devel boost1.90_devel libidn2_devel libutf8proc_devel libopus_devel speexdsp_devel
 pkgman install -y qt6_base_devel qt6_declarative_devel qt6_tools_devel qt6_svg_devel qt6_shadertools_devel   # for the window; without it only the agent is built
 cmake -S . -B build -G Ninja -DUPDRAFT_BUILD_TESTS=OFF -DUPDRAFT_BUILD_CONSOLE=OFF
 cmake --build build

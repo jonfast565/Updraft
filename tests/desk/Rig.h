@@ -3,7 +3,7 @@
 // | Description: A remote desktop session end to end: pretend screen, relay, host and viewer,        |
 // |              recording what both sides saw and said.                                             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "support/RelayVia.h"
@@ -18,6 +18,7 @@
 #include "updraft/fleet/SessionProof.h"
 #include "updraft/model/DocumentKind.h"
 #include "updraft/model/Signature.h"
+#include "updraft/sound/TestSoundDevices.h"
 
 #include <condition_variable>
 #include <mutex>
@@ -38,6 +39,9 @@ public:
     std::string session = fleet::DesktopGrant::newSession();
     base::Crypto::KeyPair machine = base::Crypto::generateKeyPair();
     TestDesktop desktop;
+    // made up, both: no suite opens a device of this computer
+    std::shared_ptr<sound::TestSoundDevices> soundThere = std::make_shared<sound::TestSoundDevices>();
+    std::shared_ptr<sound::TestSoundDevices> soundHere = std::make_shared<sound::TestSoundDevices>();
     // empty: all
     std::vector<live::Transport> hostVia = test::RelayVia::of(true);
     std::vector<live::Transport> viewerVia = test::RelayVia::of(false);
@@ -61,10 +65,15 @@ public:
     // as the viewer heard, and as the machine's side did
     std::vector<LocalInput> held;
     std::vector<LocalInput> heldThere;
+    std::vector<bool> controlled; // the same two
+    std::vector<bool> controlledThere;
+    std::vector<std::pair<SoundLine, bool>> soundsThere;
+    std::vector<bool> microphoneAsked; // true = the question came, false = it is over
     ViewerSession::Shown shown;
     std::shared_ptr<const Pointer::Look> look;
     std::vector<Messages::PointerAt> pointedAt;
     int pictures = 0;
+    bool takes = true; // control, once it may
     bool live = false;
     bool known = false;
     std::function<void(const ViewerSession::Shown&)> onPicture;
@@ -77,6 +86,16 @@ public:
         host.scope = desk::Scope::Control;
         host.macros = true;
         host.codecs = viewer.codecs = { Codec::Tiles };
+
+        host.sound = [this]
+        {
+            return soundThere;
+        };
+
+        viewer.sound = [this]
+        {
+            return soundHere;
+        };
     }
 
     bool startRelay(RelayServer::Options o = {}, std::string* err = nullptr)
@@ -140,6 +159,16 @@ public:
             set(key);
         };
 
+        events.controlled = [this](bool on)
+        {
+            const auto keep = [&]
+            {
+                controlledThere.push_back(on);
+            };
+
+            set(keep);
+        };
+
         events.held = [this](LocalInput s)
         {
             const auto key = [&]
@@ -148,6 +177,26 @@ public:
             };
 
             set(key);
+        };
+
+        events.sounds = [this](SoundLine line, bool on)
+        {
+            const auto keep = [&]
+            {
+                soundsThere.emplace_back(line, on);
+            };
+
+            set(keep);
+        };
+
+        events.microphone = [this](bool asking)
+        {
+            const auto keep = [&]
+            {
+                microphoneAsked.push_back(asking);
+            };
+
+            set(keep);
         };
 
         events.ended = [this](const HostSession::Summary& s)
@@ -184,8 +233,23 @@ public:
             set(keepKey);
         };
 
+        events.controlled = [this](bool on)
+        {
+            const auto keep = [&]
+            {
+                controlled.push_back(on);
+            };
+
+            set(keep);
+        };
+
         events.welcome = [this](const Messages::Welcome& w)
         {
+            if (takes && w.scope == Scope::Control && !std::exchange(m_asked, true))
+            {
+                v->control(true);
+            }
+
             const auto keepWelcome = [&]
             {
                 welcome = w;
@@ -316,6 +380,7 @@ private:
         m_changed.notify_all();
     }
 
+    bool m_asked = false;
     std::condition_variable m_changed;
 };
 

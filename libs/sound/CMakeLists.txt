@@ -1,0 +1,26 @@
+# Sound: this computer's loudspeakers and microphones, Opus packets, and what it takes to play evenly what comes unevenly.
+# Standard C++20; each system's own way is in src/system. Screen sharing (libs/desk) sends it from one end to the other.
+set(_sources src/SoundLevel.cpp src/SoundGain.cpp src/JitterBuffer.cpp src/EchoFilter.cpp src/SoundPacker.cpp src/SoundPlayer.cpp
+             src/SoundSender.cpp src/TestSoundDevices.cpp)
+set(_libs Updraft::opus Updraft::speexdsp)
+if(HAIKU)
+  list(APPEND _sources src/system/NoSound.cpp)
+else()
+  list(APPEND _sources src/system/Mini.cpp src/system/MiniStream.cpp src/system/MiniDevices.cpp)
+  list(APPEND _libs Updraft::miniaudio)
+  if(APPLE)
+    list(APPEND _sources src/system/MacSound.mm src/system/MacTap.mm src/system/MacTapStream.mm src/system/UpdraftTapOutput.mm)
+    list(APPEND _libs "-framework AVFoundation" "-framework AudioToolbox" "-framework AudioUnit" "-framework CoreAudio"
+                      "-framework CoreFoundation" "-framework CoreMedia" "-framework ScreenCaptureKit")
+  elseif(WIN32)
+    list(APPEND _sources src/system/WindowsSound.cpp)
+    list(APPEND _libs ole32)
+  else()
+    list(APPEND _sources src/system/LinuxSound.cpp)
+    list(APPEND _libs ${CMAKE_DL_LIBS} m)
+  endif()
+endif()
+updraft_add_library(sound SOURCES ${_sources} PUBLIC_LIBS Updraft::base PRIVATE_LIBS ${_libs})
+if(APPLE)
+  set_source_files_properties(src/system/MacSound.mm src/system/MacTap.mm src/system/MacTapStream.mm src/system/UpdraftTapOutput.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+endif()

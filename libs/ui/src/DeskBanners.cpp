@@ -29,6 +29,7 @@ void DeskBanners::add(QScreen* screen)
 
     connect(deskBanner, &DeskBanner::endRequested, this, &DeskBanners::endRequested);
     connect(deskBanner, &DeskBanner::continueRequested, this, &DeskBanners::continueRequested);
+    connect(deskBanner, &DeskBanner::microphoneOffRequested, this, &DeskBanners::microphoneOffRequested);
     deskBanner->say(m_text);
 
     if (!m_code.isEmpty())
@@ -38,6 +39,7 @@ void DeskBanners::add(QScreen* screen)
 
     deskBanner->setLive(m_live);
     deskBanner->setPaused(m_paused);
+    deskBanner->setMicrophone(m_microphone);
     m_all << deskBanner;
 }
 
@@ -125,6 +127,16 @@ void DeskBanners::setPaused(bool paused)
     for (DeskBanner* b : std::as_const(m_all))
     {
         b->setPaused(paused);
+    }
+}
+
+void DeskBanners::setMicrophone(bool on)
+{
+    m_microphone = on;
+
+    for (DeskBanner* b : std::as_const(m_all))
+    {
+        b->setMicrophone(on);
     }
 }
 

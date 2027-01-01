@@ -98,6 +98,7 @@ Window {
             }
             Answer {
                 objectName: "continue"
+                anchors.verticalCenter: parent.verticalCenter
                 visible: view.banner.paused
                 text: qsTr("Continue")
                 Accessible.name: qsTr("Continue the macro")
@@ -108,7 +109,15 @@ Window {
                 }
             }
             Answer {
+                objectName: "microphoneOff"
+                anchors.verticalCenter: parent.verticalCenter
+                visible: view.banner.microphone
+                text: qsTr("Turn off microphone")
+                onClicked: view.banner.microphoneOffRequested()
+            }
+            Answer {
                 objectName: "end"
+                anchors.verticalCenter: parent.verticalCenter
                 text: qsTr("End")
                 onClicked: view.banner.endRequested()
             }

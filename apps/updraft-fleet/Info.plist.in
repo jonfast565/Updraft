@@ -14,5 +14,6 @@
   <key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>
   <key>LSUIElement</key><true/>   <!-- in the menu bar; a Dock icon only while a window is open (DockIcon) -->
   <key>NSLocalNetworkUsageDescription</key><string>Finds fleet servers on your network.</string>
+  <key>NSMicrophoneUsageDescription</key><string>Lets you talk to the person at a machine whose screen you see.</string>
   <key>NSHighResolutionCapable</key><true/>
 </dict></plist>

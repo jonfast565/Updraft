@@ -591,23 +591,17 @@ bool ConfigReader::desktop()
     otherDesktop.enabled = Value::flag(desktop["enabled"], false);
     otherDesktop.control = Value::flag(desktop["control"], false);
     otherDesktop.macros = Value::flag(desktop["macros"], false);
+    otherDesktop.sound = Value::flag(desktop["sound"], false);
+    otherDesktop.microphone = Value::flag(desktop["microphone"], false);
     otherDesktop.ask = Value::flag(desktop["ask"], true);
     otherDesktop.holdInput = Value::flag(desktop["hold_input"], true);
     otherDesktop.unattended = Value::flag(desktop["unattended"], false);
     otherDesktop.maxMinutes = Value::whole(desktop["max_minutes"], otherDesktop.maxMinutes);
     otherDesktop.maxFps = Value::whole(desktop["max_fps"], otherDesktop.maxFps);
 
-    if (otherDesktop.maxMinutes < 1 || otherDesktop.maxMinutes > fleet::DesktopGrant::kMaxMinutes)
-    {
-        return fail("desktop.max_minutes must be 1 or more");
-    }
+    const std::string problem = otherDesktop.problem();
 
-    if (otherDesktop.maxFps < 1 || otherDesktop.maxFps > 60)
-    {
-        return fail("desktop.max_fps must be 1 to 60");
-    }
-
-    return true;
+    return problem.empty() || fail(problem);
 }
 
 bool ConfigReader::terminal()

@@ -5,7 +5,7 @@ You need CMake 3.21 or newer, Ninja, a C++20 compiler, and Qt 6.8 or newer with 
 ## On a Mac
 
 ```
-brew install cmake ninja libsodium zstd openssl@3 pugixml utf8proc pcre2 libidn2 libpng boost doctest libvterm
+brew install cmake ninja libsodium zstd openssl@3 pugixml utf8proc pcre2 libidn2 libpng boost doctest libvterm opus speexdsp miniaudio
 cmake --preset mac-debug
 cmake --build --preset mac-debug
 ctest --preset mac-debug -E native

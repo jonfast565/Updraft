@@ -54,6 +54,10 @@ void MacroRun::run()
     {
         progress.reason = m_desktop.refusal();
     }
+    else if (const std::string refusal = m_desktop.controlRefusal(); !refusal.empty())
+    {
+        progress.reason = refusal == "control-unsupported" ? "unsupported" : refusal;
+    }
     else if (std::size_t(m_macro.display) >= m_desktop.displays().size())
     {
         progress.reason = "unsupported";

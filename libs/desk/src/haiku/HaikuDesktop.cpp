@@ -57,11 +57,9 @@ bool HaikuDesktop::open(Scope scope, std::string* err)
         return false;
     }
 
-    if (scope == Scope::Control && !RemoteDevice::ready(err))
-    {
-        return false;
-    }
+    std::string why;
 
+    m_noInput = scope == Scope::Control && !RemoteDevice::ready(&why);
     m_open = true;
     return true;
 }

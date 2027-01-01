@@ -61,6 +61,10 @@ Wanted Wanted::read(int argc, char** argv)
         {
             wanted.pointer = true;
         }
+        else if (one == "sound")
+        {
+            wanted.sound = true;
+        }
         else if (key == "seconds")
         {
             wanted.seconds = std::atoi(value.c_str());
