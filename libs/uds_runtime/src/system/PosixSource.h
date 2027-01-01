@@ -5,7 +5,7 @@
 // | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "../Place.h"
+#include "updraft/base/Place.h"
 #include "FileSource.h"
 
 #include <string>
@@ -30,9 +30,9 @@ protected:
 
 private:
     // Only root can have made it what it is: the file and its folder are root's and nobody else may write them.
-    bool rootOnly() const { return !m_at.othersCanWrite() && Place::rootOnly(m_stat); }
+    bool rootOnly() const { return !m_at.othersCanWrite() && base::Place::rootOnly(m_stat); }
 
-    Place m_at;
+    base::Place m_at;
     int m_fd = -1;
     struct stat m_stat{};
 };

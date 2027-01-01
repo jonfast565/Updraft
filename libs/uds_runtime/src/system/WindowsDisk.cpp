@@ -1,5 +1,5 @@
 #include "WindowsDisk.h"
-#include "../Place.h"
+#include "updraft/base/Place.h"
 #include "WindowsSource.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
@@ -12,6 +12,8 @@
 
 namespace updraft::uds
 {
+
+using base::Place;
 
 namespace
 {

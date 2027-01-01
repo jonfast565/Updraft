@@ -1,5 +1,5 @@
 #include "WindowsAtomicFile.h"
-#include "../Place.h"
+#include "updraft/base/Place.h"
 
 #include <windows.h>
 #include <aclapi.h>
@@ -7,6 +7,8 @@
 
 namespace updraft::uds
 {
+
+using base::Place;
 
 WindowsAtomicFile::WindowsAtomicFile(const std::string& path, Link link, bool shut)
     : AtomicFile(path, link)

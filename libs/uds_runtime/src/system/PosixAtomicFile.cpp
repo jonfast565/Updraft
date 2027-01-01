@@ -12,6 +12,8 @@
 namespace updraft::uds
 {
 
+using base::Place;
+
 PosixAtomicFile::PosixAtomicFile(const std::string& path, Link link)
     : AtomicFile(path, link),
       m_at(m_final, Place::Missing::Fail, link == Link::Replace ? Place::LastLink::Keep : Place::LastLink::Follow)

@@ -359,6 +359,8 @@ target_include_directories(tst_fuzz_legacy PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/l
 updraft_add_test(tst_computer_details SOURCES model/TstComputerDetails.cpp LIBS Updraft::model)
 updraft_add_test(tst_fuzz_desk SOURCES fuzz/TstFuzzDesk.cpp LIBS Updraft::desk Updraft::desk_relay)
 updraft_add_test(tst_fuzz_terminal SOURCES fuzz/TstFuzzTerminal.cpp LIBS Updraft::terminal Updraft::fleet)
+updraft_add_test(tst_file_tasks SOURCES files/TstFileTasks.cpp files/Ground.h files/Pipe.h files/Pipe.cpp LIBS Updraft::files)
+updraft_add_test(tst_file_queue SOURCES files/TstFileQueue.cpp files/Ground.h files/Pipe.h files/Pipe.cpp LIBS Updraft::files)
 updraft_add_test(tst_manage SOURCES manage/TstManage.cpp manage/FakeMachine.h manage/Rig.h manage/World.h LIBS Updraft::manage Updraft::desk_net Updraft::desk_relay updraft_testsupport)
 updraft_add_test(tst_manage_broker SOURCES manage/AgentRig.cpp manage/TstManageBroker.cpp manage/FakeMachine.h manage/Rig.h manage/World.h LIBS Updraft::manage Updraft::agent Updraft::desk_net Updraft::desk_relay updraft_testsupport)
 updraft_add_test(tst_managed_system SOURCES agent/Heard.cpp agent/ManagedSystemFake.cpp agent/TstManagedSystem.cpp LIBS Updraft::agent updraft_testsupport)

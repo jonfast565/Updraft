@@ -1,0 +1,62 @@
+#pragma once
+#include "updraft/base/ThreadHandle.h"
+#include "updraft/files/Export.h"
+#include "updraft/files/FileBook.h"
+#include "updraft/files/FileTurn.h"
+
+#include <deque>
+#include <functional>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <vector>
+
+namespace updraft::files
+{
+
+// Does the file operations of a machine, several at once, and keeps them on the disk, so that a restart loses none.
+// Any thread may ask it. One more worker than `atOnce` takes only small ones: they never wait behind large ones.
+class UPDRAFT_FILES_EXPORT FileQueue
+{
+public:
+    struct Options
+    {
+        std::string store; // the file it is kept in, "" = nowhere
+        int atOnce = 4;
+        FileTurn::Surroundings around;
+        std::function<void()> changed; // on a worker's thread, when one begins or ends
+    };
+
+    FileQueue(Disk& disk, Options options);
+    ~FileQueue(); // stops between two steps; what ran goes on next time
+    FileQueue(const FileQueue&) = delete;
+    FileQueue& operator=(const FileQueue&) = delete;
+
+    std::uint64_t add(Operation op); // 0: there are too many
+    bool pause(std::uint64_t number);
+    bool resume(std::uint64_t number);
+    bool remove(std::uint64_t number);
+    void back(const std::string& account); // somebody is connected again
+    void wake();                           // something a worker waits for may be there
+
+    std::vector<FileBook::Row> rows(std::uint64_t since = 0) const; // those that changed after this revision
+    std::uint64_t revision() const;
+    bool busy() const;
+
+private:
+    void work(base::ThreadHandle* self, bool smallOnly);
+    bool change(const std::function<bool(FileBook&)>& how);
+    void measure(Operation* op) const;
+    void keep(bool always);
+    void wakeAll();
+
+    Disk& m_disk;
+    Options m_options;
+    mutable std::mutex m_lock;
+    FileBook m_book;
+    base::TimePoint m_kept{};
+    std::mutex m_writing;
+    std::deque<base::ThreadHandle> m_workers;
+};
+
+} // namespace updraft::files

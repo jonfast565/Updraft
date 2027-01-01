@@ -1,6 +1,6 @@
 #include "PosixDisk.h"
 #include "../AtomicFile.h"
-#include "../Place.h"
+#include "updraft/base/Place.h"
 #include "PosixSource.h"
 #include "PosixAtomicFile.h"
 
@@ -14,6 +14,8 @@
 
 namespace updraft::uds
 {
+
+using base::Place;
 
 bool PosixDisk::setMode(const std::string& path, int mode) const
 {

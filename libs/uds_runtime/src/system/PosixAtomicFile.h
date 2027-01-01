@@ -6,7 +6,7 @@
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "../AtomicFile.h"
-#include "../Place.h"
+#include "updraft/base/Place.h"
 
 #include <string>
 #include <string_view>
@@ -30,7 +30,7 @@ private:
     bool giveRights();
     void cancel();
 
-    Place m_at;
+    base::Place m_at;
     bool m_there = false;
     int m_fd = -1;
 };

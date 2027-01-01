@@ -1,4 +1,4 @@
-#include "Place.h"
+#include "updraft/base/Place.h"
 
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
@@ -17,11 +17,8 @@
 #include <unistd.h>
 #endif
 
-namespace updraft::uds
+namespace updraft::base
 {
-
-using base::Fs;
-using base::Text;
 
 namespace
 {
@@ -57,9 +54,9 @@ bool Place::guarded()
     return elevated;
 }
 
-std::string Place::refusal(const std::string& path)
+std::string Place::refusal(const std::string& path, bool always)
 {
-    if (!guarded())
+    if (!always && !guarded())
     {
         return {};
     }
@@ -82,7 +79,7 @@ std::string Place::refusal(const std::string& path)
         const bool leads =
             (d.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) && IsReparseTagNameSurrogate(d.dwReserved0);
         const std::string in = part.substr(0, part.rfind('/') + 1);
-        if (leads && !base::TrustedPath::isTrusted(in, nullptr))
+        if (leads && !TrustedPath::isTrusted(in, nullptr))
         {
             return part + " is a link in a folder that other people can change";
         }
@@ -146,12 +143,13 @@ int Place::copiedMode(const struct stat& st)
     return int(st.st_mode & (guarded() && st.st_uid != 0 ? 0777 : 07777));
 }
 
-Place::Place(const std::string& path, Missing folders, LastLink last)
+Place::Place(const std::string& path, Missing folders, LastLink last, Care care)
     : m_folder(AT_FDCWD),
+      m_careful(care == Care::Always || guarded()),
       m_name(path),
       m_path(path)
 {
-    if (guarded())
+    if (m_careful)
     {
         walk(Fs::absolutePath(path), folders, last);
         return;
@@ -179,6 +177,7 @@ Place::~Place()
 
 bool Place::fail(const std::string& why)
 {
+    m_error = errno;
     m_why = why;
     return false;
 }
@@ -237,12 +236,14 @@ bool Place::follow(const std::string& part, const struct stat& link, std::deque<
 {
     if (!mayFollow(link))
     {
+        errno = ELOOP;
         return fail(m_path + ": " + part +
                     " is a link that somebody other than root can change; refusing to follow it");
     }
 
     if (++*links > 40)
     {
+        errno = ELOOP;
         return fail(m_path + " has too many links");
     }
 
@@ -330,7 +331,7 @@ int Place::openRead() const
         return -1;
     }
 
-    return ::openat(m_folder, name(), O_RDONLY | O_CLOEXEC | (guarded() ? O_NOFOLLOW | O_NONBLOCK : 0));
+    return ::openat(m_folder, name(), O_RDONLY | O_CLOEXEC | (m_careful ? O_NOFOLLOW | O_NONBLOCK : 0));
 }
 
 int Place::openFolder(const std::string& path)
@@ -384,4 +385,4 @@ std::vector<std::string> Place::list(const std::string& path, bool* ok)
 
 #endif
 
-} // namespace updraft::uds
+} // namespace updraft::base

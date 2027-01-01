@@ -5,6 +5,7 @@
 // | Modified:    2026-12-27                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "updraft/base/Export.h"
 #include <string>
 #include <vector>
 
@@ -13,7 +14,7 @@
 #include <sys/stat.h>
 #endif
 
-namespace updraft::uds
+namespace updraft::base
 {
 
 // A name in an open folder: where a file operation happens. An administrator's process often writes into folders other
@@ -21,7 +22,7 @@ namespace updraft::uds
 // While guarded, the way to the folder is walked step by step from "/" through open folders, so nothing can be swapped
 // on the way, and a link is followed only if root made it in a folder nobody else can write (/tmp and /var on a Mac).
 // Unguarded, it is the plain path: people's own processes see their own links as ever.
-class Place
+class UPDRAFT_BASE_EXPORT Place
 {
 public:
     static bool guarded();              // root (Windows: an elevated process), or a test that asks for it
@@ -30,7 +31,7 @@ public:
 #ifdef _WIN32
     // "" or why the way to `path` can't be trusted: a junction or link in a folder ordinary users can write. Looked at
     // before the operation, by path: somebody very quick can still swap a folder in between (docs/SECURITY-AUDIT.md).
-    static std::string refusal(const std::string& path);
+    static std::string refusal(const std::string& path, bool always = false); // always: whoever this process is
 #else
     enum class Missing
     {
@@ -43,7 +44,15 @@ public:
         Follow
     }; // the name itself, when it is a link: the link, or what it points to
 
-    Place(const std::string& path, Missing folders = Missing::Fail, LastLink last = LastLink::Keep);
+    // Always: guarded, whoever this process is. For what somebody elsewhere asks for.
+    enum class Care
+    {
+        AsUser,
+        Always
+    };
+
+    Place(const std::string& path, Missing folders = Missing::Fail, LastLink last = LastLink::Keep,
+          Care care = Care::AsUser);
     ~Place();
     Place(const Place&) = delete;
     Place& operator=(const Place&) = delete;
@@ -51,6 +60,8 @@ public:
     bool ok() const { return m_why.empty(); }
 
     const std::string& why() const { return m_why; }
+
+    int error() const { return m_error; } // errno of why(), ELOOP for a link that isn't followed
 
     int folder() const { return m_folder; } // for the ...at() calls
 
@@ -80,10 +91,12 @@ private:
 
     int m_folder;
     bool m_open = false;
+    bool m_careful = false;
+    int m_error = 0;
     std::string m_name;
     std::string m_why;
     std::string m_path;
 #endif
 };
 
-} // namespace updraft::uds
+} // namespace updraft::base

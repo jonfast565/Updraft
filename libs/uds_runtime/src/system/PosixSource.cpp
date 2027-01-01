@@ -7,6 +7,8 @@
 namespace updraft::uds
 {
 
+using base::Place;
+
 PosixSource::PosixSource(const std::string& path)
     : m_at(path, Place::Missing::Fail, Place::LastLink::Follow),
       m_fd(m_at.openRead())

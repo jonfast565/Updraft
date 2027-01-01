@@ -1,9 +1,11 @@
 #include "FileSource.h"
 
-#include "../Place.h"
+#include "updraft/base/Place.h"
 
 namespace updraft::uds
 {
+
+using base::Place;
 
 std::string FileSource::doubtAbout(const std::string& path) const
 {

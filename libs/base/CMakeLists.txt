@@ -18,7 +18,7 @@ updraft_add_library(base STATIC_TWIN
   SOURCES ${_system} src/system/SystemCalls.cpp src/system/PathTrust.cpp src/Text.cpp src/CaseMap.cpp src/TextCase.cpp include/updraft/base/ThreadHandle.h src/ThreadHandle.cpp include/updraft/base/Text.h src/Regex.cpp src/Wildcard.cpp include/updraft/base/Regex.h include/updraft/base/Checked.h src/Grammar.cpp src/Version.cpp src/VersionRange.cpp include/updraft/base/Version.h include/updraft/base/VersionRange.h
           src/BuildVersion.cpp include/updraft/base/BuildVersion.h
           src/Decimal.cpp src/Json.cpp src/Parser.cpp src/Writer.cpp include/updraft/base/Json.h include/updraft/base/JsonParseOptions.h
-          src/Fs.cpp src/ScratchDir.cpp include/updraft/base/Fs.h include/updraft/base/ScratchDir.h src/Time.cpp include/updraft/base/Time.h
+          src/Fs.cpp include/updraft/base/Place.h src/Place.cpp src/ScratchDir.cpp include/updraft/base/Fs.h include/updraft/base/ScratchDir.h src/Time.cpp include/updraft/base/Time.h
           src/CTime.cpp src/LocalDateTime.cpp src/LocalTime.cpp src/Zone.cpp include/updraft/base/LocalDateTime.h include/updraft/base/LocalTime.h
           src/Crypto.cpp src/Sha256.cpp src/Sha256File.cpp include/updraft/base/Crypto.h include/updraft/base/Sha256.h
           src/Xml.cpp src/XmlElement.cpp include/updraft/base/Xml.h include/updraft/base/XmlElement.h src/Plist.cpp include/updraft/base/Plist.h

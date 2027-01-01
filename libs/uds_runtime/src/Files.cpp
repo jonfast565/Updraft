@@ -1,7 +1,7 @@
 #include "updraft/uds/Files.h"
 
 #include "AtomicFile.h"
-#include "Place.h"
+#include "updraft/base/Place.h"
 #include "system/Disk.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
@@ -13,6 +13,8 @@
 
 namespace updraft::uds
 {
+
+using base::Place;
 
 namespace fs = std::filesystem;
 using base::Fs;

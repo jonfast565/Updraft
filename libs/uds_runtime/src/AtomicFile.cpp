@@ -1,6 +1,6 @@
 #include "AtomicFile.h"
 
-#include "Place.h"
+#include "updraft/base/Place.h"
 #ifdef _WIN32
 #include "system/WindowsAtomicFile.h"
 #else
@@ -11,6 +11,8 @@
 
 namespace updraft::uds
 {
+
+using base::Place;
 
 std::unique_ptr<AtomicFile> AtomicFile::open(const std::string& path, Link link, [[maybe_unused]] bool shut)
 {
