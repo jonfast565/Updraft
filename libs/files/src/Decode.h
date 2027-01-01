@@ -35,13 +35,21 @@ private:
 
     void read(M::Ping* m) { m->stamp = big(); }
 
-    void read(M::List* m);
+    void read(M::Page* m);
+    void read(M::There* m);
     void read(M::Measure* m);
+    void read(M::Inspect* m);
+    void read(M::Peek* m);
+    void read(M::Find* m);
     void read(M::Add* m);
     void read(M::Alter* m);
     void read(M::Welcome* m);
-    void read(M::Entries* m);
+    void read(M::Paged* m);
+    void read(M::Present* m);
     void read(M::Measured* m);
+    void read(M::Inspected* m);
+    void read(M::Part* m);
+    void read(M::Found* m);
     void read(M::Done* m);
     void read(M::Rows* m);
 

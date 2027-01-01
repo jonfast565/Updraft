@@ -14,9 +14,12 @@
 #include "updraft/files/Reach.h"
 #include "updraft/files/Wire.h"
 
+#include <chrono>
 #include <cstdint>
 #include <deque>
+#include <functional>
 #include <memory>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -24,6 +27,7 @@
 namespace updraft::files
 {
 
+class DiskPages;
 class TreeWalk;
 
 // What a machine says in a session with files: it answers the console's questions one after the other, in pieces, and
@@ -41,6 +45,8 @@ public:
         std::uint32_t atOnce = 1;
         std::uint32_t seconds = 0;
         std::string system;
+        std::function<bool()> stopping = {};                      // whoever calls answer() has to end
+        std::function<void(const std::string& path)> looked = {}; // into a file, the first time in this session
     };
 
     HostTalk(Latch& latch, const Disk& disk, const Reach& reach, OperationDesk& desk, Exchange& exchange,
@@ -58,15 +64,24 @@ private:
     static constexpr std::size_t kWaiting = 2048;         // questions
     static constexpr std::size_t kHeld = 8 * 1024 * 1024; // bytes of them
 
-    static std::size_t sizeOf(const Entry& e);
     static std::size_t sizeOf(const Listed& l);
 
+    static constexpr std::size_t kLooked = 10'000; // files whose names are kept
+
+    static bool isLong(const Wire::Any& question); // the answer to it
+    bool waits(const Wire::Any& question, bool room) const;
+    bool meanwhile();
     bool next();
-    void begin(const Messages::List& q);
+    void begin(const Messages::Page& q);
+    void begin(const Messages::There& q);
     void begin(const Messages::Measure& q);
+    void begin(const Messages::Inspect& q);
+    void begin(const Messages::Peek& q);
+    void begin(const Messages::Find& q);
     void begin(const Messages::Add& q);
     void begin(const Messages::Alter& q);
-    void sendEntries();
+    std::string peek(const Messages::Peek& q);
+    bool search();
     void measure();
     void done(std::uint32_t id, const std::string& code, std::uint64_t number = 0);
     std::string refused(const Operation& op) const;
@@ -82,10 +97,13 @@ private:
     std::size_t m_held = 0;
 
     std::uint32_t m_id = 0; // of what is being answered
-    bool m_listing = false;
-    std::vector<Entry> m_entries; // still to be sent, the last first
-    std::string m_end;
     std::unique_ptr<TreeWalk> m_walk;
+    std::unique_ptr<DiskPages> m_pages;
+    int m_within = 0; // answers that go on while something large is read
+    std::uint32_t m_searching = 0;
+    std::chrono::steady_clock::time_point m_saidFound;
+    std::chrono::steady_clock::time_point m_saidBetween;
+    std::set<std::string> m_looked;
     std::uint64_t m_told = 0;
     bool m_toldAll = false;
     int m_acts = 0;

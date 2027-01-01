@@ -1,26 +1,31 @@
 // +--------------------------------------------------------------------------------------------------+
 // | File:        DiskFolder.h                                                                        |
-// | Description: What is in one folder of a machine: sorted, filtered, and which of it is ticked.    |
+// | Description: What is in one folder of a machine, or what a search found below it.                |
 // | Author:      Jonathan Fast                                                                       |
 // | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/files/Entry.h"
+#include "updraft/files/Messages.h"
 #include "updraft/session_ui/Export.h"
 
 #include <QAbstractListModel>
+#include <QMap>
 #include <QSet>
 #include <QVariantList>
 #include <QtQml/qqmlregistration.h>
 
+#include <functional>
+#include <map>
+#include <set>
 #include <string>
 #include <vector>
 
 namespace updraft::fleet_ui
 {
 
-// What is in one folder of a machine: sorted, filtered, and which of it is ticked. It may be very long, so the texts of
-// a row are made when a view asks for them.
+// What is in one folder of a machine, or what a search found below it. However much that is: the machine keeps it in
+// order, and here are only the pages around what is in sight. Others come when somebody scrolls to them, and go again.
 class UPDRAFT_SESSION_UI_EXPORT DiskFolder : public QAbstractListModel
 {
     Q_OBJECT
@@ -33,10 +38,14 @@ class UPDRAFT_SESSION_UI_EXPORT DiskFolder : public QAbstractListModel
     Q_PROPERTY(int sort READ sort NOTIFY changed FINAL)
     Q_PROPERTY(bool down READ down NOTIFY changed FINAL)
     Q_PROPERTY(QString search READ search WRITE setSearch NOTIFY changed FINAL)
+    Q_PROPERTY(bool results READ results NOTIFY changed FINAL) // of a search on the machine, in place of the folder
+    Q_PROPERTY(bool searching READ searching NOTIFY changed FINAL)
+    Q_PROPERTY(QString found READ found NOTIFY changed FINAL)                // how the search stands
     Q_PROPERTY(bool hidden READ hidden WRITE setHidden NOTIFY changed FINAL) // these are shown, too
     Q_PROPERTY(QString chosen READ chosen NOTIFY changed FINAL)
     Q_PROPERTY(int ticked READ ticked NOTIFY changed FINAL) // how many
     Q_PROPERTY(bool allTicked READ allTicked NOTIFY changed FINAL)
+    Q_PROPERTY(QString whyNotAll READ whyNotAll NOTIFY changed FINAL)
     Q_PROPERTY(QString about READ about NOTIFY changed FINAL) // what the buttons are for
 public:
     enum State
@@ -58,7 +67,11 @@ public:
     };
     Q_ENUM(Column)
 
-    using QAbstractListModel::QAbstractListModel;
+    static constexpr int kPage = 200; // rows
+
+    using Ask = std::function<std::uint32_t(const files::Messages::Page&)>; // take() follows, with this number
+
+    explicit DiskFolder(Ask ask, QObject* parent = nullptr);
 
     State state() const;
 
@@ -76,6 +89,15 @@ public:
 
     void setSearch(const QString& text);
 
+    bool results() const { return m_results; }
+
+    bool searching() const { return m_searching; }
+
+    QString found() const;
+    void beginSearch(const QString& text);
+    void addFound(std::uint32_t count, std::uint64_t looked); // in all, so far
+    void endSearch(const QString& why);
+
     bool hidden() const { return m_hidden; }
 
     void setHidden(bool on);
@@ -85,30 +107,40 @@ public:
     int ticked() const { return int(m_ticked.size()); }
 
     bool allTicked() const;
+    QString whyNotAll() const;
     QString about() const;
 
-    void load(const std::string& path); // until put() it is on its way
-    void put(std::vector<files::Entry> all, const QString& why, bool isAll);
+    // Reads it again on the machine. What is there stays until the answer is here when it is the same folder. `near` is
+    // chosen then, and in sight.
+    void load(const std::string& path, const QString& near = {});
+    bool take(const files::Messages::Paged& page, const QString& why); // false: it was not asked for here
+    void forget(const QSet<QString>& gone);                            // paths of what was ticked or chosen
     void clear();
 
     std::string pathOf(const files::Entry& entry) const;
     std::vector<files::Entry> picked() const; // what is ticked, and without that the chosen one
+    std::vector<std::string> pickedPaths() const;
     const files::Entry* find(const QString& key) const;
-    bool has(const std::string& name) const; // whatever its case: then it may be the same
+    std::vector<std::string> held() const; // the paths of what is ticked and chosen
+    int loaded() const;                    // rows that are here
 
     Q_INVOKABLE void sortBy(int column);
     Q_INVOKABLE void choose(const QString& key);
+    Q_INVOKABLE void chooseRow(int row);         // also one that has to come first
+    Q_INVOKABLE void watch(int first, int last); // the rows in sight
     Q_INVOKABLE void tick(const QString& key);
     Q_INVOKABLE void tickAll(); // that are shown, or none
     Q_INVOKABLE int rowOf(const QString& key) const;
 
-    int rowCount(const QModelIndex& parent = {}) const override { return parent.isValid() ? 0 : int(m_rows.size()); }
+    int rowCount(const QModelIndex& parent = {}) const override { return parent.isValid() ? 0 : m_total; }
 
     QVariant data(const QModelIndex& index, int role) const override;
     QHash<int, QByteArray> roleNames() const override;
 
 signals:
     void changed();
+    void read();          // it was read again on the machine
+    void placed(int row); // this one should be in sight
 
 private:
     enum Role
@@ -126,20 +158,50 @@ private:
     static QString kindOf(const files::Entry& entry);
     static int glyphOf(const files::Entry& entry);
     QStringList cells(const files::Entry& entry) const;
-    bool wanted(const files::Entry& entry) const;
-    void show();
+    files::Look look() const;
+    const files::Entry* at(int row) const;
+    void reset();
+    void reopen(int row, const QString& near = {});
+    void open();
+    void opened(const files::Messages::Paged& page, const QString& why);
+    void more();
+    bool lacks(int page) const;
+    void ask(int page);
+    void dropFar();
+    void gather(int page);
     void ticksChanged();
 
+    Ask m_ask;
     std::string m_path;
-    std::vector<files::Entry> m_all;
-    std::vector<int> m_rows; // their places in m_all, as they are shown
-    QHash<QString, int> m_places;
-    QSet<QString> m_ticked;
+    int m_total = 0;    // rows
+    bool m_any = false; // there is something in it, shown or not
+    std::map<int, std::vector<files::Entry>> m_pages;
+    std::map<std::uint32_t, int> m_asked; // the page for each question
+    std::uint32_t m_opening = 0;          // the question that everything here is replaced by
+    bool m_again = false;                 // and since then something else is wanted
+    bool m_fresh = false;
+    bool m_wasFresh = false;
+    int m_row = -1; // where the view goes once it is open
+    QString m_near;
+    int m_first = 0; // in sight
+    int m_last = 0;
+    std::set<int> m_gather; // pages that are still to be ticked
+    bool m_allTicked = false;
+    QMap<QString, files::Entry> m_ticked;
     QString m_chosen;
+    files::Entry m_one; // that is chosen
+    int m_chosenRow = -1;
+    int m_wantRow = -1; // is chosen as soon as it is here
     QString m_search;
     QString m_note;
-    int m_sort = Name;
+    int m_sort = Name; // -1: as they were found
+    int m_sortBefore = Name;
+    bool m_downBefore = false;
     bool m_down = false;
+    bool m_results = false;
+    bool m_searching = false;
+    std::uint32_t m_count = 0; // that were found
+    std::uint64_t m_looked = 0;
     bool m_hidden = false;
     bool m_loaded = false;
     bool m_failed = false;

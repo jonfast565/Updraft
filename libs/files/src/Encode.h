@@ -27,18 +27,33 @@ public:
 
     void operator()(const M::Ping& m) { m_w.u64(m.stamp); }
 
-    void operator()(const M::List& m) { m_w.u32(m.id).text(m.folder); }
+    void operator()(const M::Page& m);
+    void operator()(const M::There& m);
 
     void operator()(const M::Measure& m);
+
+    void operator()(const M::Inspect& m) { m_w.u32(m.id).text(m.path); }
+
+    void operator()(const M::Peek& m) { m_w.u32(m.id).text(m.path).u64(m.at).u32(m.most); }
+
+    void operator()(const M::Find& m) { m_w.u32(m.id).text(m.folder).text(m.text); }
+
     void operator()(const M::Add& m);
 
     void operator()(const M::Alter& m) { m_w.u32(m.id).u64(m.number).u8(std::uint8_t(m.change)); }
 
     void operator()(const M::Welcome& m) { m_w.u32(m.seconds).u8(m.change).u8(m.limited).u32(m.atOnce).text(m.system); }
 
-    void operator()(const M::Entries& m);
+    void operator()(const M::Paged& m);
+    void operator()(const M::Present& m);
 
     void operator()(const M::Measured& m) { m_w.u32(m.id).u64(m.items).u64(m.bytes); }
+
+    void operator()(const M::Inspected& m);
+
+    void operator()(const M::Part& m) { m_w.u32(m.id).u64(m.at).u64(m.size).raw(m.bytes); }
+
+    void operator()(const M::Found& m) { m_w.u32(m.id).u64(m.looked).u32(m.count); }
 
     void operator()(const M::Done& m) { m_w.u32(m.id).text(m.code).u64(m.number); }
 
@@ -63,6 +78,8 @@ public:
     void operator()(const M::Bye& m) { m_w.text(m.reason); }
 
 private:
+    void put(const Entry& e);
+    void put(const std::vector<std::string>& paths);
     void put(const Listed& l);
 
     sealed::ByteWriter m_w;

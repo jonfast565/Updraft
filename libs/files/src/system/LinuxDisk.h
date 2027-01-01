@@ -21,8 +21,11 @@ public:
 
     std::vector<std::string> fixed() const override;
 
+    bool searched(const std::string& folder) const override;
+
 protected:
     std::vector<std::string> volumes() const override;
+    std::int64_t madeAt(int folder, const char* name, const struct stat& st) const override;
     bool isMadeUp(int fd) const override;
 };
 

@@ -15,6 +15,8 @@
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
+#include <grp.h>
+#include <pwd.h>
 #include <unistd.h>
 
 namespace updraft::files
@@ -118,7 +120,67 @@ std::string PosixDisk::look(const std::string& path, Entry* out) const
     return {};
 }
 
-std::string PosixDisk::list(const std::string& folder, std::vector<Entry>* out) const
+std::int64_t PosixDisk::madeAt(int, const char*, const struct stat&) const
+{
+    return 0;
+}
+
+std::string PosixDisk::rightsOf(unsigned mode)
+{
+    static constexpr std::string_view kLetters = "rwxrwxrwx";
+    std::string out(kLetters);
+
+    for (std::size_t i = 0; i < out.size(); ++i)
+    {
+        out[i] = mode & (0400U >> i) ? kLetters[i] : '-';
+    }
+
+    // as `ls` shows who it runs as, and that only owners delete in a folder
+    out[2] = !(mode & S_ISUID) ? out[2] : mode & S_IXUSR ? 's' : 'S';
+    out[5] = !(mode & S_ISGID) ? out[5] : mode & S_IXGRP ? 's' : 'S';
+    out[8] = !(mode & S_ISVTX) ? out[8] : mode & S_IXOTH ? 't' : 'T';
+
+    return out;
+}
+
+std::string PosixDisk::inspect(const std::string& path, Entry* out, Facts* facts) const
+{
+    const At at(path, At::Missing::Fail, At::LastLink::Keep, m_care);
+
+    if (const std::string why = placed(at); !why.empty())
+    {
+        return why;
+    }
+
+    struct stat st{};
+
+    if (!at.look(&st))
+    {
+        return code(errno);
+    }
+
+    *out = entry(at.folder(), at.name(), Names::last(path), st);
+    out->usable = out->usable || path == "/";
+
+    std::array<char, 16384> room{};
+    passwd user{};
+    group many{};
+    passwd* owner = nullptr;
+    group* theirs = nullptr;
+
+    ::getpwuid_r(st.st_uid, &user, room.data(), room.size(), &owner);
+    facts->owner = Text::sanitizeUtf8(owner ? owner->pw_name : std::to_string(st.st_uid));
+    ::getgrgid_r(st.st_gid, &many, room.data(), room.size(), &theirs);
+    facts->group = Text::sanitizeUtf8(theirs ? theirs->gr_name : std::to_string(st.st_gid));
+    facts->rights = rightsOf(unsigned(st.st_mode));
+    facts->made = madeAt(at.folder(), at.name(), st);
+    facts->used = std::int64_t(st.st_atime) * 1000;
+    facts->names = std::uint32_t(st.st_nlink);
+
+    return {};
+}
+
+std::string PosixDisk::list(const std::string& folder, std::vector<Entry>* out, const Sieve& sieve) const
 {
     const At at(folder, At::Missing::Fail, At::LastLink::Follow, m_care);
 
@@ -142,13 +204,24 @@ std::string PosixDisk::list(const std::string& folder, std::vector<Entry>* out) 
         return code(error);
     }
 
-    while (const dirent* one = ::readdir(dir))
+    Take take = Take::Keep;
+    while (const dirent* one = take != Take::Stop ? ::readdir(dir) : nullptr)
     {
         const std::string name = one->d_name;
         struct stat st{};
-        if (name != "." && name != ".." && ::fstatat(fd, name.c_str(), &st, AT_SYMLINK_NOFOLLOW) == 0)
+
+        if (name == "." || name == ".." || ::fstatat(fd, name.c_str(), &st, AT_SYMLINK_NOFOLLOW) != 0)
         {
-            out->push_back(entry(fd, name.c_str(), name, st));
+            continue;
+        }
+
+        Entry e = entry(fd, name.c_str(), name, st);
+
+        take = sieve ? sieve(e) : Take::Keep;
+
+        if (take == Take::Keep)
+        {
+            out->push_back(std::move(e));
         }
     }
 
@@ -409,7 +482,7 @@ std::vector<std::string> PosixDisk::mountedIn(const std::string& folder) const
     Entry root;
 
     look("/", &root);
-    list(folder, &entries);
+    list(folder, &entries, {});
 
     for (const Entry& e : entries)
     {

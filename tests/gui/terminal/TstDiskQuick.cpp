@@ -34,15 +34,85 @@ public:
         REQUIRE((!QuickLook::enabled(window, "get") && !QuickLook::enabled(window, "delete")));
         REQUIRE((QuickLook::enabled(window, "sendHere") && QuickLook::enabled(window, "newFolder")));
         folder->sortBy(DiskFolder::Size);
-        UPDRAFT_COMPARE(rig.names(), QString("archive, logs, report.pdf, notes.txt, old <b>plans.txt"));
+        UPDRAFT_TRY(rig.names() == "archive, logs, report.pdf, notes.txt, old <b>plans.txt", 5000);
         REQUIRE(rig.c->click("hidden"));
-        REQUIRE(rig.names().contains(".profile"));
+        UPDRAFT_TRY(rig.names().contains(".profile"), 5000);
         rig.c->write("folderSearch", "zzz");
-        REQUIRE((folder->state() == DiskFolder::NoMatch && rig.c->shown("folderEmpty")));
+        UPDRAFT_TRY(folder->state() == DiskFolder::NoMatch, 5000);
+        REQUIRE(rig.c->shown("folderEmpty"));
         rig.c->write("folderSearch", "");
+        UPDRAFT_TRY(rig.names().contains(".profile"), 5000);
         REQUIRE(rig.c->click("tick-report.pdf"));
         REQUIRE(rig.c->click("tick-logs"));
         UPDRAFT_COMPARE(rig.c->text("folderAbout"), QString("2 ticked, 1 of them folders"));
+
+        // the tree beside it has the folder in sight, and opens and closes
+        const auto branch = [&](const std::string& path)
+        {
+            return desk->tree()->rows()->rowOf(QString::fromStdString(rig.there(path)));
+        };
+
+        const QString top = QString::fromStdString(rig.there());
+
+        REQUIRE(desk->tree()->rows()->rowOf(top) > 0);
+        REQUIRE(branch("logs") < 0);
+        desk->tree()->toggle(top);
+        UPDRAFT_TRY(branch("logs") == desk->tree()->rows()->rowOf(top) + 2, 5000);
+        desk->tree()->open(QString::fromStdString(rig.there("logs")), true); // it has no folders: the sign goes
+        UPDRAFT_TRY(desk->tree()->rows()->rows()[branch("logs")]["sign"].toInt() == fleet_ui::DiskTree::None, 5000);
+        desk->tree()->toggle(top);
+        REQUIRE(branch("logs") < 0);
+        desk->tree()->toggle(top);
+
+        // what is known of a file, what is in it, and the history says who looked
+        fleet_ui::DiskInspector* seen = desk->inspector();
+
+        DiskQuickRig::fill(rig.there("plain.txt"), "one <b>line</b>\r\nand \x1b another\n");
+        DiskQuickRig::fill(rig.there("long.bin"), std::string(200'000, '\0') + "end");
+        desk->refresh();
+        UPDRAFT_TRY(rig.names().contains("plain.txt") && rig.names().contains("long.bin"), 5000);
+        folder->choose("plain.txt");
+        UPDRAFT_TRY(seen->state() == fleet_ui::DiskInspector::Filled, 5000);
+        REQUIRE(seen->facts().size() > 5);
+        REQUIRE(rig.history().find("looked into") == std::string::npos);
+        QuickLook::snapBoth(window, "files-7-details");
+        REQUIRE(rig.c->click("inspect1"));
+        UPDRAFT_TRY(seen->state() == fleet_ui::DiskInspector::Filled, 5000);
+        UPDRAFT_COMPARE(seen->text(), QString::fromUtf8("one <b>line</b>\nand \xef\xbf\xbd another\n"));
+        UPDRAFT_TRY(rig.history().find("looked into") != std::string::npos, 5000);
+        QuickLook::snapBoth(window, "files-7-text");
+        folder->choose("long.bin");
+        UPDRAFT_TRY(seen->state() == fleet_ui::DiskInspector::NoText, 5000);
+        REQUIRE(rig.c->click("inspect2"));
+        UPDRAFT_TRY(seen->state() == fleet_ui::DiskInspector::Filled && !seen->before() && seen->after(), 5000);
+        UPDRAFT_COMPARE(seen->where(), QString("Part 1 of 4"));
+        REQUIRE(!seen->whyNotAt("200003").isEmpty());
+        seen->goTo("0x30d40");
+        UPDRAFT_TRY(seen->where() == "Part 4 of 4" && !seen->after(), 5000);
+        REQUIRE(seen->lines().last().startsWith("00030d40  65 6e 64"));
+        QuickLook::snapBoth(window, "files-7-hex");
+        REQUIRE(QuickLook::enabled(window, "download"));
+        REQUIRE(rig.c->click("inspect0"));
+        Fs::remove(rig.there("plain.txt"));
+        Fs::remove(rig.there("long.bin"));
+        desk->refresh();
+        UPDRAFT_TRY(!rig.names().contains("long.bin") && seen->name().isEmpty(), 5000);
+
+        // a name that is somewhere below
+        DiskQuickRig::fill(rig.there("logs/2026/needle.txt"), "here");
+        desk->search("NEEDLE");
+        UPDRAFT_TRY(!folder->searching(), 10000);
+        UPDRAFT_TRY(rig.names() == "logs/2026/needle.txt", 5000);
+        REQUIRE(folder->found().startsWith("1 found"));
+        REQUIRE(!QuickLook::enabled(window, "newFolder"));
+        QuickLook::snapBoth(window, "files-8-found");
+        desk->openRow("logs/2026/needle.txt");
+        UPDRAFT_TRY(folder->chosen() == "needle.txt" && !folder->results(), 5000);
+        REQUIRE(folder->path().endsWith("logs/2026"));
+        Fs::removeTree(rig.there("logs/2026"));
+        rig.look("");
+        REQUIRE(rig.c->click("tick-report.pdf"));
+        REQUIRE(rig.c->click("tick-logs"));
 
         // to this computer
         rig.getTo = QString::fromStdString(rig.here("got"));
@@ -80,7 +150,7 @@ public:
         // a new folder, another name
         REQUIRE(rig.c->click("newFolder"));
         rig.c->write("newName", "REPORT.pdf");
-        REQUIRE(!desk->naming()->problem().isEmpty());
+        UPDRAFT_TRY(!desk->naming()->problem().isEmpty(), 5000); // the machine knows
         QuickLook::snapBoth(window, "files-5-name");
         rig.c->write("newName", "May");
         rig.c->answer(true);
@@ -139,6 +209,206 @@ public:
         UPDRAFT_COMPARE(rig.desk()->folder()->note(), DiskWords::reason("own"));
     }
 
+    // A machine with one folder that has this many folders in it, and nothing else.
+    struct Many
+    {
+        using M = files::Messages;
+
+        M::Paged answer(std::uint32_t id) const
+        {
+            const M::Page& q = asked.at(id - 1);
+            const bool there = q.look.folder == "/many";
+            M::Paged out;
+
+            out.id = id;
+            out.total = out.all = there ? std::uint32_t(total) : 0;
+            out.from = q.from;
+
+            if (there && !q.near.empty())
+            {
+                out.at = std::uint32_t(std::stoi(q.near.substr(1)));
+                out.from = out.at / q.count * q.count;
+            }
+
+            for (std::uint32_t i = out.from; there && i < out.total && out.items.size() < q.count; ++i)
+            {
+                files::Entry e;
+
+                e.name = "f" + std::to_string(i);
+                e.kind = files::Entry::Kind::Folder;
+
+                out.items.push_back(e);
+            }
+
+            return out;
+        }
+
+        std::uint32_t ask(const M::Page& q)
+        {
+            asked.push_back(q);
+            return std::uint32_t(asked.size());
+        }
+
+        template <class T>
+        void answerAll(T take)
+        {
+            while (answered < asked.size())
+            {
+                take(answer(++answered));
+            }
+        }
+
+        int total = 0;
+        std::uint32_t answered = 0;
+        std::vector<M::Page> asked;
+    };
+
+    // Pages come as one scrolls and go again, in both directions, and what was chosen and ticked stays.
+    void aFolderOfAMillion()
+    {
+        Many many;
+
+        many.total = 1'000'000;
+
+        const auto ask = [&](const Many::M::Page& q)
+        {
+            return many.ask(q);
+        };
+
+        DiskFolder folder(ask);
+
+        const auto answer = [&]
+        {
+            const auto take = [&](const Many::M::Paged& page)
+            {
+                REQUIRE(folder.take(page, {}));
+            };
+
+            many.answerAll(take);
+        };
+
+        const auto at = [&](int row)
+        {
+            return folder.data(folder.index(row), Qt::UserRole).toString();
+        };
+
+        folder.load("/many");
+        REQUIRE(folder.state() == DiskFolder::Loading);
+        answer();
+        UPDRAFT_COMPARE(folder.rowCount(), 1'000'000);
+        UPDRAFT_COMPARE(at(7), QString("f7"));
+        folder.tick("f7");
+        folder.choose("f8");
+
+        for (int row = 0; row < 20'000; row += 30)
+        {
+            folder.watch(row, row + 40);
+            answer();
+            UPDRAFT_COMPARE(at(row), QString("f%1").arg(row));
+            UPDRAFT_COMPARE(at(row + 40), QString("f%1").arg(row + 40));
+            REQUIRE(folder.loaded() <= 9 * DiskFolder::kPage);
+        }
+
+        UPDRAFT_COMPARE(at(7), QString()); // gone since
+        UPDRAFT_COMPARE(folder.picked().size(), 1U);
+        UPDRAFT_COMPARE(folder.rowOf("f8"), 8);
+
+        for (int row = 19'000; row >= 0; row -= 30)
+        {
+            folder.watch(row, row + 40);
+            answer();
+            UPDRAFT_COMPARE(at(row), QString("f%1").arg(row));
+        }
+
+        UPDRAFT_COMPARE(at(7), QString("f7"));
+
+        // far away at once, by keyboard: it is chosen as soon as it is here
+        folder.chooseRow(999'999);
+        UPDRAFT_COMPARE(folder.rowOf(folder.chosen()), 999'999);
+        answer();
+        UPDRAFT_COMPARE(folder.chosen(), QString("f999999"));
+        REQUIRE(!folder.whyNotAll().isEmpty());
+
+        // it got shorter meanwhile
+        many.total = 450;
+        folder.load("/many");
+        answer();
+        UPDRAFT_COMPARE(folder.rowCount(), 450);
+        UPDRAFT_COMPARE(at(449), QString("f449"));
+        folder.tickAll();
+        answer();
+        UPDRAFT_COMPARE(folder.ticked(), 450);
+        REQUIRE(folder.allTicked());
+        folder.tickAll();
+        UPDRAFT_COMPARE(folder.ticked(), 0);
+    }
+
+    void treeOfVeryManyFolders()
+    {
+        Many many;
+
+        many.total = 3000;
+
+        const auto ask = [&](const Many::M::Page& q)
+        {
+            return many.ask(q);
+        };
+
+        fleet_ui::DiskTree tree(ask);
+
+        const auto answer = [&]
+        {
+            const auto take = [&](const Many::M::Paged& page)
+            {
+                REQUIRE(tree.take(page));
+            };
+
+            many.answerAll(take);
+        };
+
+        const auto at = [&](const QString& key)
+        {
+            return tree.rows()->rowOf(key);
+        };
+
+        files::Entry root;
+
+        root.name = "/many";
+        root.kind = files::Entry::Kind::Volume;
+
+        tree.setRoots({ root });
+
+        // where somebody is shows before anything of it is known, and what is around it comes
+        tree.reveal("/many/f1500/in/deep");
+        REQUIRE(at("/many/f1500/in/deep") == 3);
+        answer();
+        REQUIRE(at("/many/f1500/in/deep") > 50);
+        REQUIRE((at("/many/f1499") > 0 && at("/many/f1501") > 0 && at("/many/f0") < 0));
+        UPDRAFT_COMPARE(tree.rows()->rows().last()["text"].toString(), QString("1400 more"));
+
+        // down to the end and up again: some come, some go
+        for (int i = 0; i < 20 && at("/many/f2999") < 0; ++i)
+        {
+            tree.watch(tree.rows()->count() - 20, tree.rows()->count());
+            answer();
+            REQUIRE(tree.rows()->count() < 5 * fleet_ui::DiskTree::kPage);
+        }
+
+        REQUIRE((at("/many/f2999") > 0 && at("/many/f1499") < 0));
+        REQUIRE(at("/many/f1500/in/deep") > 0); // where somebody is stays
+
+        for (int i = 0; i < 20 && at("/many/f0") < 0; ++i)
+        {
+            tree.more(QString("/many") + u'\n' + u'<');
+            answer();
+            REQUIRE(tree.rows()->count() < 5 * fleet_ui::DiskTree::kPage);
+        }
+
+        REQUIRE((at("/many/f0") == 1 && at("/many/f2999") < 0));
+        tree.toggle("/many");
+        REQUIRE(tree.rows()->count() == 1);
+    }
+
     // Every code that the library gives has a sentence.
     void everyReasonHasWords()
     {
@@ -157,4 +427,6 @@ public:
 
 UPDRAFT_CASE(TstDiskQuick, filesGoBothWaysAndAreChanged)
 UPDRAFT_CASE(TstDiskQuick, whoMayOnlyLookCanGet)
+UPDRAFT_CASE(TstDiskQuick, aFolderOfAMillion)
+UPDRAFT_CASE(TstDiskQuick, treeOfVeryManyFolders)
 UPDRAFT_CASE(TstDiskQuick, everyReasonHasWords)

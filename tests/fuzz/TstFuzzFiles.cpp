@@ -53,15 +53,42 @@ std::vector<Wire::Any> TstFuzzFiles::seeds()
         {
             12
         },
-        M::List
+        M::Page
         {
             1,
-            "/a"
+            { "/a", "b", files::Look::Order::Size, true, false, true, false },
+            true,
+            100,
+            50,
+            "c"
+        },
+        M::There
+        {
+            8,
+            { "/a", "/b" }
         },
         M::Measure
         {
             2,
             { "/a", "/b" }
+        },
+        M::Inspect
+        {
+            5,
+            "/a/b"
+        },
+        M::Peek
+        {
+            6,
+            "/a/b",
+            4096,
+            512
+        },
+        M::Find
+        {
+            7,
+            "/a",
+            "b"
         },
         M::Add
         {
@@ -82,16 +109,44 @@ std::vector<Wire::Any> TstFuzzFiles::seeds()
             4,
             "linux"
         },
-        M::Entries
+        M::Paged
         {
             1,
+            7,
+            9,
+            2,
+            3,
             { e, e }
+        },
+        M::Present
+        {
+            8,
+            { "/b" }
         },
         M::Measured
         {
             2,
             3,
             4
+        },
+        M::Inspected
+        {
+            5,
+            e,
+            { "root", "wheel", "rw-r--r--", 5, 6, 1 }
+        },
+        M::Part
+        {
+            6,
+            4096,
+            5000,
+            "what is in it"
+        },
+        M::Found
+        {
+            7,
+            100,
+            3
         },
         M::Done
         {
@@ -186,10 +241,10 @@ void TstFuzzFiles::messagesReadWholeOrNot()
 
     CHECK_FALSE(Wire::decode(""));
     CHECK_FALSE(Wire::decode(std::string(1, '\0')));
-    CHECK_FALSE(Wire::decode(Wire::encode(M::List
+    CHECK_FALSE(Wire::decode(Wire::encode(M::Measure
     {
         1,
-        "/a/../b"
+        { "/a/../b" }
     })));
     CHECK_FALSE(Wire::decode(Wire::encode(M::Offer
     {

@@ -1,5 +1,6 @@
 #include "updraft/files/HostTalk.h"
 
+#include "DiskPages.h"
 #include "TreeWalk.h"
 
 #include <algorithm>
@@ -16,11 +17,6 @@ constexpr std::size_t kCounted = 1'000'000; // files that are counted before the
 
 } // namespace
 
-std::size_t HostTalk::sizeOf(const Entry& e)
-{
-    return e.name.size() + e.target.size() + 30;
-}
-
 std::size_t HostTalk::sizeOf(const Listed& l)
 {
     return l.path.size() + l.to.size() + l.detail.size() + l.progress.now.size() + 200;
@@ -33,7 +29,12 @@ HostTalk::HostTalk(Latch& latch, const Disk& disk, const Reach& reach, Operation
       m_reach(reach),
       m_desk(desk),
       m_exchange(exchange),
-      m_opt(std::move(options))
+      m_opt(std::move(options)),
+      m_pages(std::make_unique<DiskPages>(disk, reach,
+                                          [this]
+                                          {
+                                              return meanwhile();
+                                          }))
 {}
 
 HostTalk::~HostTalk() = default;
@@ -59,7 +60,9 @@ bool HostTalk::received(const Wire::Any& message, std::size_t size)
         return *good;
     }
 
-    const bool asks = std::holds_alternative<M::List>(message) || std::holds_alternative<M::Measure>(message) ||
+    const bool asks = std::holds_alternative<M::Page>(message) || std::holds_alternative<M::There>(message) ||
+                      std::holds_alternative<M::Measure>(message) || std::holds_alternative<M::Inspect>(message) ||
+                      std::holds_alternative<M::Peek>(message) || std::holds_alternative<M::Find>(message) ||
                       std::holds_alternative<M::Add>(message) || std::holds_alternative<M::Alter>(message);
     if (!asks)
     {
@@ -83,21 +86,69 @@ void HostTalk::done(std::uint32_t id, const std::string& code, std::uint64_t num
     });
 }
 
+bool HostTalk::isLong(const Wire::Any& question)
+{
+    return std::holds_alternative<M::Peek>(question) || std::holds_alternative<M::Page>(question);
+}
+
+// What is long waits until there is room for it. While something large is read, what needs the same folder waits, too,
+// and what would begin work of its own.
+bool HostTalk::waits(const Wire::Any& question, bool room) const
+{
+    const auto* page = std::get_if<M::Page>(&question);
+    const bool own = std::holds_alternative<M::Find>(question) || std::holds_alternative<M::Measure>(question);
+
+    return (isLong(question) && !room) ||
+           (m_within > 0 && (own || (page && !page->look.found && m_pages->isReading(page->look.folder))));
+}
+
+bool HostTalk::meanwhile()
+{
+    if (m_opt.stopping && m_opt.stopping())
+    {
+        return false;
+    }
+
+    if (m_within < 3)
+    {
+        ++m_within;
+        next();
+        --m_within;
+    }
+
+    if (const auto now = std::chrono::steady_clock::now(); now - m_saidBetween > std::chrono::milliseconds(250))
+    {
+        m_saidBetween = now;
+        tell();
+    }
+
+    return true;
+}
+
 bool HostTalk::next()
 {
     Wire::Any question;
+    const bool room = m_exchange.room();
+
+    const auto isNow = [this, room](const auto& one)
+    {
+        return !waits(one.first, room);
+    };
 
     {
         const Latch::Hold hold(m_latch);
 
-        if (m_asked.empty())
+        // outside of a large one they keep their order
+        const auto it = m_within > 0 ? std::ranges::find_if(m_asked, isNow) : m_asked.begin();
+
+        if (it == m_asked.end() || !isNow(*it))
         {
             return false;
         }
 
-        question = std::move(m_asked.front().first);
-        m_held -= m_asked.front().second;
-        m_asked.pop_front();
+        question = std::move(it->first);
+        m_held -= it->second;
+        m_asked.erase(it);
     }
 
     const auto begin = [this](const auto& q)
@@ -120,71 +171,39 @@ bool HostTalk::answer()
         return true;
     }
 
-    if (!m_listing)
-    {
-        return next();
-    }
-
-    if (!m_exchange.room())
-    {
-        return false;
-    }
-
-    sendEntries();
-    return true;
+    return next() || search();
 }
 
-void HostTalk::begin(const M::List& q)
+void HostTalk::begin(const M::Page& q)
 {
-    m_id = q.id;
-    m_listing = true;
-    m_end.clear();
-    m_entries.clear();
+    M::Paged out;
+    const std::string why = m_pages->page(q, &out);
 
-    if (q.folder.empty())
+    if (why.empty())
     {
-        m_entries = m_reach.roots();
-    }
-    else if (m_end = m_reach.refusal(q.folder, Reach::Use::Look); m_end.empty())
-    {
-        m_end = m_disk.list(q.folder, &m_entries);
+        m_exchange.sendCounted(out);
     }
 
-    if (m_entries.size() > M::kEntries)
-    {
-        m_entries.resize(M::kEntries);
-        m_end = "more";
-    }
-
-    std::ranges::reverse(m_entries);
+    done(q.id, why);
 }
 
-void HostTalk::sendEntries()
+void HostTalk::begin(const M::There& q)
 {
-    if (m_entries.empty())
+    M::Present out;
+
+    out.id = q.id;
+
+    for (const std::string& path : q.paths)
     {
-        m_listing = false;
-        return done(m_id, m_end);
+        Entry e;
+        if (m_reach.refusal(path, Reach::Use::Look).empty() && m_disk.look(path, &e).empty())
+        {
+            out.paths.push_back(path);
+        }
     }
 
-    M::Entries part
-    {
-        m_id,
-        {}
-    };
-
-    std::size_t size = 0;
-    while (!m_entries.empty() && part.items.size() < M::kRows && size < M::kPart)
-    {
-        Entry& e = m_entries.back();
-
-        // a name that is no text can't be named; what it looks like is shown
-        size += sizeOf(e);
-        part.items.push_back(std::move(e));
-        m_entries.pop_back();
-    }
-
-    m_exchange.sendCounted(part);
+    m_exchange.say(out);
+    done(q.id, "");
 }
 
 void HostTalk::begin(const M::Measure& q)
@@ -208,6 +227,111 @@ void HostTalk::measure()
     });
     done(m_id, m_walk->code());
     m_walk.reset();
+}
+
+void HostTalk::begin(const M::Inspect& q)
+{
+    M::Inspected out;
+    std::string why = m_reach.refusal(q.path, Reach::Use::Look);
+
+    out.id = q.id;
+    why = why.empty() ? m_disk.inspect(q.path, &out.entry, &out.facts) : why;
+
+    if (why.empty())
+    {
+        m_exchange.say(out);
+    }
+
+    done(q.id, why);
+}
+
+// What is in a file leaves the machine by this, too: it is written down like a file that was got.
+std::string HostTalk::peek(const M::Peek& q)
+{
+    std::string why = m_reach.refusal(q.path, Reach::Use::Look);
+    const auto file = why.empty() ? m_disk.open(q.path, &why) : nullptr;
+
+    if (!file)
+    {
+        return why;
+    }
+
+    M::Part part
+    {
+        q.id,
+        q.at,
+        file->size(),
+        {}
+    };
+
+    if (q.at < part.size && !file->read(q.at, q.most, &part.bytes))
+    {
+        return "failed";
+    }
+
+    if (m_opt.looked && (m_looked.size() >= kLooked || m_looked.insert(q.path).second))
+    {
+        m_opt.looked(q.path);
+    }
+
+    m_exchange.sendCounted(part);
+
+    return {};
+}
+
+void HostTalk::begin(const M::Peek& q)
+{
+    done(q.id, peek(q));
+}
+
+void HostTalk::begin(const M::Find& q)
+{
+    if (m_pages->searching())
+    {
+        m_pages->stop();
+        done(m_searching, "over");
+    }
+
+    if (q.text.empty())
+    {
+        return done(q.id, "");
+    }
+
+    m_pages->find(q.folder, q.text);
+    m_searching = q.id;
+    m_saidFound = {};
+}
+
+// A folder at a time, and now and then how far it is.
+bool HostTalk::search()
+{
+    if (!m_pages->searching())
+    {
+        return false;
+    }
+
+    const bool more = m_pages->step();
+    const auto now = std::chrono::steady_clock::now();
+
+    if (more && now - m_saidFound < std::chrono::milliseconds(300))
+    {
+        return true;
+    }
+
+    m_saidFound = now;
+    m_exchange.say(M::Found
+    {
+        m_searching,
+        m_pages->looked(),
+        std::uint32_t(m_pages->found())
+    });
+
+    if (!more)
+    {
+        done(m_searching, m_pages->code());
+    }
+
+    return true;
 }
 
 std::string HostTalk::refused(const Operation& op) const

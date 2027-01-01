@@ -5,6 +5,8 @@
 
 #include <algorithm>
 #include <array>
+#include <fcntl.h>
+#include <sys/stat.h>
 #include <sys/vfs.h>
 
 namespace updraft::files
@@ -26,6 +28,25 @@ std::vector<std::string> LinuxDisk::fixed() const
         "/sbin", "/srv", "/sys", "/tmp", "/usr/bin", "/usr/lib", "/usr/lib64", "/usr/libexec", "/usr/local",
         "/usr/sbin", "/usr/share", "/var/lib", "/var/log", "/var/tmp"
     };
+}
+
+bool LinuxDisk::searched(const std::string& folder) const
+{
+    return folder != "/proc" && folder != "/sys" && folder != "/dev" && folder != "/run";
+}
+
+// Not every file system knows, and older ones have no such call in their library.
+std::int64_t LinuxDisk::madeAt(int folder, const char* name, const struct stat&) const
+{
+#ifdef STATX_BTIME
+    struct statx st{};
+    if (::statx(folder, name, AT_SYMLINK_NOFOLLOW, STATX_BTIME, &st) == 0 && (st.stx_mask & STATX_BTIME))
+    {
+        return std::int64_t(st.stx_btime.tv_sec) * 1000;
+    }
+#endif
+
+    return 0;
 }
 
 // proc, sysfs, debugfs, tracefs, cgroup, cgroup2, securityfs, efivarfs, bpf and pstore: some of it acts when it is

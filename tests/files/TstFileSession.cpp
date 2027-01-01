@@ -3,6 +3,8 @@
 
 #include "support/Test.h"
 
+#include <set>
+
 using namespace filetest;
 using Change = Messages::Change;
 using Kind = Operation::Kind;
@@ -13,6 +15,9 @@ class TstFileSession
 {
 public:
     void looksAround();
+    void looksIntoFiles();
+    void searchesForNames();
+    void pagesOfAFolder();
     void largeFolders();
     void bothWays();
     void manyAtOnce();
@@ -22,6 +27,7 @@ public:
     void anotherConsole();
     void whatFailsIsSaid();
     void pausedAndRemoved();
+    void aLargeFolderHoldsNothingUp();
     void speed();
 };
 
@@ -63,6 +69,184 @@ void TstFileSession::looksAround()
     CHECK(rig.measured->bytes == 5);
     rig.close();
     CHECK(rig.summary->reason == "ended-by-viewer");
+}
+
+void TstFileSession::looksIntoFiles()
+{
+    FileRig rig;
+
+    const auto inspect = [&](const std::string& path)
+    {
+        rig.inspected.reset();
+        rig.v->inspect(rig.there.at(path));
+
+        const auto folder = [&]
+        {
+            return rig.inspected.has_value();
+        };
+
+        REQUIRE(rig.waitFor(folder));
+
+        return *rig.inspected;
+    };
+
+    const auto peek = [&](const std::string& path, std::uint64_t at, std::uint32_t most)
+    {
+        rig.part.reset();
+        rig.v->peek(rig.there.at(path), at, most);
+
+        const auto folder = [&]
+        {
+            return rig.part.has_value();
+        };
+
+        REQUIRE(rig.waitFor(folder));
+
+        return *rig.part;
+    };
+
+    rig.there.file("a/b.txt", "0123456789");
+    rig.there.file("own/key", "x");
+    rig.there.limit({}, { rig.there.at("own") });
+    REQUIRE_MESSAGE(rig.open(), rig.said());
+
+    const auto [known, why] = inspect("a/b.txt");
+
+    CHECK(why.empty());
+    CHECK(known.entry.size == 10);
+    CHECK_FALSE(known.facts.owner.empty());
+    CHECK(known.facts.names == 1);
+    CHECK(inspect("own/key").second == "own");
+    CHECK(inspect("none").second == "gone");
+
+    CHECK(peek("a/b.txt", 0, 4).first.bytes == "0123");
+    CHECK(peek("a/b.txt", 8, 4).first.bytes == "89");
+    CHECK(peek("a/b.txt", 8, 4).first.size == 10);
+    CHECK(peek("a/b.txt", 50, 4).first.bytes.empty());
+    CHECK(peek("own/key", 0, 4).second == "own");
+    CHECK(peek("own/key", 0, 4).first.bytes.empty());
+    CHECK_FALSE(peek("a", 0, 4).second.empty());
+}
+
+void TstFileSession::searchesForNames()
+{
+    FileRig rig;
+
+    const auto find = [&](const std::string& folder, const std::string& text, std::size_t ends)
+    {
+        rig.searched.clear();
+        rig.v->find(rig.there.at(folder), text);
+
+        const auto l1 = [&]
+        {
+            return rig.searched.size() == ends;
+        };
+
+        REQUIRE(rig.waitFor(l1));
+
+        std::set<std::string> names;
+
+        for (const Entry& e : rig.list(rig.there.at(folder), true).first)
+        {
+            names.insert(e.name);
+        }
+
+        return names;
+    };
+
+    rig.there.file("a/Report.txt", "1");
+    rig.there.file("a/b/c/old report.pdf", "12");
+    rig.there.file("a/b/other.txt", "3");
+    rig.there.folder("a/reports");
+    rig.there.file("a/own/report", "x");
+    rig.there.limit({}, { rig.there.at("a/own") });
+    REQUIRE_MESSAGE(rig.open(), rig.said());
+
+    CHECK(find("a", "REPORT", 1) == std::set<std::string>{ "Report.txt", "b/c/old report.pdf", "reports" });
+    CHECK(rig.searched[0].empty());
+    CHECK(rig.looked >= 6);
+    CHECK(find("a/b", "report", 1) == std::set<std::string>{ "c/old report.pdf" });
+    CHECK(find("a", "nothing like it", 1).empty());
+    CHECK(find("a/own", "report", 1).empty());
+    CHECK(rig.searched[0] == "own");
+
+    // a new one ends the one before, and the machine answers other things meanwhile
+    rig.searched.clear();
+    rig.v->find("/", "no file is called that");
+    CHECK(rig.list(rig.there.at("a")).first.size() == 4);
+    rig.v->find("/", "");
+
+    const auto l2 = [&]
+    {
+        return rig.searched.size() == 2;
+    };
+
+    REQUIRE(rig.waitFor(l2));
+    CHECK(rig.searched[0] == "over");
+}
+
+// Any part of a folder, in any order, without the rest of it.
+void TstFileSession::pagesOfAFolder()
+{
+    FileRig rig;
+
+    for (int i = 0; i < 1200; ++i)
+    {
+        rig.there.file("many/file" + std::to_string(i) + ".txt", std::string(std::size_t(i % 7), 'x'));
+    }
+
+    rig.there.folder("many/sub");
+    REQUIRE_MESSAGE(rig.open(), rig.said());
+
+    Messages::Page q;
+
+    q.look.folder = rig.there.at("many");
+    q.count = 100;
+
+    const auto first = rig.page(q).first;
+
+    CHECK(first.total == 1201);
+    REQUIRE(first.items.size() == 100);
+    CHECK(first.items[0].name == "sub");
+    CHECK(first.items[3].name == "file2.txt"); // as people count, not "file10"
+    q.from = 1200;
+    CHECK(rig.page(q).first.items.at(0).name == "file1199.txt");
+    q.from = 5000;
+    CHECK(rig.page(q).first.items.empty());
+    q.from = 0;
+    q.near = "file555.txt";
+
+    const auto near = rig.page(q).first;
+
+    CHECK(near.at == 556);
+    CHECK(near.from == 500);
+    CHECK(near.items.at(56).name == "file555.txt");
+    q.near.clear();
+    q.look.text = "FILE119";
+    CHECK(rig.page(q).first.total == 11);
+    q.look.text.clear();
+    q.look.folders = true;
+    CHECK(rig.page(q).first.total == 1);
+    q.look.folders = false;
+    q.look.order = files::Look::Order::Size;
+    q.look.down = true;
+    CHECK(rig.page(q).first.items.at(1).size == 6);
+
+    // what came since is there when the folder is read again
+    rig.there.file("many/new", "1");
+    CHECK(rig.page(q).first.total == 1201);
+    q.fresh = true;
+    CHECK(rig.page(q).first.total == 1202);
+
+    rig.v->there({ rig.there.at("many/new"), rig.there.at("many/none") });
+
+    const auto folder = [&]
+    {
+        return rig.present.has_value();
+    };
+
+    REQUIRE(rig.waitFor(folder));
+    CHECK(*rig.present == std::vector<std::string>{ rig.there.at("many/new") });
 }
 
 void TstFileSession::largeFolders()
@@ -339,6 +523,56 @@ void TstFileSession::pausedAndRemoved()
     CHECK(rig.there.text("up/big") == large);
 }
 
+// Whoever went on to another folder doesn't wait until the large one was read.
+void TstFileSession::aLargeFolderHoldsNothingUp()
+{
+    FileRig rig;
+
+    rig.there.file("small/one", "1");
+
+    for (int i = 0; i < 20'000; ++i)
+    {
+        rig.there.file("large/" + std::to_string(i), "");
+    }
+
+    REQUIRE_MESSAGE(rig.open(), rig.said());
+
+    Messages::Page large;
+
+    large.look.folder = rig.there.at("large");
+    large.count = 100;
+    large.fresh = true;
+
+    Messages::Page small = large;
+
+    small.look.folder = rig.there.at("small");
+
+    bool first = false;
+
+    for (int i = 0; i < 5 && !first; ++i)
+    {
+        const auto id = rig.v->page(large);
+
+        CHECK(rig.page(small).first.total == 1);
+
+        {
+            const std::lock_guard guard(rig.lock);
+
+            first = !rig.paged.contains(id);
+        }
+
+        const auto folder = [&]
+        {
+            return rig.paged.contains(id);
+        };
+
+        REQUIRE(rig.waitFor(folder));
+        CHECK(rig.paged[id].first.total == 20'000);
+    }
+
+    CHECK(first);
+}
+
 void TstFileSession::speed()
 {
     FileRig rig;
@@ -360,6 +594,9 @@ void TstFileSession::speed()
 }
 
 UPDRAFT_CASE(TstFileSession, looksAround)
+UPDRAFT_CASE(TstFileSession, looksIntoFiles)
+UPDRAFT_CASE(TstFileSession, pagesOfAFolder)
+UPDRAFT_CASE(TstFileSession, searchesForNames)
 UPDRAFT_CASE(TstFileSession, largeFolders)
 UPDRAFT_CASE(TstFileSession, bothWays)
 UPDRAFT_CASE(TstFileSession, manyAtOnce)
@@ -369,4 +606,5 @@ UPDRAFT_CASE(TstFileSession, goesOnAfterBothRestarted)
 UPDRAFT_CASE(TstFileSession, anotherConsole)
 UPDRAFT_CASE(TstFileSession, whatFailsIsSaid)
 UPDRAFT_CASE(TstFileSession, pausedAndRemoved)
+UPDRAFT_CASE(TstFileSession, aLargeFolderHoldsNothingUp)
 UPDRAFT_CASE(TstFileSession, speed)

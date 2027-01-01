@@ -6,8 +6,10 @@
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/files/Entry.h"
+#include "updraft/files/Facts.h"
 #include "updraft/files/Item.h"
 #include "updraft/files/Listed.h"
+#include "updraft/files/Look.h"
 #include "updraft/files/Operation.h"
 #include "updraft/files/Piece.h"
 
@@ -24,7 +26,6 @@ struct Messages
 {
     static constexpr std::size_t kPart = 64 * 1024; // about what one message of a list holds
     static constexpr std::size_t kRows = 500;
-    static constexpr std::size_t kEntries = 50'000; // of a folder that are shown
     static constexpr std::size_t kCode = 40;
 
     enum class Change : std::uint8_t
@@ -43,17 +44,50 @@ struct Messages
         std::uint64_t stamp = 0;
     };
 
-    struct List
+    struct Page
     {
         std::uint32_t id = 0;
-        std::string folder; // "" = where looking around begins
+        Look look;
+        bool fresh = false; // the folder is read again
+        std::uint32_t from = 0;
+        std::uint16_t count = 0; // up to kRows
+        std::string near = {};   // the page with this name on it, if there is one
     };
+
+    struct There
+    {
+        std::uint32_t id = 0;
+        std::vector<std::string> paths;
+    }; // which of these exist
 
     struct Measure
     {
         std::uint32_t id = 0;
         std::vector<std::string> paths;
     }; // how much is it, before it is deleted
+
+    struct Inspect
+    {
+        std::uint32_t id = 0;
+        std::string path;
+    }; // all that the system knows about it
+
+    struct Peek
+    {
+        static constexpr std::uint32_t kMost = 64 * 1024;
+
+        std::uint32_t id = 0;
+        std::string path;
+        std::uint64_t at = 0;
+        std::uint32_t most = 0;
+    }; // a part of a file, to be looked at
+
+    struct Find
+    {
+        std::uint32_t id = 0;
+        std::string folder;
+        std::string text; // "" = no longer
+    }; // names in a folder and everything below; a new one takes the place of the one before
 
     struct Add
     {
@@ -78,10 +112,23 @@ struct Messages
         std::string system;
     };
 
-    struct Entries
+    struct Paged
+    {
+        static constexpr std::uint32_t kNone = 0xffffffff;
+        static constexpr std::uint32_t kMost = 100'000'000; // more than any folder has
+
+        std::uint32_t id = 0;
+        std::uint32_t total = 0; // rows there are of what is looked for
+        std::uint32_t all = 0;   // and in the folder
+        std::uint32_t from = 0;
+        std::uint32_t at = kNone; // where the name that was asked for is
+        std::vector<Entry> items;
+    };
+
+    struct Present
     {
         std::uint32_t id = 0;
-        std::vector<Entry> items;
+        std::vector<std::string> paths; // those that do
     };
 
     struct Measured
@@ -90,6 +137,28 @@ struct Messages
         std::uint64_t items = 0;
         std::uint64_t bytes = 0;
     };
+
+    struct Inspected
+    {
+        std::uint32_t id = 0;
+        Entry entry;
+        Facts facts;
+    };
+
+    struct Part
+    {
+        std::uint32_t id = 0;
+        std::uint64_t at = 0;
+        std::uint64_t size = 0; // of the whole file, now
+        std::string bytes;
+    };
+
+    struct Found
+    {
+        std::uint32_t id = 0;
+        std::uint64_t looked = 0;
+        std::uint32_t count = 0;
+    }; // how the search stands; what it found is paged
 
     struct Done
     {
@@ -152,7 +221,7 @@ struct Messages
     struct Ack
     {
         std::uint64_t total = 0;
-    }; // bytes of Entries, Offer and Bytes messages dealt with so far
+    }; // bytes of Paged, Part, Offer and Bytes messages dealt with so far
 
     struct Bye
     {

@@ -74,7 +74,11 @@ T.ApplicationWindow {
         onActivated: win.desk.place = AgentDesk.Programs
     }
     Shortcut {
-        sequences: [StandardKey.Preferences, "Ctrl+6"]
+        sequence: "Ctrl+6"
+        onActivated: win.desk.place = AgentDesk.Files
+    }
+    Shortcut {
+        sequences: [StandardKey.Preferences, "Ctrl+7"]
         onActivated: win.desk.place = AgentDesk.Settings
     }
     Shortcut {
@@ -139,6 +143,12 @@ T.ApplicationWindow {
                     visible: win.desk.place === AgentDesk.Programs
                     desk: win.desk.programs
                     off: win.desk.programsOff
+                }
+                FilesPage {
+                    anchors.fill: parent
+                    visible: win.desk.place === AgentDesk.Files
+                    files: win.desk.files
+                    off: win.desk.filesOff
                 }
                 SettingsPage {
                     id: settings

@@ -4,15 +4,15 @@ import QtQuick.Templates as T
 import Updraft.Style
 import Updraft.Fleet.Sessions
 
-// The disks of one machine: where to look at the left, the folder in the middle, and what the machine does with its files below.
+// The disks of one machine: where to look at the left, the folder in the middle, the chosen file at the right, and what the machine does with its files below.
 T.ApplicationWindow {
     id: win
     required property DiskDesk desk
     readonly property bool looks: desk.inSession && desk.live
     title: qsTr("%1 - Files").arg(desk.machineName)
-    width: 1020
+    width: 1240
     height: 700
-    minimumWidth: 720
+    minimumWidth: 860
     minimumHeight: 500
     color: Theme.page
     font.pixelSize: Theme.body
@@ -145,28 +145,50 @@ T.ApplicationWindow {
                 right: parent.right
             }
             visible: win.looks
-            UList {
+            Item {
                 id: places
-                objectName: "places"
                 width: side.size
                 anchors {
                     top: parent.top
                     bottom: lower.top
                 }
-                name: qsTr("Places")
-                chosen: win.desk.folder.path
-                model: win.desk.places
-                onPicked: path => win.desk.go(path)
-                delegate: UListRow {
-                    id: place
-                    required property var modelData
-                    key: modelData.path
-                    text: modelData.text
-                    selected: key === win.desk.folder.path
-                    lead: UIcon {
-                        name: place.modelData.glyph
-                        color: Theme.muted
+                Item {
+                    id: goes
+                    width: parent.width
+                    height: visible ? Theme.header : 0
+                    visible: win.desk.places.length > 0
+                    UButton {
+                        id: goTo
+                        objectName: "goTo"
+                        x: Theme.pad
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: qsTr("Go to")
+                        menu: true
+                        onClicked: known.popup(goTo, 0, goTo.height + 2)
+                        UMenu {
+                            id: known
+                            Instantiator {
+                                model: win.desk.places
+                                delegate: UMenuItem {
+                                    required property var modelData
+                                    objectName: "place-" + modelData.path
+                                    text: modelData.text
+                                    onTriggered: win.desk.go(modelData.path)
+                                }
+                                onObjectAdded: (index, object) => known.insertItem(index, object as UMenuItem)
+                                onObjectRemoved: (index, object) => known.removeItem(object as UMenuItem)
+                            }
+                        }
                     }
+                }
+                DiskTreeView {
+                    anchors {
+                        top: goes.bottom
+                        bottom: parent.bottom
+                        left: parent.left
+                        right: parent.right
+                    }
+                    desk: win.desk
                 }
             }
             Rectangle {
@@ -179,21 +201,49 @@ T.ApplicationWindow {
                 id: side
                 height: places.height
                 keptAs: "files.places"
-                about: qsTr("Width of the places")
+                about: qsTr("Width of the folders")
                 at: places.width
-                standard: 190
-                least: 130
-                most: Math.max(130, work.width - 480)
+                standard: 240
+                least: 150
+                most: Math.max(150, work.width - closer.least - 380)
             }
             DiskFolderView {
                 anchors {
                     left: places.right
                     leftMargin: 1
-                    right: parent.right
+                    right: seen.left
+                    rightMargin: 1
                     top: parent.top
                     bottom: lower.top
                 }
                 desk: win.desk
+            }
+            Rectangle {
+                anchors.right: seen.left
+                width: 1
+                height: places.height
+                color: Theme.line
+            }
+            DiskInspectorView {
+                id: seen
+                anchors {
+                    right: parent.right
+                    top: parent.top
+                    bottom: lower.top
+                }
+                width: closer.size
+                desk: win.desk
+            }
+            UGrip {
+                id: closer
+                height: places.height
+                keptAs: "files.inspector"
+                about: qsTr("Width of what is looked at")
+                after: true
+                at: seen.x
+                standard: 340
+                least: 220
+                most: Math.max(220, work.width - places.width - 380)
             }
             DiskQueueView {
                 id: lower

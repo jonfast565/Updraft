@@ -27,8 +27,9 @@ public:
     {}
 
     std::vector<Entry> roots() const override;
-    std::string list(const std::string& folder, std::vector<Entry>* out) const override;
+    std::string list(const std::string& folder, std::vector<Entry>* out, const Sieve& sieve) const override;
     std::string look(const std::string& path, Entry* out) const override;
+    std::string inspect(const std::string& path, Entry* out, Facts* facts) const override;
     std::vector<Entry::Id> way(const std::string& path) const override;
     std::unique_ptr<Source> open(const std::string& path, std::string* why) const override;
     std::unique_ptr<Sink> fill(const std::string& path, bool goOn, std::string* why) override;
@@ -46,6 +47,8 @@ protected:
 
     virtual bool isMadeUp(int) const { return false; } // it only looks like a file: the kernel answers
 
+    virtual std::int64_t madeAt(int folder, const char* name, const struct stat& st) const; // 0: not known
+
     virtual bool isHidden(const struct stat&) const { return false; }
 
     virtual int renameNew(int from, const char* name, int to, const char* newName) const; // never over a file
@@ -54,6 +57,7 @@ private:
     using At = base::Place;
 
     static std::string code(int error);
+    static std::string rightsOf(unsigned mode);
     static std::string placed(const At& at); // "" when the way there is good
     Entry entry(int folder, const char* at, const std::string& name, const struct stat& st) const;
     static std::string take(const At& from, const At& to, bool replace);

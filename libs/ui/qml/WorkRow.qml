@@ -30,7 +30,7 @@ Column {
         width: parent.width
         visible: row.page.progress >= 0
         value: row.page.progress
-        name: row.page.files ? qsTr("This operation") : qsTr("This package")
+        name: qsTr("This package")
     }
     UText {
         objectName: "allLine"
@@ -44,7 +44,7 @@ Column {
         width: parent.width
         visible: row.page.overall >= 0
         value: row.page.overall
-        name: row.page.files ? qsTr("All operations") : qsTr("All packages")
+        name: qsTr("All packages")
     }
     Row {
         spacing: 8

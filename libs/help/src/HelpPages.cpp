@@ -180,6 +180,10 @@ const std::vector<HelpPages::Page>& HelpPages::all()
             "updates"
         },
         {
+            "agent.files",
+            "files-here"
+        },
+        {
             "agent.settings",
             "settings-here"
         },

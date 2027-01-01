@@ -105,7 +105,28 @@ std::uint32_t ViewerSession::number()
     return m_live ? ++m_last : 0;
 }
 
-std::uint32_t ViewerSession::list(const std::string& folder)
+std::uint32_t ViewerSession::page(M::Page question)
+{
+    {
+        const std::lock_guard lock(m_lock);
+
+        question.id = number();
+
+        if (question.id)
+        {
+            m_pages[question.id].id = question.id;
+        }
+    }
+
+    if (question.id)
+    {
+        m_carrier->exchange.say(question);
+    }
+
+    return question.id;
+}
+
+std::uint32_t ViewerSession::there(const std::vector<std::string>& paths)
 {
     std::uint32_t id = 0;
 
@@ -116,16 +137,101 @@ std::uint32_t ViewerSession::list(const std::string& folder)
 
         if (id)
         {
-            m_lists[id];
+            m_there[id].id = id;
         }
     }
 
     if (id)
     {
-        m_carrier->exchange.say(M::List
+        m_carrier->exchange.say(M::There
         {
             id,
-            folder
+            paths
+        });
+    }
+
+    return id;
+}
+
+std::uint32_t ViewerSession::inspect(const std::string& path)
+{
+    std::uint32_t id = 0;
+
+    {
+        const std::lock_guard lock(m_lock);
+
+        id = number();
+
+        if (id)
+        {
+            m_inspects[id].id = id;
+        }
+    }
+
+    if (id)
+    {
+        m_carrier->exchange.say(M::Inspect
+        {
+            id,
+            path
+        });
+    }
+
+    return id;
+}
+
+std::uint32_t ViewerSession::peek(const std::string& path, std::uint64_t at, std::uint32_t most)
+{
+    std::uint32_t id = 0;
+
+    {
+        const std::lock_guard lock(m_lock);
+
+        id = number();
+
+        if (id)
+        {
+            m_parts[id].id = id;
+            m_parts[id].at = at;
+        }
+    }
+
+    if (id)
+    {
+        m_carrier->exchange.say(M::Peek
+        {
+            id,
+            path,
+            at,
+            most
+        });
+    }
+
+    return id;
+}
+
+std::uint32_t ViewerSession::find(const std::string& folder, const std::string& text)
+{
+    std::uint32_t id = 0;
+
+    {
+        const std::lock_guard lock(m_lock);
+
+        id = number();
+
+        if (id)
+        {
+            m_finds.insert(id);
+        }
+    }
+
+    if (id)
+    {
+        m_carrier->exchange.say(M::Find
+        {
+            id,
+            folder,
+            text
         });
     }
 
@@ -247,13 +353,29 @@ void ViewerSession::received(const std::string& plain)
         return *good ? void() : m_line.end("protocol");
     }
 
-    if (const auto* entries = std::get_if<M::Entries>(&*message))
+    if (const auto* paged = std::get_if<M::Paged>(&*message))
     {
-        on(*entries, plain.size());
+        on(*paged, plain.size());
+    }
+    else if (const auto* present = std::get_if<M::Present>(&*message))
+    {
+        on(*present);
     }
     else if (const auto* measured = std::get_if<M::Measured>(&*message))
     {
         on(*measured);
+    }
+    else if (const auto* inspected = std::get_if<M::Inspected>(&*message))
+    {
+        on(*inspected);
+    }
+    else if (const auto* part = std::get_if<M::Part>(&*message))
+    {
+        on(*part, plain.size());
+    }
+    else if (const auto* found = std::get_if<M::Found>(&*message))
+    {
+        m_events.found(*found);
     }
     else if (const auto* done = std::get_if<M::Done>(&*message))
     {
@@ -288,28 +410,28 @@ void ViewerSession::on(const M::Welcome& m)
     m_events.welcome(m);
 }
 
-void ViewerSession::on(const M::Entries& m, std::size_t size)
+void ViewerSession::on(const M::Paged& m, std::size_t size)
 {
-    bool good = false;
-
     {
         const std::lock_guard lock(m_lock);
-        const auto it = m_lists.find(m.id);
 
-        good = it != m_lists.end() && it->second.size() + m.items.size() <= M::kEntries;
-
-        if (good)
+        if (const auto it = m_pages.find(m.id); it != m_pages.end())
         {
-            it->second.insert(it->second.end(), m.items.begin(), m.items.end());
+            it->second = m;
         }
     }
 
-    if (!good)
-    {
-        return m_line.end("protocol");
-    }
-
     m_carrier->exchange.tookCounted(size);
+}
+
+void ViewerSession::on(const M::Present& m)
+{
+    const std::lock_guard lock(m_lock);
+
+    if (const auto it = m_there.find(m.id); it != m_there.end())
+    {
+        it->second = m;
+    }
 }
 
 void ViewerSession::on(const M::Measured& m)
@@ -322,20 +444,73 @@ void ViewerSession::on(const M::Measured& m)
     }
 }
 
+void ViewerSession::on(const M::Inspected& m)
+{
+    const std::lock_guard lock(m_lock);
+
+    if (const auto it = m_inspects.find(m.id); it != m_inspects.end())
+    {
+        it->second = m;
+    }
+}
+
+void ViewerSession::on(const M::Part& m, std::size_t size)
+{
+    {
+        const std::lock_guard lock(m_lock);
+
+        if (const auto it = m_parts.find(m.id); it != m_parts.end() && it->second.at == m.at)
+        {
+            it->second = m;
+        }
+    }
+
+    m_carrier->exchange.tookCounted(size);
+}
+
 void ViewerSession::on(const M::Done& m)
 {
     std::unique_lock lock(m_lock);
 
-    if (auto list = m_lists.extract(m.id))
+    if (auto page = m_pages.extract(m.id))
     {
         lock.unlock();
-        return m_events.entries(m.id, std::move(list.mapped()), m.code);
+
+        return m_events.paged(page.mapped(), m.code);
+    }
+
+    if (auto present = m_there.extract(m.id))
+    {
+        lock.unlock();
+
+        return m_events.present(present.mapped());
     }
 
     if (auto measure = m_measures.extract(m.id))
     {
         lock.unlock();
         return m_events.measured(measure.mapped(), m.code);
+    }
+
+    if (auto inspect = m_inspects.extract(m.id))
+    {
+        lock.unlock();
+
+        return m_events.inspected(inspect.mapped(), m.code);
+    }
+
+    if (auto part = m_parts.extract(m.id))
+    {
+        lock.unlock();
+
+        return m_events.part(part.mapped(), m.code);
+    }
+
+    if (m_finds.erase(m.id) > 0)
+    {
+        lock.unlock();
+
+        return m_events.searched(m.id, m.code);
     }
 
     const auto add = m_adds.extract(m.id);

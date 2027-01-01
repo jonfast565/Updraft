@@ -25,6 +25,7 @@ AgentDesk::AgentDesk(QtAgentClient* agent, notify::Notifier* notifier, QObject* 
       m_software(agent->candidates()),
       m_health(&m_software.link()),
       m_programs(&m_software.link()),
+      m_files(agent),
       m_help(&m_software.link()),
       m_rights(&m_software.link(), notifier),
       m_scripts(agent),
@@ -76,7 +77,10 @@ AgentDesk::AgentDesk(QtAgentClient* agent, notify::Notifier* notifier, QObject* 
 
 QString AgentDesk::helpPage() const
 {
-    static const char* const places[] = { "updates", "history", "computer", "software", "programs", "settings" };
+    static const char* const places[] =
+    {
+        "updates", "history", "computer", "software", "programs", "files", "settings"
+    };
 
     return QStringLiteral("agent.") + QLatin1String(places[m_place]);
 }

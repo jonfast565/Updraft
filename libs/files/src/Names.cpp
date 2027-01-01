@@ -139,6 +139,59 @@ std::string Names::folded(const std::string& path)
     return text;
 }
 
+bool Names::before(std::string_view a, std::string_view b)
+{
+    const auto digit = [](std::string_view s, std::size_t i)
+    {
+        return i < s.size() && s[i] >= '0' && s[i] <= '9';
+    };
+
+    const auto number = [&digit](std::string_view s, std::size_t* i)
+    {
+        while (digit(s, *i + 1) && s[*i] == '0')
+        {
+            ++*i;
+        }
+
+        const std::size_t from = *i;
+
+        while (digit(s, *i))
+        {
+            ++*i;
+        }
+
+        return s.substr(from, *i - from);
+    };
+
+    std::size_t i = 0;
+    std::size_t k = 0;
+
+    while (i < a.size() && k < b.size())
+    {
+        if (digit(a, i) && digit(b, k))
+        {
+            const std::string_view x = number(a, &i);
+            const std::string_view y = number(b, &k);
+            if (x != y)
+            {
+                return x.size() != y.size() ? x.size() < y.size() : x < y;
+            }
+
+            continue;
+        }
+
+        if (a[i] != b[k])
+        {
+            return static_cast<unsigned char>(a[i]) < static_cast<unsigned char>(b[k]);
+        }
+
+        ++i;
+        ++k;
+    }
+
+    return a.size() - i < b.size() - k || (a.size() - i == b.size() - k && a < b);
+}
+
 bool Names::holds(const std::string& folder, const std::string& path)
 {
     const std::string a = folded(folder);

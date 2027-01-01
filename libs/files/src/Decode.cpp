@@ -81,11 +81,28 @@ std::vector<std::string> Decode::paths()
     return out;
 }
 
-void Decode::read(M::List* m)
+void Decode::read(M::Page* m)
 {
     m->id = id();
-    m->folder = plain(Names::kPath);
-    m_r.check(m->folder.empty() || Names::absolute(m->folder));
+    m->look.folder = plain(Names::kPath);
+    m->look.text = plain(Look::kText);
+    m->look.order = Look::Order(m_r.u8(int(Look::Order::Found)));
+    m->look.down = m_r.flag();
+    m->look.hidden = m_r.flag();
+    m->look.folders = m_r.flag();
+    m->look.found = m_r.flag();
+    m->fresh = m_r.flag();
+    m->from = id();
+    m->count = m_r.num<std::uint16_t>();
+    m->near = plain(Names::kPath);
+    m_r.check((m->look.folder.empty() || Names::absolute(m->look.folder)) && m->count > 0 && m->count <= M::kRows);
+}
+
+void Decode::read(M::There* m)
+{
+    m->id = id();
+    m->paths = paths();
+    m_r.check(std::ranges::all_of(m->paths, Names::absolute));
 }
 
 void Decode::read(M::Measure* m)
@@ -93,6 +110,30 @@ void Decode::read(M::Measure* m)
     m->id = id();
     m->paths = paths();
     m_r.check(std::ranges::all_of(m->paths, Names::absolute));
+}
+
+void Decode::read(M::Inspect* m)
+{
+    m->id = id();
+    m->path = plain(Names::kPath);
+    m_r.check(Names::absolute(m->path));
+}
+
+void Decode::read(M::Peek* m)
+{
+    m->id = id();
+    m->path = plain(Names::kPath);
+    m->at = big();
+    m->most = id();
+    m_r.check(Names::absolute(m->path) && m->most > 0 && m->most <= M::Peek::kMost);
+}
+
+void Decode::read(M::Find* m)
+{
+    m->id = id();
+    m->folder = plain(Names::kPath);
+    m->text = plain(Look::kText);
+    m_r.check(Names::absolute(m->folder));
 }
 
 void Decode::read(M::Add* m)
@@ -131,13 +172,36 @@ void Decode::read(Entry* e)
     e->changed = time();
     e->hidden = m_r.flag();
     e->usable = m_r.flag();
-    m_r.check(!e->usable || Names::part(e->name) || Names::absolute(e->name));
+    m_r.check(!e->usable || Names::relative(e->name) || Names::absolute(e->name));
 }
 
-void Decode::read(M::Entries* m)
+void Decode::read(M::Paged* m)
 {
     m->id = id();
+    m->total = id();
+    m->all = id();
+    m->from = id();
+    m->at = id();
     m->items = rows<Entry>();
+    m_r.check(m->total <= M::Paged::kMost && m->all <= M::Paged::kMost && m->total <= m->all &&
+              (m->at == M::Paged::kNone || m->at < m->total) &&
+              (m->items.empty() || (m->from < m->total && m->items.size() <= m->total - m->from)));
+}
+
+void Decode::read(M::Present* m)
+{
+    m->id = id();
+
+    const std::size_t n = m_r.num<std::uint16_t>();
+
+    m_r.check(n <= Operation::kPaths);
+
+    for (std::size_t i = 0; i < n && m_r.more(); ++i)
+    {
+        m->paths.push_back(plain(Names::kPath));
+    }
+
+    m_r.check(m->paths.size() == n);
 }
 
 void Decode::read(M::Measured* m)
@@ -145,6 +209,37 @@ void Decode::read(M::Measured* m)
     m->id = id();
     m->items = big();
     m->bytes = big();
+}
+
+void Decode::read(M::Inspected* m)
+{
+    m->id = id();
+    read(&m->entry);
+    m->facts.owner = plain(Facts::kText);
+    m->facts.group = plain(Facts::kText);
+    m->facts.rights = plain(Facts::kText);
+    m->facts.made = time();
+    m->facts.used = time();
+    m->facts.names = id();
+}
+
+void Decode::read(M::Part* m)
+{
+    m->id = id();
+    m->at = big();
+    m->size = big();
+
+    const std::string_view rest = m_r.rest();
+
+    m_r.check(rest.size() <= M::Peek::kMost);
+    m->bytes = rest.substr(0, M::Peek::kMost);
+}
+
+void Decode::read(M::Found* m)
+{
+    m->id = id();
+    m->looked = big();
+    m->count = id();
 }
 
 void Decode::read(M::Done* m)

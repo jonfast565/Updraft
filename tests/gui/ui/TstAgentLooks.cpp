@@ -62,7 +62,8 @@ public:
 
         base::Json last; // what the last question there said
         std::map<std::string, std::string> refusals;
-        QStringList asked; // over the people's socket: what, and which
+        QStringList asked;  // over the people's socket: what, and which
+        QStringList obeyed; // by either
         std::map<std::string, std::string> answers
         {
             {
@@ -91,6 +92,8 @@ public:
     private:
         ipc::Reply answer(const std::string& m)
         {
+            obeyed << QString::fromStdString(m);
+
             return ipc::Reply::ok(answers.count(m) ? *base::Json::parse(answers[m]) : base::Json());
         }
 
@@ -392,22 +395,31 @@ public:
 
         win.show();
         agent.start();
-        UPDRAFT_TRY(win.desk()->updates()->rowCount() == 6, 5000);
-        win.desk()->updates()->select("files:12");
+        UPDRAFT_TRY(win.desk()->files()->count() == 2, 5000);
+        REQUIRE(win.desk()->updates()->rowCount() == 4); // none of them is an update
 
-        ui::ProductPage* page = win.desk()->page();
+        ui::FilesAtWork* files = win.desk()->files();
+        const QVariantMap first = files->rows()->rows()[0];
 
-        UPDRAFT_COMPARE(page->name(), QStringLiteral("Receiving report.pdf and 3 more from Anna"));
-        UPDRAFT_COMPARE(page->line(), QStringLiteral("12.0 MiB of 40.0 MiB, 3.00 MiB a second, about 0:09 left"));
-        UPDRAFT_COMPARE(page->progress(), 0.3);
-        UPDRAFT_COMPARE(page->overall(), 0.15);
-        UPDRAFT_COMPARE(page->overallLine(), QStringLiteral("All operations: 2"));
-        REQUIRE((page->canStop() && page->canPause()));
+        UPDRAFT_COMPARE(first["text"].toString(), QStringLiteral("Receiving report.pdf and 3 more from Anna"));
+        UPDRAFT_COMPARE(first["line"].toString(),
+                        QStringLiteral("12.0 MiB of 40.0 MiB, 3.00 MiB a second, about 0:09 left"));
+        UPDRAFT_COMPARE(first["progress"].toDouble(), 0.3);
+        UPDRAFT_COMPARE(files->progress(), 0.15);
+        UPDRAFT_COMPARE(files->summary(), QStringLiteral("1 running, 2 in all"));
+        REQUIRE((first["canPause"].toBool() && first["canStop"].toBool() && !first["canResume"].toBool()));
+        UPDRAFT_COMPARE(files->rows()->rows()[1]["text"].toString(),
+                        QStringLiteral("Deleting old <b>logs</b> for Anna"));
+        REQUIRE(files->rows()->rows()[1]["progress"].toDouble() < 0);
+        REQUIRE(QuickLook::click(win.window(), "place" + QString::number(ui::AgentDesk::Files)));
+        QuickLook::settle();
         UPDRAFT_COMPARE(QuickLook::unnamed(win.window()), QString());
         QuickLook::snapBoth(win.window(), "files-at-work");
-        win.desk()->updates()->select("files:13");
-        UPDRAFT_COMPARE(page->name(), QStringLiteral("Deleting old <b>logs</b> for Anna"));
-        REQUIRE(page->progress() < 0);
+        REQUIRE(QuickLook::click(win.window(), "stop-files:12"));
+        UPDRAFT_COMPARE(files->question(), QStringLiteral("Stop this? Receiving report.pdf and 3 more from Anna"));
+        UPDRAFT_TRY(QuickLook::item(win.window(), "stopFiles") || win.window()->findChild<QObject*>("stopFiles"), 2000);
+        files->stop();
+        UPDRAFT_TRY(service.obeyed.contains("stopFile"), 5000);
     }
 
     void pagesOfEveryAgent()
@@ -424,7 +436,7 @@ public:
         const int places[] =
         {
             ui::AgentDesk::Updates, ui::AgentDesk::Software, ui::AgentDesk::History, ui::AgentDesk::Computer,
-            ui::AgentDesk::Programs, ui::AgentDesk::Settings
+            ui::AgentDesk::Programs, ui::AgentDesk::Files, ui::AgentDesk::Settings
         };
 
         qreal last = -1;

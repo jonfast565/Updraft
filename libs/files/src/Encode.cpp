@@ -30,14 +30,58 @@ void Encode::operator()(const M::Add& m)
     }
 }
 
-void Encode::operator()(const M::Entries& m)
+void Encode::put(const Entry& e)
 {
-    m_w.u32(m.id).u16(std::uint16_t(m.items.size()));
+    m_w.text(e.name).text(e.target).u8(std::uint8_t(e.kind)).u64(e.size).u64(std::uint64_t(e.changed));
+    m_w.u8(e.hidden).u8(e.usable);
+}
+
+void Encode::operator()(const M::Inspected& m)
+{
+    const Facts& f = m.facts;
+
+    m_w.u32(m.id);
+    put(m.entry);
+    m_w.text(f.owner).text(f.group).text(f.rights).u64(std::uint64_t(f.made)).u64(std::uint64_t(f.used)).u32(f.names);
+}
+
+void Encode::put(const std::vector<std::string>& paths)
+{
+    m_w.u16(std::uint16_t(paths.size()));
+
+    for (const std::string& path : paths)
+    {
+        m_w.text(path);
+    }
+}
+
+void Encode::operator()(const M::Page& m)
+{
+    const Look& l = m.look;
+
+    m_w.u32(m.id).text(l.folder).text(l.text).u8(std::uint8_t(l.order)).u8(l.down).u8(l.hidden).u8(l.folders);
+    m_w.u8(l.found).u8(m.fresh).u32(m.from).u16(m.count).text(m.near);
+}
+
+void Encode::operator()(const M::There& m)
+{
+    m_w.u32(m.id);
+    put(m.paths);
+}
+
+void Encode::operator()(const M::Present& m)
+{
+    m_w.u32(m.id);
+    put(m.paths);
+}
+
+void Encode::operator()(const M::Paged& m)
+{
+    m_w.u32(m.id).u32(m.total).u32(m.all).u32(m.from).u32(m.at).u16(std::uint16_t(m.items.size()));
 
     for (const Entry& e : m.items)
     {
-        m_w.text(e.name).text(e.target).u8(std::uint8_t(e.kind)).u64(e.size).u64(std::uint64_t(e.changed));
-        m_w.u8(e.hidden).u8(e.usable);
+        put(e);
     }
 }
 

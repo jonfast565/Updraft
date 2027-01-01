@@ -24,6 +24,18 @@ std::vector<std::string> MacDisk::fixed() const
     };
 }
 
+std::int64_t MacDisk::madeAt(int, const char*, const struct stat& st) const
+{
+    return std::int64_t(st.st_birthtimespec.tv_sec) * 1000;
+}
+
+// What is under /System/Volumes is in "/", too, and the numbers in /.vol are every file once more.
+bool MacDisk::searched(const std::string& folder) const
+{
+    return folder != "/System/Volumes" && folder != "/dev" && folder != "/.vol" && folder != "/.nofollow" &&
+           folder != "/.resolve";
+}
+
 bool MacDisk::isHidden(const struct stat& st) const
 {
     return (st.st_flags & UF_HIDDEN) != 0;

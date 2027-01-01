@@ -30,6 +30,8 @@ public:
         double progress = -1; // 0..1
     };
 
+    static bool isFiles(const QJsonObject& work) { return work.value(u"kind").toString() == u"files"; }
+
     static Files files(const QJsonArray& work);
     static QString filesLine(const QJsonObject& work); // of one: "12 MiB of 40 MiB, 3 MiB a second, about 0:09 left"
 

@@ -19,8 +19,9 @@ class WindowsDisk : public Disk
 {
 public:
     std::vector<Entry> roots() const override;
-    std::string list(const std::string& folder, std::vector<Entry>* out) const override;
+    std::string list(const std::string& folder, std::vector<Entry>* out, const Sieve& sieve) const override;
     std::string look(const std::string& path, Entry* out) const override;
+    std::string inspect(const std::string& path, Entry* out, Facts* facts) const override;
     std::vector<Entry::Id> way(const std::string& path) const override;
     std::unique_ptr<Source> open(const std::string& path, std::string* why) const override;
     std::unique_ptr<Sink> fill(const std::string& path, bool goOn, std::string* why) override;
@@ -39,6 +40,7 @@ public:
 
 private:
     static std::string code(unsigned long error);
+    static std::string ownerOf(const std::string& path);
     static std::string barred(const std::string& path); // "" when the way there is good
     static std::wstring wide(const std::string& path);
     static std::string variable(const wchar_t* name, const char* otherwise);

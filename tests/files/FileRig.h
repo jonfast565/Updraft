@@ -148,19 +148,47 @@ public:
         h.reset();
     }
 
-    std::pair<std::vector<Entry>, std::string> list(const std::string& folder)
+    // One page of what somebody looks at.
+    std::pair<Messages::Paged, std::string> page(const Messages::Page& question)
     {
-        const auto id = v->list(folder);
+        const auto id = v->page(question);
 
         REQUIRE(id != 0);
 
-        const auto l1 = [&]
+        const auto came = [&]
         {
-            return listed.contains(id);
+            return paged.contains(id);
         };
 
-        REQUIRE_MESSAGE(waitFor(l1), said());
-        return listed[id];
+        REQUIRE_MESSAGE(waitFor(came), said());
+        return paged[id];
+    }
+
+    // All of a folder, page by page.
+    std::pair<std::vector<Entry>, std::string> list(const std::string& folder, bool found = false)
+    {
+        std::vector<Entry> all;
+        Messages::Page question;
+
+        question.look.folder = folder;
+        question.look.found = found;
+        question.count = Messages::kRows;
+        question.fresh = true;
+
+        while (true)
+        {
+            const auto [part, code] = page(question);
+
+            all.insert(all.end(), part.items.begin(), part.items.end());
+
+            if (!code.empty() || part.items.empty() || all.size() >= part.total)
+            {
+                return { all, code };
+            }
+
+            question.fresh = false;
+            question.from = std::uint32_t(all.size());
+        }
     }
 
     std::string answer(std::uint32_t id)
@@ -237,9 +265,14 @@ public:
     std::optional<Messages::Welcome> welcome;
     std::optional<file_session::HostSession::Summary> summary;
     std::string viewerEnded;
-    std::map<std::uint32_t, std::pair<std::vector<Entry>, std::string>> listed;
+    std::map<std::uint32_t, std::pair<Messages::Paged, std::string>> paged;
+    std::optional<std::vector<std::string>> present;
     std::map<std::uint32_t, std::string> done;
     std::optional<Messages::Measured> measured;
+    std::uint64_t looked = 0;
+    std::vector<std::string> searched;
+    std::optional<std::pair<Messages::Inspected, std::string>> inspected;
+    std::optional<std::pair<Messages::Part, std::string>> part;
     std::map<std::uint64_t, Listed> rows;
 
     std::unique_ptr<FileQueue> queue;
@@ -312,11 +345,21 @@ protected:
             set(key);
         };
 
-        events.entries = [this](std::uint32_t id, std::vector<Entry> e, const std::string& code)
+        events.paged = [this](const Messages::Paged& m, const std::string& code)
         {
             const auto key = [&]
             {
-                listed[id] = { std::move(e), code };
+                paged[m.id] = { m, code };
+            };
+
+            set(key);
+        };
+
+        events.present = [this](const Messages::Present& m)
+        {
+            const auto key = [&]
+            {
+                present = m.paths;
             };
 
             set(key);
@@ -327,6 +370,46 @@ protected:
             const auto key = [&]
             {
                 measured = m;
+            };
+
+            set(key);
+        };
+
+        events.inspected = [this](const Messages::Inspected& m, const std::string& code)
+        {
+            const auto key = [&]
+            {
+                inspected = { m, code };
+            };
+
+            set(key);
+        };
+
+        events.part = [this](const Messages::Part& m, const std::string& code)
+        {
+            const auto key = [&]
+            {
+                part = { m, code };
+            };
+
+            set(key);
+        };
+
+        events.found = [this](const Messages::Found& m)
+        {
+            const auto key = [&]
+            {
+                looked = m.looked;
+            };
+
+            set(key);
+        };
+
+        events.searched = [this](std::uint32_t, const std::string& code)
+        {
+            const auto key = [&]
+            {
+                searched.push_back(code);
             };
 
             set(key);

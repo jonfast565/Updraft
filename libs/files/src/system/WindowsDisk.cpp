@@ -9,6 +9,8 @@
 #include "updraft/files/Names.h"
 
 #include <algorithm>
+#include <array>
+#include <utility>
 #include <windows.h>
 
 namespace updraft::files
@@ -127,7 +129,71 @@ std::string WindowsDisk::look(const std::string& path, Entry* out) const
     return {};
 }
 
-std::string WindowsDisk::list(const std::string& folder, std::vector<Entry>* out) const
+std::string WindowsDisk::ownerOf(const std::string& path)
+{
+    std::array<unsigned char, 4096> room{};
+    std::array<wchar_t, 256> name{};
+    std::array<wchar_t, 256> domain{};
+    DWORD needs = 0;
+    DWORD names = DWORD(name.size());
+    DWORD domains = DWORD(domain.size());
+    PSID who = nullptr;
+    BOOL usual = FALSE;
+    SID_NAME_USE use{};
+    const bool known =
+        GetFileSecurityW(wide(path).c_str(), OWNER_SECURITY_INFORMATION, room.data(), DWORD(room.size()), &needs) &&
+        GetSecurityDescriptorOwner(room.data(), &who, &usual) && who &&
+        LookupAccountSidW(nullptr, who, name.data(), &names, domain.data(), &domains, &use);
+    const std::string at = known ? Text::fromWide(domain.data()) : "";
+
+    return known ? (at.empty() ? "" : at + "\\") + Text::fromWide(name.data()) : "";
+}
+
+std::string WindowsDisk::inspect(const std::string& path, Entry* out, Facts* facts) const
+{
+    if (const std::string why = look(path, out); !why.empty())
+    {
+        return why;
+    }
+
+    const Opened file(CreateFileW(wide(path).c_str(), FILE_READ_ATTRIBUTES, kShare, nullptr, OPEN_EXISTING,
+                                  FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr));
+    BY_HANDLE_FILE_INFORMATION info{};
+
+    if (!file.ok() || !GetFileInformationByHandle(file.get(), &info))
+    {
+        return code(GetLastError());
+    }
+
+    static constexpr std::array<std::pair<DWORD, const char*>, 6> kAttributes
+    {
+        {
+            { FILE_ATTRIBUTE_READONLY, "read-only" },
+            { FILE_ATTRIBUTE_HIDDEN, "hidden" },
+            { FILE_ATTRIBUTE_SYSTEM, "system" },
+            { FILE_ATTRIBUTE_ARCHIVE, "archive" },
+            { FILE_ATTRIBUTE_COMPRESSED, "compressed" },
+            { FILE_ATTRIBUTE_ENCRYPTED, "encrypted" }
+        }
+    };
+
+    for (const auto& [bit, word] : kAttributes)
+    {
+        if (info.dwFileAttributes & bit)
+        {
+            facts->rights += (facts->rights.empty() ? "" : ", ") + std::string(word);
+        }
+    }
+
+    facts->owner = ownerOf(path);
+    facts->made = WindowsSource::millis(info.ftCreationTime);
+    facts->used = WindowsSource::millis(info.ftLastAccessTime);
+    facts->names = info.nNumberOfLinks;
+
+    return {};
+}
+
+std::string WindowsDisk::list(const std::string& folder, std::vector<Entry>* out, const Sieve& sieve) const
 {
     Entry itself;
 
@@ -152,6 +218,7 @@ std::string WindowsDisk::list(const std::string& folder, std::vector<Entry>* out
         return error == ERROR_FILE_NOT_FOUND ? "" : code(error);
     }
 
+    Take take = Take::Keep;
     do
     {
         const std::wstring name = d.cFileName;
@@ -183,8 +250,13 @@ std::string WindowsDisk::list(const std::string& folder, std::vector<Entry>* out
             e.id = known.id;
         }
 
-        out->push_back(e);
-    } while (FindNextFileW(h, &d));
+        take = sieve ? sieve(e) : Take::Keep;
+
+        if (take == Take::Keep)
+        {
+            out->push_back(e);
+        }
+    } while (take != Take::Stop && FindNextFileW(h, &d));
 
     FindClose(h);
     return {};

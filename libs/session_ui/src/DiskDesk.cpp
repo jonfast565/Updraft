@@ -1,12 +1,14 @@
 #include "updraft/session_ui/DiskDesk.h"
 
+#include "disk/DiskMay.h"
+#include "disk/DiskOrders.h"
+
 #include "updraft/console_core/ConsoleCore.h"
 #include "updraft/files/Names.h"
 #include "updraft/files/Places.h"
 #include "updraft/fleet/CommandBuilder.h"
 #include "updraft/session_ui/DiskWords.h"
 #include "updraft/session_ui/ManageDesk.h"
-#include "updraft/ui_style/Icons.h"
 
 #include <QCryptographicHash>
 #include <QDateTime>
@@ -17,6 +19,8 @@
 #include <QProcess>
 
 #include <algorithm>
+#include <iterator>
+#include <set>
 #include <utility>
 
 namespace updraft::fleet_ui
@@ -27,6 +31,41 @@ using files::Listed;
 using files::Names;
 using files::Operation;
 using Kind = Operation::Kind;
+
+class DiskDesk::Around : public DiskHost
+{
+public:
+    explicit Around(DiskDesk& desk)
+        : m_desk(desk)
+    {}
+
+    bool live() const override { return m_desk.m_live; }
+
+    const files::Messages::Welcome& welcome() const override { return m_desk.m_welcome; }
+
+    const DiskFolder& folder() const override { return m_desk.m_folder; }
+
+    QString machineName() const override { return m_desk.m_name; }
+
+    void say(const QString& text, int tone) override { m_desk.say(text, tone); }
+
+    SureDesk& question() override { return *m_desk.sure(); }
+
+    void changed() override { emit m_desk.changed(); }
+
+    void there(const std::vector<std::string>& paths,
+               std::function<void(const std::vector<std::string>&)> then) override
+    {
+        m_desk.there(paths, std::move(then));
+    }
+
+    void add(const Operation& op, const std::vector<std::string>& mine) override { m_desk.add(op, mine); }
+
+    std::uint32_t measure(const std::vector<std::string>& paths) override { return m_desk.m_session->measure(paths); }
+
+private:
+    DiskDesk& m_desk;
+};
 
 // A file for each machine, whose name says nothing about it.
 std::string DiskDesk::storeOf(const QString& folder, const QString& machine)
@@ -49,21 +88,59 @@ DiskDesk::DiskDesk(ConsoleCore* core, const QString& machine, const QString& mac
           },
           parent),
       m_transfers({ storeOf(store, machine), 0, [] {} }),
-      m_naming(m_folder,
-               [this](const Operation& op)
-               {
-                   add(op);
-               })
+      m_folder(
+          [this](const files::Messages::Page& question)
+          {
+              return page(question);
+          }),
+      m_tree(
+          [this](const files::Messages::Page& question)
+          {
+              return page(question);
+          }),
+      m_inspector(
+      {
+          [this](const std::string& path)
+          {
+              return m_session ? m_session->inspect(path) : 0;
+          },
+          [this](const std::string& path, std::uint64_t at, std::uint32_t most)
+          {
+              return m_session ? m_session->peek(path, at, most) : 0;
+          },
+      }),
+      m_naming(
+          m_folder,
+          [this](const Operation& op)
+          {
+              add(op);
+          },
+          [this](const std::string& path)
+          {
+              auto then = [this, path](const std::vector<std::string>& is)
+              {
+                  m_naming.known(path, !is.empty());
+              };
+
+              there({ path }, std::move(then));
+          }),
+      m_around(std::make_unique<Around>(*this)),
+      m_may(std::make_unique<DiskMay>(*m_around)),
+      m_orders(std::make_unique<DiskOrders>(*m_around, *m_may))
 {
-    m_choose.files = []
+    Choose choose;
+
+    choose.files = []
     {
         return QFileDialog::getOpenFileNames(nullptr, tr("Files to send"));
     };
 
-    m_choose.folder = [](const QString& title)
+    choose.folder = [](const QString& title)
     {
         return QFileDialog::getExistingDirectory(nullptr, title);
     };
+
+    setChoose(std::move(choose));
 
     const auto ask = [this](const Listed& one)
     {
@@ -95,6 +172,22 @@ DiskDesk::DiskDesk(ConsoleCore* core, const QString& machine, const QString& mac
     connect(&m_tick, &QTimer::timeout, this, &DiskDesk::showStats);
     connect(&m_again, &QTimer::timeout, this, &DiskDesk::refresh);
     connect(&m_folder, &DiskFolder::changed, this, &DiskDesk::changed);
+    connect(&m_folder, &DiskFolder::changed, this, &DiskDesk::look);
+    connect(&m_inspector, &DiskInspector::changed, this, &DiskDesk::changed);
+
+    const auto onChanged = [this]
+    {
+        m_tree.setHidden(m_folder.hidden());
+    };
+
+    connect(&m_folder, &DiskFolder::changed, &m_tree, onChanged);
+
+    const auto onRead = [this]
+    {
+        m_tree.again(m_folder.path().toStdString());
+    };
+
+    connect(&m_folder, &DiskFolder::read, &m_tree, onRead);
 }
 
 DiskDesk::~DiskDesk()
@@ -143,11 +236,21 @@ DiskDesk::Viewer::Events DiskDesk::events()
         later(turn, std::move(when));
     };
 
-    events.entries = [this, turn](std::uint32_t id, std::vector<Entry> all, const std::string& code)
+    events.paged = [this, turn](const files::Messages::Paged& page, const std::string& code)
     {
-        auto when = [this, id, all = std::move(all), code]
+        auto when = [this, page, code]
         {
-            onEntries(id, all, QString::fromStdString(code));
+            onPaged(page, QString::fromStdString(code));
+        };
+
+        later(turn, std::move(when));
+    };
+
+    events.present = [this, turn](const files::Messages::Present& present)
+    {
+        auto when = [this, present]
+        {
+            onPresent(present);
         };
 
         later(turn, std::move(when));
@@ -157,7 +260,55 @@ DiskDesk::Viewer::Events DiskDesk::events()
     {
         auto when = [this, measured, code]
         {
-            onMeasured(measured, QString::fromStdString(code));
+            m_orders->onMeasured(measured, QString::fromStdString(code));
+        };
+
+        later(turn, std::move(when));
+    };
+
+    events.inspected = [this, turn](const files::Messages::Inspected& what, const std::string& code)
+    {
+        auto when = [this, what, code]
+        {
+            m_inspector.inspected(what, QString::fromStdString(code));
+        };
+
+        later(turn, std::move(when));
+    };
+
+    events.part = [this, turn](const files::Messages::Part& part, const std::string& code)
+    {
+        auto when = [this, part, code]
+        {
+            m_inspector.part(part, QString::fromStdString(code));
+        };
+
+        later(turn, std::move(when));
+    };
+
+    events.found = [this, turn](const files::Messages::Found& found)
+    {
+        auto when = [this, found]
+        {
+            if (found.id == m_finding)
+            {
+                m_folder.addFound(found.count, found.looked);
+            }
+        };
+
+        later(turn, std::move(when));
+    };
+
+    events.searched = [this, turn](std::uint32_t id, const std::string& code)
+    {
+        auto when = [this, id, code]
+        {
+            if (id == m_finding)
+            {
+                m_finding = 0;
+                m_folder.endSearch(code == "more" ? tr("There are more. Search for a longer part of the name.")
+                                                  : DiskWords::reason(QString::fromStdString(code)));
+            }
         };
 
         later(turn, std::move(when));
@@ -232,7 +383,7 @@ void DiskDesk::onWelcome(const files::Messages::Welcome& w)
     m_welcome = w;
     m_live = true;
     m_queue.setMayAlter(w.change);
-    m_askedRoots = m_session->list({});
+    go({});
     m_tick.start();
     say({}, 1);
     showHint();
@@ -240,36 +391,69 @@ void DiskDesk::onWelcome(const files::Messages::Welcome& w)
     emit changed();
 }
 
-void DiskDesk::onEntries(std::uint32_t id, std::vector<Entry> all, const QString& code)
+std::uint32_t DiskDesk::page(const files::Messages::Page& question)
 {
-    const bool more = code == u"more";
+    return m_session ? m_session->page(question) : 0;
+}
 
-    if (id == m_askedRoots)
+void DiskDesk::askRoots()
+{
+    files::Messages::Page question;
+
+    question.count = files::Messages::kRows;
+    question.fresh = true;
+
+    m_askedRoots = page(question);
+}
+
+void DiskDesk::onPaged(const files::Messages::Paged& page, const QString& code)
+{
+    if (page.id != m_askedRoots)
     {
-        m_askedRoots = 0;
-        m_roots = all;
-
-        // one disk, or one folder: there is nothing to choose between
-        if (m_folder.path().isEmpty() && m_roots.size() == 1)
+        if (!m_folder.take(page, DiskWords::reason(code)))
         {
-            go(QString::fromStdString(m_roots[0].name));
-        }
-        else if (m_folder.path().isEmpty())
-        {
-            m_folder.put(std::move(all), DiskWords::reason(code), code.isEmpty() || more);
+            m_tree.take(page);
         }
 
-        emit changed();
         return;
     }
 
-    if (id != m_asked)
+    m_askedRoots = 0;
+    m_roots = page.items;
+    m_tree.setRoots(m_roots);
+
+    // one disk, or one folder: there is nothing to choose between
+    if (m_folder.path().isEmpty() && m_roots.size() == 1)
     {
-        return; // of a folder that was left since
+        open(m_roots[0].name);
     }
 
-    m_asked = 0;
-    m_folder.put(std::move(all), DiskWords::reason(code), code.isEmpty() || more);
+    emit changed();
+}
+
+void DiskDesk::there(const std::vector<std::string>& paths, std::function<void(const std::vector<std::string>&)> then)
+{
+    std::vector<std::string> some;
+
+    std::ranges::copy_if(paths, std::back_inserter(some), Names::absolute); // what can't be a path isn't there
+
+    if (some.empty() || some.size() > Operation::kPaths)
+    {
+        return then({});
+    }
+
+    if (const std::uint32_t id = m_session ? m_session->there(some) : 0)
+    {
+        m_there[id] = std::move(then);
+    }
+}
+
+void DiskDesk::onPresent(const files::Messages::Present& present)
+{
+    if (const auto asked = m_there.extract(present.id))
+    {
+        asked.mapped()(present.paths);
+    }
 }
 
 // Only what is over in the folder that is shown changes what it shows.
@@ -314,51 +498,27 @@ void DiskDesk::showStats()
 QVariantList DiskDesk::places() const
 {
     QVariantList out;
-    std::vector<std::string> shown;
 
-    const auto add = [&](const QString& text, const std::string& path, ui_style::Glyph glyph)
+    if (!m_live || m_welcome.limited)
     {
-        if (std::ranges::find(shown, path) != shown.end())
-        {
-            return;
-        }
-
-        shown.push_back(path);
-
-        out << QVariantMap
-        {
-            {
-                "text",
-                text
-            },
-            {
-                "path",
-                QString::fromStdString(path)
-            },
-            {
-                "glyph",
-                int(glyph)
-            }
-        };
-    };
-
-    for (const Entry& e : m_roots)
-    {
-        const bool disk = e.kind == Entry::Kind::Volume;
-        const std::string name = Names::last(e.name);
-
-        add(e.name == "/" ? tr("The disk") : DiskWords::shown(name.empty() ? e.name : name), e.name,
-            disk ? ui_style::Glyph::Computer : ui_style::Glyph::Folder);
+        return out;
     }
 
-    if (m_live && !m_welcome.limited)
+    for (const std::string& place : files::Places::all())
     {
-        for (const std::string& place : files::Places::all())
+        if (const std::string path = files::Places::path(place, m_welcome.system); !path.empty())
         {
-            if (const std::string path = files::Places::path(place, m_welcome.system); !path.empty())
+            out << QVariantMap
             {
-                add(DiskWords::place(place), path, ui_style::Glyph::Folder);
-            }
+                {
+                    "text",
+                    DiskWords::place(place)
+                },
+                {
+                    "path",
+                    QString::fromStdString(path)
+                }
+            };
         }
     }
 
@@ -392,20 +552,83 @@ void DiskDesk::go(const QString& path)
         return;
     }
 
-    m_folder.load(path.toStdString());
-
     if (path.isEmpty())
     {
-        m_askedRoots = m_session->list({});
-        return;
+        m_folder.load({});
+
+        return askRoots(); // another disk may be there since
     }
 
-    m_asked = m_session->list(path.toStdString());
+    open(path.toStdString());
+}
+
+void DiskDesk::open(const std::string& path, const QString& near)
+{
+    endSearch();
+    m_folder.load(path, near);
+
+    if (!path.empty())
+    {
+        m_tree.reveal(path);
+    }
+
+    std::vector<std::string> held = m_folder.held();
+
+    held.resize(std::min(held.size(), Operation::kPaths));
+
+    // what was chosen since then wasn't asked about
+    const auto forget = [this, path, held](const std::vector<std::string>& is)
+    {
+        QSet<QString> gone;
+
+        for (const std::string& one : held)
+        {
+            if (std::ranges::find(is, one) == is.end())
+            {
+                gone.insert(QString::fromStdString(one));
+            }
+        }
+
+        if (!gone.isEmpty() && m_folder.path().toStdString() == path)
+        {
+            m_folder.forget(gone);
+        }
+    };
+
+    there(held, forget);
 }
 
 void DiskDesk::refresh()
 {
+    if (m_folder.results())
+    {
+        return search(m_folder.search());
+    }
+
     go(m_folder.path());
+}
+
+void DiskDesk::search(const QString& text)
+{
+    const QString want = text.trimmed().left(int(files::Look::kText) / 4); // as UTF-8 it fits, too
+
+    if (!m_live || want.isEmpty() || m_folder.path().isEmpty())
+    {
+        return;
+    }
+
+    m_folder.beginSearch(want);
+    m_finding = m_session->find(m_folder.path().toStdString(), want.toStdString());
+}
+
+void DiskDesk::endSearch()
+{
+    if (m_finding)
+    {
+        m_finding = 0;
+        m_session->find(m_folder.path().toStdString(), {});
+        m_folder.endSearch({});
+    }
 }
 
 void DiskDesk::openRow(const QString& key)
@@ -414,6 +637,12 @@ void DiskDesk::openRow(const QString& key)
     if (one && one->usable && (one->kind == Entry::Kind::Folder || one->kind == Entry::Kind::Volume))
     {
         go(QString::fromStdString(m_folder.pathOf(*one)));
+    }
+    else if (one && m_folder.results())
+    {
+        const std::string path = m_folder.pathOf(*one); // where it was found
+
+        open(Names::folderOf(path), QString::fromStdString(Names::last(path)));
     }
 }
 
@@ -430,110 +659,103 @@ void DiskDesk::up()
     go(top ? QString() : QString::fromStdString(Names::folderOf(m_folder.path().toStdString())));
 }
 
-std::vector<std::string> DiskDesk::pickedPaths() const
+// While a folder is read again, what was looked at stays.
+void DiskDesk::look()
 {
-    std::vector<std::string> out;
-
-    for (const Entry& e : m_folder.picked())
+    if (m_folder.state() == DiskFolder::Loading)
     {
-        out.push_back(m_folder.pathOf(e));
+        return;
     }
 
-    return out;
+    const Entry* one = m_folder.find(m_folder.chosen());
+    if (one && one->usable)
+    {
+        m_inspector.show(m_folder.pathOf(*one), *one);
+    }
+    else if (!m_inspector.name().isEmpty())
+    {
+        m_inspector.clear();
+    }
+}
+
+void DiskDesk::setChoose(Choose choose)
+{
+    m_orders->setChoose({ std::move(choose.files), std::move(choose.folder) });
 }
 
 QString DiskDesk::whyNotGet() const
 {
-    const std::vector<Entry> some = m_folder.picked();
+    return m_may->whyNotGet();
+}
 
-    const auto can = [](const Entry& e)
-    {
-        return e.usable && (e.kind == Entry::Kind::File || e.kind == Entry::Kind::Folder);
-    };
-
-    return !m_live                           ? tr("Nothing is connected.")
-           : some.empty()                    ? tr("Choose files or folders first.")
-           : some.size() > Operation::kPaths ? DiskWords::reason("too-many")
-           : std::ranges::all_of(some, can)  ? QString()
-                                             : tr("Only files and folders can be got.");
+QString DiskDesk::whyNotDownload() const
+{
+    return m_may->whyNotDownload();
 }
 
 QString DiskDesk::whyNotChange() const
 {
-    return !m_live            ? tr("Nothing is connected.")
-           : m_welcome.change ? QString()
-                              : tr("This session is only to look and get.");
+    return m_may->whyNotChange();
 }
 
 QString DiskDesk::whyNotPut() const
 {
-    const QString why = whyNotChange();
-
-    return why.isEmpty() && m_folder.path().isEmpty() ? tr("Open a folder first.") : why;
+    return m_may->whyNotPut();
 }
 
 QString DiskDesk::whyNotTake() const
 {
-    const std::vector<Entry> some = m_folder.picked();
-
-    const auto isFixed = [](const Entry& e)
-    {
-        return !e.usable || e.kind == Entry::Kind::Volume;
-    };
-
-    const QString why = whyNotPut();
-
-    return !why.isEmpty()                       ? why
-           : some.empty()                       ? tr("Choose files or folders first.")
-           : some.size() > Operation::kPaths    ? DiskWords::reason("too-many")
-           : std::ranges::any_of(some, isFixed) ? tr("One of these has a name that can't be written here.")
-                                                : QString();
+    return m_may->whyNotTake();
 }
 
 QString DiskDesk::whyNotRename() const
 {
-    const QString why = whyNotTake();
-
-    return why.isEmpty() && m_folder.picked().size() != 1 ? tr("One at a time.") : why;
-}
-
-QString DiskDesk::carried() const
-{
-    if (m_carried.empty())
-    {
-        return {};
-    }
-
-    const QString first = DiskWords::shown(Names::last(m_carried[0]));
-    const QString from = DiskWords::shown(Names::folderOf(m_carried[0]));
-
-    return m_carried.size() == 1 ? tr("%1 from %2. Open the folder it should go to.").arg(first, from)
-                                 : tr("%1 and %2 more from %3. Open the folder they should go to.")
-                                       .arg(first, QString::number(m_carried.size() - 1), from);
+    return m_may->whyNotRename();
 }
 
 QString DiskDesk::whyNotCopyHere() const
 {
-    const QString why = whyNotPut();
+    return m_may->whyNotCopyHere(m_orders->carries());
+}
 
-    return why.isEmpty() && !m_carried.empty() && Names::folderOf(m_carried[0]) == m_folder.path().toStdString()
-               ? tr("They are in this folder already.")
-               : why;
+QString DiskDesk::carried() const
+{
+    return m_orders->carried();
 }
 
 void DiskDesk::carry()
 {
-    if (whyNotTake().isEmpty())
-    {
-        m_carried = pickedPaths();
-        emit changed();
-    }
+    m_orders->carry();
 }
 
 void DiskDesk::dropCarried()
 {
-    m_carried.clear();
-    emit changed();
+    m_orders->dropCarried();
+}
+
+void DiskDesk::putHere(bool move)
+{
+    m_orders->putHere(move);
+}
+
+void DiskDesk::sendFiles()
+{
+    m_orders->sendFiles();
+}
+
+void DiskDesk::sendFolder()
+{
+    m_orders->sendFolder();
+}
+
+void DiskDesk::sendUrls(const QList<QUrl>& urls)
+{
+    m_orders->sendUrls(urls);
+}
+
+void DiskDesk::askDelete()
+{
+    m_orders->askDelete();
 }
 
 void DiskDesk::add(const Operation& op, const std::vector<std::string>& mine)
@@ -552,72 +774,6 @@ void DiskDesk::add(const Operation& op, const std::vector<std::string>& mine)
     m_session->add(op, mine);
 }
 
-void DiskDesk::askToReplace(const QStringList& there, const QString& where, const std::function<void(bool replace)>& go)
-{
-    if (there.isEmpty())
-    {
-        return go(false);
-    }
-
-    const QString what =
-        there.size() == 1 ? there[0] : tr("%1 and %2 more").arg(there[0], QString::number(there.size() - 1));
-
-    auto answer = [go]
-    {
-        go(true);
-    };
-
-    sure()->ask(
-    {
-        tr("Replace %1?").arg(what), tr("%1 has that already. What is there now is lost.").arg(where), tr("Replace")
-    },
-                std::move(answer));
-}
-
-void DiskDesk::unlessThere(const std::vector<std::string>& names, const std::function<void(bool replace)>& go)
-{
-    QStringList there;
-
-    for (const std::string& name : names)
-    {
-        if (m_folder.has(name))
-        {
-            there << DiskWords::shown(name);
-        }
-    }
-
-    askToReplace(there, tr("This folder"), go);
-}
-
-void DiskDesk::putHere(bool move)
-{
-    if (!whyNotCopyHere().isEmpty() || m_carried.empty())
-    {
-        return;
-    }
-
-    std::vector<std::string> names;
-
-    for (const std::string& path : m_carried)
-    {
-        names.push_back(Names::last(path));
-    }
-
-    const auto go = [this, move, to = m_folder.path().toStdString()](bool replace)
-    {
-        Operation op;
-        op.kind = move ? Kind::Move : Kind::Copy;
-        op.paths = std::exchange(m_carried, {});
-        op.to = to;
-        op.replace = replace;
-
-        add(op);
-        emit changed();
-    };
-
-    unlessThere(names, go);
-}
-
 void DiskDesk::get()
 {
     if (!whyNotGet().isEmpty())
@@ -625,114 +781,15 @@ void DiskDesk::get()
         return;
     }
 
-    const std::vector<std::string> paths = pickedPaths();
-    const QString folder = m_choose.folder(tr("Where the files go"));
-
-    if (folder.isEmpty())
-    {
-        return;
-    }
-
-    QStringList there;
-
-    for (const std::string& path : paths)
-    {
-        const QString name = QString::fromStdString(Names::tame(Names::last(path)));
-        if (QFileInfo::exists(folder + u'/' + name))
-        {
-            there << name;
-        }
-    }
-
-    const auto go = [this, paths, folder](bool replace)
-    {
-        Operation op;
-        op.kind = Kind::Get;
-        op.paths = paths;
-        op.replace = replace;
-
-        add(op, { QDir::fromNativeSeparators(folder).toStdString() });
-    };
-
-    askToReplace(there, tr("That folder"), go);
+    m_orders->getAll(m_folder.pickedPaths());
 }
 
-void DiskDesk::sendFiles()
+void DiskDesk::download()
 {
-    if (whyNotPut().isEmpty())
+    if (whyNotDownload().isEmpty())
     {
-        send(m_choose.files());
+        m_orders->getAll({ m_inspector.path().toStdString() });
     }
-}
-
-void DiskDesk::sendFolder()
-{
-    if (!whyNotPut().isEmpty())
-    {
-        return;
-    }
-
-    if (const QString folder = m_choose.folder(tr("The folder to send")); !folder.isEmpty())
-    {
-        send({ folder });
-    }
-}
-
-void DiskDesk::sendUrls(const QList<QUrl>& urls)
-{
-    if (const QString why = whyNotPut(); !why.isEmpty())
-    {
-        return say(why, 5);
-    }
-
-    QStringList files;
-
-    for (const QUrl& url : urls)
-    {
-        if (url.isLocalFile())
-        {
-            files << url.toLocalFile();
-        }
-    }
-
-    send(files);
-}
-
-void DiskDesk::send(const QStringList& files)
-{
-    if (files.isEmpty())
-    {
-        return;
-    }
-
-    Operation op;
-    op.kind = Kind::Send;
-    op.to = m_folder.path().toStdString();
-
-    std::vector<std::string> mine;
-    bool whole = true; // without folders it is known how much it is
-
-    for (const QString& file : files)
-    {
-        const QFileInfo info(QDir::cleanPath(QDir::fromNativeSeparators(file)));
-
-        op.paths.push_back(info.fileName().normalized(QString::NormalizationForm_C).toStdString());
-        mine.push_back(info.absoluteFilePath().toStdString());
-        op.bytes += info.isFile() ? std::uint64_t(info.size()) : 0;
-        whole = whole && info.isFile();
-    }
-
-    op.bytes = whole ? op.bytes : 0;
-
-    const auto go = [this, op, mine](bool replace)
-    {
-        Operation mineToo = op;
-        mineToo.replace = replace;
-
-        add(mineToo, mine);
-    };
-
-    unlessThere(op.paths, go);
 }
 
 void DiskDesk::askNewFolder()
@@ -747,61 +804,8 @@ void DiskDesk::askRename()
 {
     if (whyNotRename().isEmpty())
     {
-        m_naming.ask(pickedPaths().front(), m_welcome.system);
+        m_naming.ask(m_folder.pickedPaths().front(), m_welcome.system);
     }
-}
-
-// How much it is, is counted first: that is what the question is about.
-void DiskDesk::askDelete()
-{
-    if (!whyNotTake().isEmpty() || m_measuring)
-    {
-        return;
-    }
-
-    m_deleting = pickedPaths();
-    m_measuring = m_session->measure(m_deleting);
-    say(tr("Counting what would be deleted…"), 2);
-}
-
-void DiskDesk::onMeasured(const files::Messages::Measured& measured, const QString& code)
-{
-    if (measured.id != m_measuring)
-    {
-        return;
-    }
-
-    m_measuring = 0;
-    say({}, 1);
-
-    if (!code.isEmpty() && code != u"more")
-    {
-        return say(DiskWords::reason(code), 5);
-    }
-
-    const QString amount = DiskWords::amount(measured.items, measured.bytes);
-    const QString first = DiskWords::shown(Names::last(m_deleting[0]));
-    const QString what =
-        m_deleting.size() == 1 ? first : tr("%1 and %2 more").arg(first, QString::number(m_deleting.size() - 1));
-
-    const auto go = [this, paths = std::exchange(m_deleting, {})]
-    {
-        Operation op;
-        op.kind = Kind::Delete;
-        op.paths = paths;
-
-        add(op);
-    };
-
-    sure()->ask(
-    {
-        tr("Delete %1 on %2?").arg(what, m_name),
-        (code.isEmpty() ? tr("%1. There is no trash: they are gone for good.")
-                        : tr("More than %1. There is no trash: they are gone for good."))
-            .arg(amount),
-        tr("Delete")
-    },
-                go);
 }
 
 void DiskDesk::alter(const QString& operation, Change change)
@@ -862,11 +866,14 @@ void DiskDesk::drop()
     m_stats.clear();
     m_said.clear();
     m_roots.clear();
-    m_carried.clear();
-    m_deleting.clear();
-    m_asked = m_askedRoots = m_measuring = 0;
+    m_orders->clear();
+    m_finding = 0;
+    m_askedRoots = 0;
     m_folder.clear();
     m_queue.clear();
+    m_tree.clear();
+    m_there.clear();
+    m_inspector.clear();
     emit statsChanged();
     emit changed();
 }

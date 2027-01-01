@@ -49,6 +49,10 @@ T.MenuBar {
             onTriggered: menus.desk.place = AgentDesk.Programs
         }
         T.MenuItem {
+            text: qsTr("Files")
+            onTriggered: menus.desk.place = AgentDesk.Files
+        }
+        T.MenuItem {
             text: qsTr("Settings")
             onTriggered: menus.desk.place = AgentDesk.Settings
         }

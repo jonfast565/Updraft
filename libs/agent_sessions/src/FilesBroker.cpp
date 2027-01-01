@@ -60,6 +60,16 @@ std::string FilesBroker::open(const fleet::Command& c)
     options.talk.seconds = std::uint32_t(minutes) * 60;
     options.talk.system = base::Platform::osName(base::Platform::currentOs());
 
+    const auto looked = [this](const std::string& path)
+    {
+        if (m_session)
+        {
+            log(true, who() + " looked into " + path);
+        }
+    };
+
+    options.talk.looked = back(looked);
+
     const auto live = [this]
     {
         onLive();

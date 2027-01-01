@@ -21,6 +21,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -47,11 +48,15 @@ public:
     {
         std::function<void(const std::string& machineKey, const std::string& code, bool known)> answered;
         std::function<void(const Messages::Welcome&)> welcome;
-        // all of a folder; `code`: why not, or "more" when it has more than are shown
-        std::function<void(std::uint32_t id, std::vector<files::Entry>, const std::string& code)> entries;
+        std::function<void(const Messages::Paged&, const std::string& code)> paged;
+        std::function<void(const Messages::Present&)> present;
         std::function<void(const Messages::Measured&, const std::string& code)> measured;
-        std::function<void(std::uint32_t id, const std::string& code)> done;   // of add() and alter()
-        std::function<void(const std::vector<files::Listed>&, bool all)> rows; // that changed; all: others are gone
+        std::function<void(const Messages::Inspected&, const std::string& code)> inspected;
+        std::function<void(const Messages::Part&, const std::string& code)> part;
+        std::function<void(const Messages::Found&)> found;
+        std::function<void(std::uint32_t id, const std::string& code)> searched; // all, or as far as it says
+        std::function<void(std::uint32_t id, const std::string& code)> done;     // of add() and alter()
+        std::function<void(const std::vector<files::Listed>&, bool all)> rows;   // that changed; all: others are gone
         std::function<void(const std::string& reason)> ended;
     };
 
@@ -68,7 +73,11 @@ public:
     void confirm() { m_line.confirm(); }
 
     // Any thread. Before the welcome nothing is sent, and the number is 0.
-    std::uint32_t list(const std::string& folder);
+    std::uint32_t page(Messages::Page question); // its `id` is given here
+    std::uint32_t there(const std::vector<std::string>& paths);
+    std::uint32_t inspect(const std::string& path);
+    std::uint32_t peek(const std::string& path, std::uint64_t at, std::uint32_t most);
+    std::uint32_t find(const std::string& folder, const std::string& text); // "" = no longer
     std::uint32_t measure(const std::vector<std::string>& paths);
     // `mine`: for Send the files of this computer, for Get the folder they go to
     std::uint32_t add(const files::Operation& op, const std::vector<std::string>& mine = {});
@@ -89,8 +98,11 @@ private:
     void received(const std::string& plain);
     std::uint32_t number(); // for a question; 0: not now
     void on(const Messages::Welcome& m);
-    void on(const Messages::Entries& m, std::size_t size);
+    void on(const Messages::Paged& m, std::size_t size);
+    void on(const Messages::Present& m);
     void on(const Messages::Measured& m);
+    void on(const Messages::Inspected& m);
+    void on(const Messages::Part& m, std::size_t size);
     void on(const Messages::Done& m);
     void on(const Messages::Rows& m);
     void settle(const std::vector<files::Listed>& rows, bool all);
@@ -102,8 +114,12 @@ private:
     std::mutex m_lock;
     bool m_live = false;
     std::uint32_t m_last = 0;
-    std::map<std::uint32_t, std::vector<files::Entry>> m_lists;
+    std::map<std::uint32_t, Messages::Paged> m_pages;
+    std::map<std::uint32_t, Messages::Present> m_there;
     std::map<std::uint32_t, Messages::Measured> m_measures;
+    std::map<std::uint32_t, Messages::Inspected> m_inspects;
+    std::map<std::uint32_t, Messages::Part> m_parts;
+    std::set<std::uint32_t> m_finds;
     std::map<std::uint32_t, Asked> m_adds; // that the machine has no number for yet
     std::vector<files::Listed> m_rows;     // of a list whose end is still to come; the link's thread only
     session::ViewerLine m_line;

@@ -4,10 +4,11 @@
 // |              pages (the same as the tabs of the clients for old systems, legacy::Contents), and  |
 // |              one message at a time.                                                              |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-29                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/ui/Export.h"
+#include "updraft/ui/FilesAtWork.h"
 #include "updraft/ui/HealthDesk.h"
 #include "updraft/ui/HelpDesk.h"
 #include "updraft/ui/RightsDesk.h"
@@ -42,6 +43,8 @@ class UPDRAFT_UI_EXPORT AgentDesk : public QObject
     Q_PROPERTY(updraft::ui::SoftwareDesk* software READ software CONSTANT FINAL)
     Q_PROPERTY(updraft::ui::HealthDesk* health READ health CONSTANT FINAL)
     Q_PROPERTY(updraft::ui::ProgramsDesk* programs READ programs CONSTANT FINAL)
+    Q_PROPERTY(updraft::ui::FilesAtWork* files READ files CONSTANT FINAL)
+    Q_PROPERTY(QString filesOff READ filesOff NOTIFY changed FINAL) // why it isn't known what is done
     Q_PROPERTY(updraft::ui::HelpDesk* help READ help CONSTANT FINAL)
     Q_PROPERTY(updraft::ui::RightsDesk* rights READ rights CONSTANT FINAL)
     Q_PROPERTY(updraft::ui::SettingsDesk* settings READ settings CONSTANT FINAL)
@@ -78,6 +81,7 @@ public:
         Computer,
         Software,
         Programs,
+        Files,
         Settings
     };
     Q_ENUM(Place)
@@ -98,6 +102,8 @@ public:
     RightsDesk* rights() { return &m_rights; }
 
     ProgramsDesk* programs() { return &m_programs; }
+
+    FilesAtWork* files() { return &m_files; }
 
     SettingsDesk* settings() { return &m_settings; }
 
@@ -122,6 +128,8 @@ public:
     QString off() const;
     QString softwareOff() const;
     QString programsOff() const;
+
+    QString filesOff() const { return online() ? QString() : off(); }
 
     bool loading() const { return online() && m_agent->status().isEmpty(); }
 
@@ -191,6 +199,7 @@ private:
     SoftwareDesk m_software;
     HealthDesk m_health;
     ProgramsDesk m_programs;
+    FilesAtWork m_files;
     HelpDesk m_help;
     RightsDesk m_rights;
     ScriptsAhead m_scripts;

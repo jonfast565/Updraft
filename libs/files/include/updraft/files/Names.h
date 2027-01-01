@@ -36,7 +36,8 @@ public:
     static bool touch(const std::string& a, const std::string& b);
     static bool holds(const std::string& folder, const std::string& path);
 
-    static std::string folded(const std::string& path); // the same for two that touch() takes for one
+    static bool before(std::string_view a, std::string_view b); // of two folded ones: "a9" before "a10"
+    static std::string folded(const std::string& path);         // the same for two that touch() takes for one
 
     // A name for this computer's own disk, from one that another computer gave: what can't be is "_".
     static std::string tame(std::string_view name);

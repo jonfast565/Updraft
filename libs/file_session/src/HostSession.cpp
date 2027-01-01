@@ -45,6 +45,12 @@ HostSession::HostSession(Options options, Events events)
 
     m_carrier = std::make_shared<Carrier>(std::move(out));
     m_courier = std::shared_ptr<files::Courier>(m_carrier, &m_carrier->exchange);
+
+    m_opt.talk.stopping = [this]() -> bool
+    {
+        return m_answers.stopping();
+    };
+
     m_talk = std::make_unique<HostTalk>(m_carrier->latch, *m_opt.disk, *m_opt.reach, *m_opt.desk, m_carrier->exchange,
                                         m_opt.talk);
 }
@@ -142,8 +148,14 @@ void HostSession::talk()
 {
     while (!m_answers.stopping())
     {
-        while (!m_answers.stopping() && m_talk->answer())
+        // an answer may take long, and meanwhile the queue is told of, too
+        for (auto told = std::chrono::steady_clock::now(); !m_answers.stopping() && m_talk->answer();)
         {
+            if (std::chrono::steady_clock::now() - told > 250ms)
+            {
+                m_talk->tell();
+                told = std::chrono::steady_clock::now();
+            }
         }
 
         m_talk->tell();

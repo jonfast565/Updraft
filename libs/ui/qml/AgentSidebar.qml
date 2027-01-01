@@ -59,6 +59,11 @@ Item {
                     glyph: UIcon.Activity
                 },
                 {
+                    place: AgentDesk.Files,
+                    name: qsTr("Files"),
+                    glyph: UIcon.Folder
+                },
+                {
                     place: AgentDesk.Settings,
                     name: qsTr("Settings"),
                     glyph: UIcon.Settings
@@ -71,7 +76,7 @@ Item {
                 text: modelData.name
                 glyph: modelData.glyph
                 narrow: side.narrow
-                count: modelData.place === AgentDesk.Updates ? side.desk.updates.ready : 0
+                count: modelData.place === AgentDesk.Updates ? side.desk.updates.ready : modelData.place === AgentDesk.Files ? side.desk.files.count : 0
                 checked: side.desk.place === modelData.place
                 onClicked: side.desk.place = modelData.place
             }

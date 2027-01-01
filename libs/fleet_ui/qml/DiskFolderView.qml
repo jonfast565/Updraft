@@ -15,6 +15,13 @@ Item {
     function widthOf(column: int): real {
         return column === 0 ? first : folder.columns[column].chars * letter;
     }
+    function leave(): void {
+        if (folder.results) {
+            desk.go(folder.path);
+        } else {
+            folder.search = "";
+        }
+    }
     FontMetrics {
         id: letters
         font.pixelSize: Theme.body
@@ -32,16 +39,38 @@ Item {
             placeholderText: qsTr("Search this folder")
             text: view.folder.search
             Accessible.name: placeholderText
-            onTextEdited: view.folder.search = text
-            Keys.onEscapePressed: view.folder.search = ""
+            onTextEdited: {
+                const typed = text;
+                if (view.folder.results) {
+                    view.desk.go(view.folder.path);
+                }
+                view.folder.search = typed;
+            }
+            Keys.onEscapePressed: view.leave()
+            onAccepted: view.desk.search(text)
+        }
+        UIconButton {
+            id: below
+            objectName: "searchBelow"
+            anchors {
+                left: search.right
+                leftMargin: 2
+                verticalCenter: parent.verticalCenter
+            }
+            glyph: UIcon.Search
+            text: qsTr("Search here and below")
+            enabled: search.text.trim() !== "" && view.folder.path !== ""
+            why: view.folder.path === "" ? qsTr("Open a folder first.") : qsTr("Type a part of a name first.")
+            onClicked: view.desk.search(search.text)
         }
         UCheck {
             objectName: "hidden"
             anchors {
-                left: search.right
-                leftMargin: 12
+                left: below.right
+                leftMargin: 8
                 verticalCenter: parent.verticalCenter
             }
+            visible: !view.folder.results
             text: qsTr("Hidden ones, too")
             on: view.folder.hidden
             onClicked: view.folder.hidden = !view.folder.hidden
@@ -58,9 +87,48 @@ Item {
             onClicked: view.desk.refresh()
         }
     }
+    Item {
+        id: results
+        objectName: "results"
+        y: upper.height
+        width: parent.width
+        height: visible ? Theme.header : 0
+        visible: view.folder.results
+        UText {
+            objectName: "found"
+            anchors {
+                left: parent.left
+                leftMargin: Theme.pad
+                right: leaving.left
+                rightMargin: 12
+                verticalCenter: parent.verticalCenter
+            }
+            text: view.folder.found
+        }
+        Row {
+            id: leaving
+            anchors {
+                right: parent.right
+                rightMargin: Theme.pad
+                verticalCenter: parent.verticalCenter
+            }
+            spacing: 6
+            UButton {
+                objectName: "stopSearch"
+                visible: view.folder.searching
+                text: qsTr("Stop")
+                onClicked: view.desk.endSearch()
+            }
+            UButton {
+                objectName: "leaveSearch"
+                text: qsTr("Back to the folder")
+                onClicked: view.leave()
+            }
+        }
+    }
     Row {
         id: headings
-        y: upper.height
+        y: upper.height + results.height
         x: Theme.pad
         height: Theme.slim
         spacing: 12
@@ -68,10 +136,10 @@ Item {
             objectName: "tickAll"
             width: 16
             height: parent.height
-            text: qsTr("Tick all that are shown")
+            text: view.folder.whyNotAll !== "" ? view.folder.whyNotAll : qsTr("Tick all that are shown")
             on: view.folder.allTicked
             some: view.folder.ticked > 0
-            enabled: view.folder.state === DiskFolder.Filled
+            enabled: view.folder.state === DiskFolder.Filled && view.folder.whyNotAll === ""
             focusPolicy: Qt.TabFocus
             onClicked: view.folder.tickAll()
             UFocus {
@@ -137,8 +205,23 @@ Item {
         Keys.onEnterPressed: view.desk.openRow(chosen)
         Keys.onSpacePressed: view.folder.tick(chosen)
         Keys.onLeftPressed: view.desk.up()
+        onContentYChanged: Qt.callLater(watch)
+        onHeightChanged: Qt.callLater(watch)
+        onCountChanged: Qt.callLater(watch)
+        // Only the pages around what is in sight are here.
+        function watch(): void {
+            const first = indexAt(1, contentY + 1);
+            const last = indexAt(1, contentY + height - 1);
+            if (count > 0 && height > 0) {
+                view.folder.watch(Math.max(0, first), last < 0 ? count - 1 : last);
+            }
+        }
         Connections {
             target: view.folder
+            function onPlaced(row: int): void {
+                list.forceLayout();
+                list.positionViewAtIndex(row, ListView.Contain);
+            }
             function onModelAboutToBeReset(): void {
                 list.kept = list.of === view.folder.path ? list.contentY : 0;
             }
@@ -157,12 +240,13 @@ Item {
             objectName: "entry-" + key
             text: ""
             selected: key === view.folder.chosen
-            Accessible.name: cells.filter(s => s !== "").join(", ") + (ticked ? ", " + qsTr("ticked") : "")
+            Accessible.name: key === "" ? qsTr("Loading") : cells.filter(s => s !== "").join(", ") + (ticked ? ", " + qsTr("ticked") : "")
             onDoubleClicked: view.desk.openRow(key)
             lead: Row {
                 spacing: 12
                 UTick {
                     objectName: "tick-" + row.key
+                    visible: row.key !== ""
                     anchors.verticalCenter: parent.verticalCenter
                     text: qsTr("Tick %1").arg(row.cells[0])
                     on: row.ticked
@@ -213,7 +297,7 @@ Item {
         visible: view.folder.state !== DiskFolder.Filled
         glyph: view.folder.state === DiskFolder.Failed ? UIcon.Alert : view.folder.state === DiskFolder.NoMatch ? UIcon.Search : UIcon.Folder
         title: ({
-                [DiskFolder.Loading]: qsTr("Loading"),
+                [DiskFolder.Loading]: view.folder.searching ? qsTr("Searching") : qsTr("Loading"),
                 [DiskFolder.NoMatch]: view.folder.search === "" ? qsTr("Only hidden ones") : qsTr("Nothing found"),
                 [DiskFolder.Failed]: qsTr("This folder can’t be shown")
             })[view.folder.state] ?? qsTr("An empty folder")
@@ -223,7 +307,7 @@ Item {
             if (view.folder.search === "") {
                 view.folder.hidden = true;
             } else {
-                view.folder.search = "";
+                view.leave();
             }
         }
     }
@@ -313,7 +397,7 @@ Item {
             spacing: 6
             UButton {
                 objectName: "get"
-                text: qsTr("Get…")
+                text: qsTr("Download…")
                 enabled: view.desk.whyNotGet === ""
                 why: view.desk.whyNotGet
                 onClicked: view.desk.get()

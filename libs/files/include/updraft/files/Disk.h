@@ -7,8 +7,10 @@
 #pragma once
 #include "updraft/files/Entry.h"
 #include "updraft/files/Export.h"
+#include "updraft/files/Facts.h"
 
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -53,8 +55,28 @@ public:
     static std::unique_ptr<Disk> here(bool forOthers = true);
 
     virtual std::vector<Entry> roots() const = 0; // the volumes: an Entry's name is the whole path
-    virtual std::string list(const std::string& folder, std::vector<Entry>* out) const = 0;
+    // What is done with each name of a folder as it comes: there may be a million, and somebody waits.
+    enum class Take : std::uint8_t
+    {
+        Keep,
+        Skip,
+        Stop // no more of them are wanted
+    };
+    using Sieve = std::function<Take(const Entry&)>;
+
+    virtual std::string list(const std::string& folder, std::vector<Entry>* out, const Sieve& sieve = {}) const = 0;
+
+    // Whether a search goes into this folder: not where there is no disk, or the same one a second time.
+    virtual bool searched(const std::string& folder) const
+    {
+        (void)folder;
+
+        return true;
+    }
+
     virtual std::string look(const std::string& path, Entry* out) const = 0;
+    virtual std::string inspect(const std::string& path, Entry* out, Facts* facts) const = 0;
+
     // The folders on the way there and the thing itself, as far as they exist.
     virtual std::vector<Entry::Id> way(const std::string& path) const = 0;
 

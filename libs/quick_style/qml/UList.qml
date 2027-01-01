@@ -50,6 +50,10 @@ ListView {
         const next = Math.max(0, Math.min(count - 1, to));
         positionViewAtIndex(next, ListView.Contain);
         forceLayout();
+        if (model && typeof model.chooseRow === "function") {
+            model.chooseRow(next);   // a model that has only some of its rows here
+            return;
+        }
         const row = itemAtIndex(next) as UListRow;
         if (row) {
             picked(row.key);

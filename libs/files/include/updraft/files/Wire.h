@@ -22,8 +22,9 @@ class UPDRAFT_FILES_EXPORT Wire
 public:
     using M = Messages;
     using Any =
-        std::variant<M::Ready, M::Ping, M::List, M::Measure, M::Add, M::Alter, M::Welcome, M::Entries, M::Measured,
-                     M::Done, M::Rows, M::Pong, M::Want, M::Offer, M::Go, M::Bytes, M::Took, M::Stop, M::Ack, M::Bye>;
+        std::variant<M::Ready, M::Ping, M::Page, M::There, M::Measure, M::Inspect, M::Peek, M::Find, M::Add, M::Alter,
+                     M::Welcome, M::Paged, M::Present, M::Measured, M::Inspected, M::Part, M::Found, M::Done, M::Rows,
+                     M::Pong, M::Want, M::Offer, M::Go, M::Bytes, M::Took, M::Stop, M::Ack, M::Bye>;
     static std::string encode(const Any& m);
     static std::optional<Any> decode(std::string_view bytes);
 };

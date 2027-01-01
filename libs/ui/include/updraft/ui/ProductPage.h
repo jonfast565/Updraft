@@ -3,7 +3,7 @@
 // | Description: What the window says about the selected product or piece of work, and what can be   |
 // |              done with it.                                                                       |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2026-12-27                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/ui/Export.h"
@@ -52,7 +52,6 @@ class UPDRAFT_UI_EXPORT ProductPage : public QObject
     Q_PROPERTY(bool canChange READ canChange NOTIFY changed FINAL)
     // while it is worked on
     Q_PROPERTY(bool working READ working NOTIFY changed FINAL)
-    Q_PROPERTY(bool files READ isFiles NOTIFY changed FINAL)       // an operation with files
     Q_PROPERTY(double progress READ progress NOTIFY changed FINAL) // -1 when it is not known
     Q_PROPERTY(double overall READ overall NOTIFY changed
                    FINAL) // of all the installs in the queue, -1 when it is the only one
@@ -82,8 +81,6 @@ public:
     ProductPage(QtAgentClient* agent, UpdatesModel* updates, QObject* parent = nullptr);
 
     bool empty() const { return !isProduct() && m_work.isEmpty(); }
-
-    bool isFiles() const { return m_work.value(u"kind").toString() == u"files"; }
 
     bool isProduct() const { return !m_product.empty(); }
 

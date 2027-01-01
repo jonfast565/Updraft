@@ -176,12 +176,17 @@ UpdatesModel::Row UpdatesModel::row(const ProductView& p) const
 
 UpdatesModel::Row UpdatesModel::row(const QJsonObject& work)
 {
-    const double progress = work.value(u"progress").toDouble(-1);
     return
     {
-        WorkWords::key(work), WorkWords::describe(work), WorkWords::stateText(work),
-        progress < 0 ? QString() : QStringLiteral("%1%").arg(int(progress * 100)), Group::Working,
-        WorkWords::held(work) ? Tone::Warning : Tone::Accent, progress, false, false
+        WorkWords::key(work),
+        WorkWords::describe(work),
+        WorkWords::stateText(work),
+        {},
+        Group::Working,
+        WorkWords::held(work) ? Tone::Warning : Tone::Accent,
+        -1,
+        false,
+        false
     };
 }
 
@@ -200,6 +205,12 @@ QList<UpdatesModel::Row> UpdatesModel::rows() const
     for (const QJsonValue& v : WorkWords::pieces(m_agent->work(), m_agent->progress()))
     {
         const QJsonObject object = v.toObject();
+
+        if (WorkWords::isFiles(object))
+        {
+            continue; // they have a page of their own
+        }
+
         if (object.value(u"kind").toString() != u"install" || !products.contains(object.value(u"product").toString()))
         {
             all << row(object);
