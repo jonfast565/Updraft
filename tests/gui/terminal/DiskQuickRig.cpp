@@ -7,6 +7,10 @@
 #include "updraft/base/Fs.h"
 #include "updraft/desk_net/RelayLink.h"
 
+#ifdef _WIN32
+#include <windows.h>
+#endif
+
 DiskQuickRig::DiskQuickRig(bool change, bool limited)
 {
     me.saveKey();
@@ -57,6 +61,9 @@ DiskQuickRig::DiskQuickRig(bool change, bool limited)
     fill(there("notes.txt"), "remember the milk");
     fill(there(kMarked), "no markup");
     fill(there(".profile"), "hidden");
+#ifdef _WIN32
+    REQUIRE(SetFileAttributesA(there(".profile").c_str(), FILE_ATTRIBUTE_HIDDEN)); // a dot hides nothing there
+#endif
     fill(there("logs/one.log"), "1");
     fill(there("logs/two.log"), "22");
     fill(here("letter.txt"), "dear machine");
