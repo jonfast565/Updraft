@@ -1,5 +1,6 @@
 #include "SendTask.h"
 
+#include "updraft/base/Text.h"
 #include "updraft/files/Names.h"
 
 #include <algorithm>
@@ -12,7 +13,27 @@ using Got = Courier::Got;
 
 std::string SendTask::pathOf(const Item& item) const
 {
-    return Names::join(m_op.to, item.path);
+    if (!m_around.foreign)
+    {
+        return Names::join(m_op.to, item.path);
+    }
+
+    std::string path = m_op.to;
+
+    for (const std::string& part : base::Text::split(item.path, '/'))
+    {
+        path = Names::join(path, m_around.disk.fitting(part));
+    }
+
+    return path;
+}
+
+void SendTask::over()
+{
+    if (m_incoming)
+    {
+        m_incoming->finished(code());
+    }
 }
 
 Task::Turn SendTask::step()
@@ -45,13 +66,11 @@ std::string SendTask::check()
 {
     std::set<std::string> folders;
     std::set<std::string> seen;
-
     for (const Item& item : m_items)
     {
         const std::size_t slash = item.path.rfind('/');
         const std::string top = item.path.substr(0, item.path.find('/'));
         const bool placed = slash == std::string::npos || folders.contains(item.path.substr(0, slash));
-
         if (!item.valid() || !placed || std::ranges::find(m_op.paths, top) == m_op.paths.end() ||
             !seen.insert(item.path).second)
         {
@@ -79,7 +98,6 @@ Task::Turn SendTask::hear()
     }
 
     const Got got = m_incoming->items(&m_items, &why);
-
     if (got != Got::Yes)
     {
         return got == Got::Later ? Turn::Later : got == Got::Away ? Turn::Away : end(why);
@@ -147,7 +165,6 @@ Task::Turn SendTask::prepare()
 
     const std::string barred = m_around.reach.refusal(path, Reach::Use::Write);
     const std::string why = !barred.empty() ? barred : item.folder ? makeFolder(item, path) : open(item, path);
-
     if (!why.empty() || !m_filling)
     {
         m_flows = m_flows && item.folder;
@@ -229,6 +246,11 @@ Task::Turn SendTask::take()
 
     if (why.empty() && piece.last)
     {
+        if (m_around.foreign)
+        {
+            m_around.disk.markForeign(m_filling->filled());
+        }
+
         why = m_filling->finish(piece.sha256, m_op.replace, m_items[m_at].changed);
         through(why);
         return Turn::More;

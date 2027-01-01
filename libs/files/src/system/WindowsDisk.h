@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        WindowsDisk.h                                                                       |
+// | Description: The disks of Windows.                                                               |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-31                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/files/Disk.h"
 
@@ -27,6 +33,9 @@ public:
     std::vector<std::string> fixed() const override;
 
     bool sameLetters() const override { return true; }
+
+    std::string fitting(const std::string& name) const override;
+    void markForeign(const std::string& path) override;
 
 private:
     static std::string code(unsigned long error);

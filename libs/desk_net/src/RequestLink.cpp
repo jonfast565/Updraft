@@ -365,7 +365,10 @@ void RequestLink::pump()
         }
     };
 
-    m_upCall = m_http.send(request(false, load()), std::move(handlers));
+    const Parcel parcel = load();
+
+    m_carried = !parcel.messages.empty();
+    m_upCall = m_http.send(request(false, parcel), std::move(handlers));
 }
 
 void RequestLink::pumped(int status, const std::string& body)
@@ -391,7 +394,7 @@ void RequestLink::pumped(int status, const std::string& body)
 
     m_failures = 0;
 
-    const bool none = p->ack == m_sent && !m_out.empty();
+    const bool none = p->ack == m_sent && m_carried; // not what was only queued meanwhile
     std::size_t bytes = 0;
 
     for (; m_sent < p->ack; ++m_sent)

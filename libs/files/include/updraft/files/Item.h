@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Item.h                                                                              |
+// | Description: A file or folder that travels: its name below the place it goes to.                 |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-31                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/files/Export.h"
 

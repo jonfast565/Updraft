@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Entry.h                                                                             |
+// | Description: One name in a folder, as the disk has it.                                           |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-31                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/files/Export.h"
 

@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Names.h                                                                             |
+// | Description: Names and paths from the other side of a connection: only what is plain is taken,   |
+// |              and nothing is made to fit.                                                         |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-31                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/files/Export.h"
 
@@ -15,9 +22,9 @@ public:
     static constexpr std::size_t kName = 1020; // bytes
     static constexpr std::size_t kPath = 4096;
 
-    static bool part(std::string_view name);     // one name: no separator, no "..", nothing invisible
-    static bool absolute(std::string_view path); // "/a/b", "C:/a"; a root, too
-    static bool relative(std::string_view path); // "a/b"
+    static bool part(std::string_view name);        // one name: no separator, no "..", nothing invisible
+    static bool absolute(std::string_view path);    // "/a/b", "C:/a"; a root, too
+    static bool relative(std::string_view path);    // "a/b"
     static bool windowsPart(std::string_view name); // one that Windows takes as it is: no NUL, no "a:b", no "a."
 
     static std::string join(const std::string& folder, std::string_view name);

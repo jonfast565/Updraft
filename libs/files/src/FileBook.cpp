@@ -98,7 +98,6 @@ std::uint64_t FileBook::holder(const Held& held, const Claim& claim)
 void FileBook::arrange()
 {
     Held held;
-
     for (Row& row : m_rows)
     {
         if (row.over())
@@ -134,11 +133,12 @@ void FileBook::arrange()
 
 FileBook::Row* FileBook::at(std::uint64_t number)
 {
-    const auto it = std::ranges::lower_bound(m_rows, number, {},
-                                             [](const Row& row)
-                                             {
-                                                 return row.op.number;
-                                             });
+    const auto isBefore = [](const Row& row)
+    {
+        return row.op.number;
+    };
+
+    const auto it = std::ranges::lower_bound(m_rows, number, {}, isBefore);
 
     return it != m_rows.end() && it->op.number == number ? &*it : nullptr;
 }
@@ -201,6 +201,7 @@ std::uint64_t FileBook::add(Operation op, TimePoint now)
     row.op.asked = now;
     row.changed = now;
     row.revision = ++m_revision;
+
     m_claims[m_last] = claims(row.op);
     m_rows.push_back(std::move(row));
     arrange();
@@ -240,19 +241,25 @@ void FileBook::progress(std::uint64_t number, const Progress& progress, TimePoin
 
     auto& [bytes, since] = m_measured.try_emplace(number, progress.bytes, now).first->second;
     const auto passed = (now - since).count();
-
     if (passed >= 1000)
     {
-        const std::uint64_t speed = progress.bytes > bytes ? (progress.bytes - bytes) * 1000 / std::uint64_t(passed) : 0;
+        const std::uint64_t speed =
+            progress.bytes > bytes ? (progress.bytes - bytes) * 1000 / std::uint64_t(passed) : 0;
 
         row->speed = row->speed ? (row->speed * 2 + speed) / 3 : speed;
         bytes = progress.bytes;
         since = now;
     }
 
+    // now and then also when nothing moved, for whoever waits for it
+    if (!row->begun || row->progress != progress || now - row->told > std::chrono::seconds(5))
+    {
+        row->revision = ++m_revision;
+        row->told = now;
+    }
+
     row->begun = true;
     row->progress = progress;
-    row->revision = ++m_revision;
 }
 
 void FileBook::ended(std::uint64_t number, State state, const std::string& code, const std::string& detail,
@@ -299,7 +306,7 @@ bool FileBook::resume(std::uint64_t number, TimePoint now)
         return true;
     }
 
-    if (!row || row->state != State::Paused)
+    if (!row || (row->state != State::Paused && row->state != State::Away))
     {
         return false;
     }
@@ -324,6 +331,7 @@ bool FileBook::remove(std::uint64_t number, TimePoint now, std::string* half)
     }
 
     *half = row->progress.half;
+
     set(*row, State::Removed, now);
     return true;
 }
@@ -348,11 +356,12 @@ std::vector<std::string> FileBook::sweep(TimePoint now)
         return now - row.changed > kKept;
     };
 
-    std::erase_if(m_rows,
-                  [&](const Row& row)
-                  {
-                      return row.over() && old(row);
-                  });
+    const auto matches = [&](const Row& row)
+    {
+        return row.over() && old(row);
+    };
+
+    std::erase_if(m_rows, matches);
 
     for (Row& row : m_rows)
     {
@@ -375,6 +384,7 @@ Json FileBook::rowJson(const Row& row)
     return Json()
         .set("number", std::int64_t(row.op.number))
         .set("operation", row.op.toJson())
+        .set("other", std::int64_t(row.op.other))
         .set("by", row.op.by)
         .set("account", row.op.account)
         .set("command", row.op.command)
@@ -414,6 +424,7 @@ std::optional<FileBook::Row> FileBook::readRow(const Json& json)
 
     row.op = *op;
     row.op.number = count("number");
+    row.op.other = count("other");
     row.op.by = json["by"].asString();
     row.op.account = json["account"].asString();
     row.op.command = json["command"].asString();
@@ -423,8 +434,19 @@ std::optional<FileBook::Row> FileBook::readRow(const Json& json)
     row.detail = json["detail"].asString();
     row.changed = *changed;
     row.begun = json["begun"].asBool();
-    row.progress = { json["counted"].asBool(), count("bytes"), count("of_bytes"), count("items"),
-                     count("of_items"),        count("left"),  {},                json["half"].asString() };
+
+    row.progress =
+    {
+        json["counted"].asBool(),
+        count("bytes"),
+        count("of_bytes"),
+        count("items"),
+        count("of_items"),
+        count("left"),
+        {},
+        json["half"].asString()
+    };
+
     return row;
 }
 
@@ -468,7 +490,9 @@ bool FileBook::load(const Json& json, TimePoint now)
     }
 
     book.arrange();
+
     *this = std::move(book);
+
     return true;
 }
 

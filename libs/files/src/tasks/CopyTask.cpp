@@ -15,7 +15,7 @@ constexpr std::size_t kStep = 1024 * 1024;
 } // namespace
 
 CopyTask::CopyTask(Around around, Operation operation, bool again)
-    : Task(around, std::move(operation)),
+    : Task(std::move(around), std::move(operation)),
       m_again(again),
       m_phase(moving() ? Phase::Rename : Phase::Count),
       m_walk(m_around.disk, m_around.reach, m_op.paths, moving() ? Reach::Use::Uproot : Reach::Use::Look, Item::kMost)
@@ -63,7 +63,6 @@ Task::Turn CopyTask::rename()
         Entry e;
         Entry there;
         const bool onItsVolume = m_around.disk.look(path, &e).empty() && e.id.volume == to.id.volume;
-
         if (!onItsVolume || m_around.disk.look(next, &there).empty())
         {
             m_phase = Phase::Count;
@@ -77,7 +76,6 @@ Task::Turn CopyTask::rename()
     for (const std::string& path : m_op.paths)
     {
         const std::string why = m_around.disk.rename(path, Names::join(m_op.to, Names::last(path)));
-
         if (!why.empty())
         {
             failed(why, path);
@@ -187,7 +185,6 @@ std::string CopyTask::begin(const TreeWalk::Found& one, const std::string& path)
 void CopyTask::through(const std::string& why)
 {
     const auto& one = m_walk.found()[m_at];
-
     if (!why.empty())
     {
         failed(why, one.path);
@@ -247,8 +244,9 @@ Task::Turn CopyTask::copy()
     if (m_at == m_walk.found().size())
     {
         m_phase = Phase::Clear;
-        return moving() && code().empty() && m_progress.left == 0 ? Turn::More
-                                                                  : end(moving() && m_progress.left > 0 ? "links-left" : "");
+        return moving() && code().empty() && m_progress.left == 0
+                   ? Turn::More
+                   : end(moving() && m_progress.left > 0 ? "links-left" : "");
     }
 
     const TreeWalk::Found& one = m_walk.found()[m_at];

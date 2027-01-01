@@ -8,7 +8,7 @@ namespace updraft::files
 using Got = Courier::Got;
 
 GetTask::GetTask(Around around, Operation operation)
-    : Task(around, std::move(operation)),
+    : Task(std::move(around), std::move(operation)),
       m_walk(m_around.disk, m_around.reach, m_op.paths, Reach::Use::Look, Item::kMost)
 {}
 
@@ -74,6 +74,24 @@ Task::Turn GetTask::offer()
 
     m_offered = got == Got::Yes;
     return m_offered ? Turn::More : got == Got::Later ? Turn::Later : got == Got::Away ? Turn::Away : end(why);
+}
+
+void GetTask::over()
+{
+    if (code().empty())
+    {
+        return;
+    }
+
+    if (!m_outgoing && m_around.courier)
+    {
+        m_outgoing = m_around.courier->outgoing(m_op);
+    }
+
+    if (m_outgoing)
+    {
+        m_outgoing->failed(code());
+    }
 }
 
 bool GetTask::begin(std::size_t item, std::uint64_t at)
@@ -163,8 +181,8 @@ void GetTask::close(const std::string& code)
 Task::Turn GetTask::read()
 {
     std::string why;
-    const Got room = m_outgoing->room(&why);
 
+    const Got room = m_outgoing->room(&why);
     if (room != Got::Yes)
     {
         return room == Got::Later ? Turn::Later : room == Got::Away ? Turn::Away : end(why);
@@ -189,7 +207,8 @@ Task::Turn GetTask::read()
     const std::uint64_t end = m_read < m_skip ? m_skip : m_items[m_at].size;
     std::string bytes;
 
-    if (m_read < end && !m_source->read(m_read, std::size_t(std::min<std::uint64_t>(Piece::kMost, end - m_read)), &bytes))
+    if (m_read < end &&
+        !m_source->read(m_read, std::size_t(std::min<std::uint64_t>(Piece::kMost, end - m_read)), &bytes))
     {
         close("failed");
         return Turn::More;
@@ -212,6 +231,7 @@ Task::Turn GetTask::read()
         Piece piece;
         piece.item = std::uint32_t(m_at);
         piece.bytes = std::move(bytes);
+
         m_outgoing->put(std::move(piece));
         m_progress.bytes = m_before + m_read;
     }

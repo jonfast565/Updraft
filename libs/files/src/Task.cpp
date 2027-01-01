@@ -14,17 +14,29 @@ std::unique_ptr<Task> Task::make(Around around, Operation operation, bool again)
     switch (operation.kind)
     {
     case Operation::Kind::Get:
-        return std::make_unique<GetTask>(around, std::move(operation));
+        return std::make_unique<GetTask>(std::move(around), std::move(operation));
     case Operation::Kind::Send:
-        return std::make_unique<SendTask>(around, std::move(operation), again);
+        return std::make_unique<SendTask>(std::move(around), std::move(operation), again);
     case Operation::Kind::Copy:
     case Operation::Kind::Move:
-        return std::make_unique<CopyTask>(around, std::move(operation), again);
+        return std::make_unique<CopyTask>(std::move(around), std::move(operation), again);
     case Operation::Kind::Delete:
-        return std::make_unique<DeleteTask>(around, std::move(operation));
+        return std::make_unique<DeleteTask>(std::move(around), std::move(operation));
     default:
-        return std::make_unique<OneStepTask>(around, std::move(operation));
+        return std::make_unique<OneStepTask>(std::move(around), std::move(operation));
     }
+}
+
+Task::Turn Task::run()
+{
+    const Turn turn = step();
+
+    if (turn == Turn::Done)
+    {
+        over();
+    }
+
+    return turn;
 }
 
 void Task::failed(const std::string& code, const std::string& path)

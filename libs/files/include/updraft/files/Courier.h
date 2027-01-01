@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Courier.h                                                                           |
+// | Description: Brings files from elsewhere and takes them there: over a session, or over the fleet |
+// |              server's shelf.                                                                     |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-31                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/files/Item.h"
 #include "updraft/files/Operation.h"
@@ -33,7 +40,8 @@ public:
         virtual Got items(std::vector<Item>* out, std::string* why) = 0; // what it is, folders before what is in them
         virtual void from(std::size_t item, std::uint64_t at) = 0;       // begin there
         virtual Got next(Piece* piece, std::string* why) = 0;
-        virtual void dealtWith(std::size_t bytes) = 0; // there is room for as many again
+        virtual void dealtWith(std::size_t bytes) = 0;      // there is room for as many again
+        virtual void finished(const std::string& code) = 0; // "" = all of it is here
     };
 
     // What leaves it.
@@ -42,10 +50,12 @@ public:
     public:
         virtual ~Outgoing() = default;
         virtual Got offer(const std::vector<Item>& items, std::string* why) = 0;
-        virtual Got begin(std::size_t* item, std::uint64_t* at, std::string* why) = 0; // where the other side wants it from
+        virtual Got begin(std::size_t* item, std::uint64_t* at,
+                          std::string* why) = 0; // where the other side wants it from
         virtual Got room(std::string* why) = 0;
         virtual void put(Piece piece) = 0;
-        virtual Got arrived(std::string* why) = 0; // all of it, and the other side has it
+        virtual Got arrived(std::string* why) = 0;        // all of it, and the other side has it
+        virtual void failed(const std::string& code) = 0; // it can't be had, unless the other side knows already
     };
 
     virtual ~Courier() = default;

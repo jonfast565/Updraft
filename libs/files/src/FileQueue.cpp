@@ -3,6 +3,7 @@
 #include "updraft/base/Fs.h"
 
 #include <algorithm>
+#include <iterator>
 
 namespace updraft::files
 {
@@ -28,7 +29,6 @@ FileQueue::FileQueue(Disk& disk, Options options)
     {
         // one that can't be read is set aside: what it says was asked for isn't guessed at
         const auto json = Json::parse(*text);
-
         if (!json || !m_book.load(*json, Time::now()))
         {
             Fs::writeFileAtomic(m_options.store + ".bad", *text, Fs::Access::Private);
@@ -41,7 +41,6 @@ FileQueue::FileQueue(Disk& disk, Options options)
     }
 
     const int workers = std::clamp(m_options.atOnce, 1, 16) + 1;
-
     for (int i = 0; i < workers; ++i)
     {
         m_workers.emplace_back();
@@ -57,6 +56,13 @@ FileQueue::FileQueue(Disk& disk, Options options)
                 work(self, smallOnly);
             });
     }
+
+    const auto err = [this]
+    {
+        keepUp();
+    };
+
+    m_keeper.start(err);
 }
 
 FileQueue::~FileQueue()
@@ -71,13 +77,13 @@ FileQueue::~FileQueue()
         worker.wait();
     }
 
-    keep(true);
+    m_keeper.stop();
+    keep();
 }
 
 void FileQueue::work(base::ThreadHandle* self, bool smallOnly)
 {
     FileTurn turn(m_options.around);
-
     while (!self->stopping())
     {
         bool has = false;
@@ -106,9 +112,11 @@ void FileQueue::work(base::ThreadHandle* self, bool smallOnly)
                 goesOn = turn.settle(&m_book);
             }
 
-            keep(!goesOn);
-
-            if (goesOn && turn.idle())
+            if (!goesOn)
+            {
+                m_keeper.wakeUp();
+            }
+            else if (turn.idle())
             {
                 self->waitForWake(500ms);
             }
@@ -132,8 +140,26 @@ void FileQueue::wake()
     wakeAll();
 }
 
-// At once when one began or ended, else every few seconds: where a transfer stood is read from the disk anyway.
-void FileQueue::keep(bool always)
+// Where a transfer stood is read from the disk anyway, so a few seconds are often enough.
+void FileQueue::keepUp()
+{
+    while (m_keeper.waitForWake(5s))
+    {
+        if (!m_keeper.sleepFor(100ms))
+        {
+            return;
+        }
+
+        keep();
+    }
+}
+
+void FileQueue::flush()
+{
+    keep();
+}
+
+void FileQueue::keep()
 {
     if (m_options.store.empty())
     {
@@ -145,14 +171,13 @@ void FileQueue::keep(bool always)
 
     {
         const std::lock_guard lock(m_lock);
-        const auto now = Time::now();
 
-        if (!always && now - m_kept < 5s)
+        if (m_book.revision() == m_kept)
         {
             return;
         }
 
-        m_kept = now;
+        m_kept = m_book.revision();
         text = m_book.toJson().dump();
     }
 
@@ -176,7 +201,7 @@ bool FileQueue::change(const std::function<bool(FileBook&)>& how)
         m_disk.remove(half);
     }
 
-    keep(true);
+    m_keeper.wakeUp();
     wakeAll();
     m_options.changed();
     return done;
@@ -185,7 +210,6 @@ bool FileQueue::change(const std::function<bool(FileBook&)>& how)
 void FileQueue::measure(Operation* op) const
 {
     const bool known = op->kind == Operation::Kind::Send || op->kind == Operation::Kind::Delete;
-
     if (known || op->paths.size() > kMeasured)
     {
         return;
@@ -212,41 +236,47 @@ std::uint64_t FileQueue::add(Operation op)
     std::uint64_t number = 0;
 
     measure(&op);
-    change(
-        [&](FileBook& book)
-        {
-            number = book.add(std::move(op), Time::now());
-            return number != 0;
-        });
+
+    const auto how = [&](FileBook& book)
+    {
+        number = book.add(std::move(op), Time::now());
+        return number != 0;
+    };
+
+    change(how);
     return number;
 }
 
 bool FileQueue::pause(std::uint64_t number)
 {
-    return change(
-        [&](FileBook& book)
-        {
-            return book.pause(number, Time::now());
-        });
+    const auto how = [&](FileBook& book)
+    {
+        return book.pause(number, Time::now());
+    };
+
+    return change(how);
 }
 
 bool FileQueue::resume(std::uint64_t number)
 {
-    return change(
-        [&](FileBook& book)
-        {
-            return book.resume(number, Time::now());
-        });
+    const auto how = [&](FileBook& book)
+    {
+        return book.resume(number, Time::now());
+    };
+
+    return change(how);
 }
 
 bool FileQueue::remove(std::uint64_t number)
 {
     std::string half;
-    const bool done = change(
-        [&](FileBook& book)
-        {
-            return book.remove(number, Time::now(), &half);
-        });
+
+    const auto how = [&](FileBook& book)
+    {
+        return book.remove(number, Time::now(), &half);
+    };
+
+    const bool done = change(how);
 
     if (!half.empty())
     {
@@ -258,12 +288,13 @@ bool FileQueue::remove(std::uint64_t number)
 
 void FileQueue::back(const std::string& account)
 {
-    change(
-        [&](FileBook& book)
-        {
-            book.back(account, Time::now());
-            return true;
-        });
+    const auto how = [&](FileBook& book)
+    {
+        book.back(account, Time::now());
+        return true;
+    };
+
+    change(how);
 }
 
 std::vector<FileBook::Row> FileQueue::rows(std::uint64_t since) const
@@ -271,11 +302,12 @@ std::vector<FileBook::Row> FileQueue::rows(std::uint64_t since) const
     const std::lock_guard lock(m_lock);
     std::vector<FileBook::Row> out;
 
-    std::ranges::copy_if(m_book.rows(), std::back_inserter(out),
-                         [&](const FileBook::Row& row)
-                         {
-                             return row.revision > since;
-                         });
+    const auto byRevision = [&](const FileBook::Row& row)
+    {
+        return row.revision > since;
+    };
+
+    std::ranges::copy_if(m_book.rows(), std::back_inserter(out), byRevision);
     return out;
 }
 
@@ -290,12 +322,12 @@ bool FileQueue::busy() const
 {
     const std::lock_guard lock(m_lock);
 
-    return std::ranges::any_of(m_book.rows(),
-                               [](const FileBook::Row& row)
-                               {
-                                   return row.state == FileBook::State::Running ||
-                                          row.state == FileBook::State::Waiting;
-                               });
+    const auto matches = [](const FileBook::Row& row)
+    {
+        return row.state == FileBook::State::Running || row.state == FileBook::State::Waiting;
+    };
+
+    return std::ranges::any_of(m_book.rows(), matches);
 }
 
 } // namespace updraft::files

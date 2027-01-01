@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        SendTask.h                                                                          |
+// | Description: Takes files that come from elsewhere.                                               |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-31                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "../Filling.h"
 #include "updraft/files/Task.h"
@@ -13,12 +19,13 @@ class SendTask : public Task
 {
 public:
     SendTask(Around around, Operation operation, bool again)
-        : Task(around, std::move(operation)),
+        : Task(std::move(around), std::move(operation)),
           m_again(again)
     {}
 
     Turn step() override;
     void drop() override;
+    void over() override;
 
 private:
     Turn hear(); // what comes

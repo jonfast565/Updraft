@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        FileTurn.h                                                                          |
+// | Description: Takes an operation out of the book and does it.                                     |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-31                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/files/Export.h"
 #include "updraft/files/FileBook.h"

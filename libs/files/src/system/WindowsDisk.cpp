@@ -1,12 +1,14 @@
 #include "WindowsDisk.h"
 
+#include "Opened.h"
+#include "WindowsSink.h"
+#include "WindowsSource.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Place.h"
 #include "updraft/base/Text.h"
 #include "updraft/files/Names.h"
 
 #include <algorithm>
-#include <utility>
 #include <windows.h>
 
 namespace updraft::files
@@ -19,124 +21,11 @@ using base::Text;
 namespace
 {
 
-constexpr std::uint64_t kEpoch = 116'444'736'000'000'000ULL; // 1970 in Windows' time, which has 100 ns
 constexpr DWORD kShare = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
 
-std::uint64_t whole(DWORD high, DWORD low)
-{
-    return (std::uint64_t(high) << 32) | low;
 }
 
-std::int64_t millis(const FILETIME& t)
-{
-    const std::uint64_t ticks = whole(t.dwHighDateTime, t.dwLowDateTime);
-
-    return ticks > kEpoch ? std::int64_t((ticks - kEpoch) / 10'000) : 0;
-}
-
-// A handle that closes itself.
-class Opened
-{
-public:
-    explicit Opened(HANDLE h)
-        : m_h(h)
-    {}
-
-    ~Opened() { close(); }
-
-    Opened(const Opened&) = delete;
-    Opened& operator=(const Opened&) = delete;
-
-    bool ok() const { return m_h != INVALID_HANDLE_VALUE; }
-
-    HANDLE get() const { return m_h; }
-
-    void close()
-    {
-        if (ok())
-        {
-            CloseHandle(std::exchange(m_h, INVALID_HANDLE_VALUE));
-        }
-    }
-
-private:
-    HANDLE m_h;
-};
-
-// An open file, read at any place.
-class WindowsSource : public Disk::Source
-{
-public:
-    WindowsSource(HANDLE h, const BY_HANDLE_FILE_INFORMATION& info)
-        : m_file(h),
-          m_size(whole(info.nFileSizeHigh, info.nFileSizeLow)),
-          m_changed(millis(info.ftLastWriteTime))
-    {}
-
-    std::uint64_t size() const override { return m_size; }
-
-    std::int64_t changed() const override { return m_changed; }
-
-    bool read(std::uint64_t at, std::size_t most, std::string* out) override
-    {
-        OVERLAPPED where{};
-        where.Offset = DWORD(at);
-        where.OffsetHigh = DWORD(at >> 32);
-
-        DWORD n = 0;
-
-        out->resize(most);
-
-        const bool good = ReadFile(m_file.get(), out->data(), DWORD(most), &n, &where) != 0;
-        const bool atEnd = !good && GetLastError() == ERROR_HANDLE_EOF;
-
-        out->resize(good ? n : 0);
-        return good || atEnd;
-    }
-
-private:
-    Opened m_file;
-    std::uint64_t m_size;
-    std::int64_t m_changed;
-};
-
-// A file that is being filled.
-class WindowsSink : public Disk::Sink
-{
-public:
-    WindowsSink(HANDLE h, std::uint64_t size)
-        : m_file(h),
-          m_size(size)
-    {}
-
-    std::uint64_t size() const override { return m_size; }
-
-    bool write(std::string_view bytes) override
-    {
-        DWORD n = 0;
-        const bool good =
-            WriteFile(m_file.get(), bytes.data(), DWORD(bytes.size()), &n, nullptr) != 0 && n == bytes.size();
-
-        m_size += n;
-        return good;
-    }
-
-    bool close() override
-    {
-        const bool kept = !m_file.ok() || FlushFileBuffers(m_file.get()) != 0;
-
-        m_file.close();
-        return kept;
-    }
-
-private:
-    Opened m_file;
-    std::uint64_t m_size;
-};
-
-} // namespace
-
-std::unique_ptr<Disk> Disk::here()
+std::unique_ptr<Disk> Disk::here(bool)
 {
     return std::make_unique<WindowsDisk>();
 }
@@ -182,7 +71,6 @@ std::string WindowsDisk::code(unsigned long error)
 std::string WindowsDisk::barred(const std::string& path)
 {
     const std::size_t root = path.size() > 2 && path[1] == ':' ? 3 : 1;
-
     for (const std::string& part : Text::split(path.substr(std::min(root, path.size())), '/'))
     {
         if (!part.empty() && !Names::windowsPart(part))
@@ -215,18 +103,19 @@ std::string WindowsDisk::look(const std::string& path, Entry* out) const
 
     GetFileInformationByHandleEx(file.get(), FileAttributeTagInfo, &tag, sizeof tag);
 
-    const bool leads = (info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) && IsReparseTagNameSurrogate(tag.ReparseTag);
+    const bool leads =
+        (info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) && IsReparseTagNameSurrogate(tag.ReparseTag);
 
     out->name = Names::last(path);
-    out->kind = leads                                                ? Entry::Kind::Link
+    out->kind = leads                                              ? Entry::Kind::Link
                 : info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY ? Entry::Kind::Folder
                 : info.dwFileAttributes & FILE_ATTRIBUTE_DEVICE    ? Entry::Kind::Other
-                                                                     : Entry::Kind::File;
-    out->size = out->kind == Entry::Kind::File ? whole(info.nFileSizeHigh, info.nFileSizeLow) : 0;
-    out->changed = millis(info.ftLastWriteTime);
+                                                                   : Entry::Kind::File;
+    out->size = out->kind == Entry::Kind::File ? WindowsSource::whole(info.nFileSizeHigh, info.nFileSizeLow) : 0;
+    out->changed = WindowsSource::millis(info.ftLastWriteTime);
     out->hidden = (info.dwFileAttributes & FILE_ATTRIBUTE_HIDDEN) != 0;
     out->usable = true;
-    out->id = { info.dwVolumeSerialNumber, whole(info.nFileIndexHigh, info.nFileIndexLow) };
+    out->id = { info.dwVolumeSerialNumber, WindowsSource::whole(info.nFileIndexHigh, info.nFileIndexLow) };
 
     if (leads)
     {
@@ -253,8 +142,8 @@ std::string WindowsDisk::list(const std::string& folder, std::vector<Entry>* out
     }
 
     WIN32_FIND_DATAW d;
-    const HANDLE h = FindFirstFileExW(wide(Names::join(folder, "*")).c_str(), FindExInfoBasic, &d, FindExSearchNameMatch,
-                                      nullptr, FIND_FIRST_EX_LARGE_FETCH);
+    const HANDLE h = FindFirstFileExW(wide(Names::join(folder, "*")).c_str(), FindExInfoBasic, &d,
+                                      FindExSearchNameMatch, nullptr, FIND_FIRST_EX_LARGE_FETCH);
 
     if (h == INVALID_HANDLE_VALUE)
     {
@@ -278,11 +167,11 @@ std::string WindowsDisk::list(const std::string& folder, std::vector<Entry>* out
 
         e.name = Text::fromWide(name.c_str());
         e.usable = Names::windowsPart(e.name);
-        e.kind = leads                                              ? Entry::Kind::Link
+        e.kind = leads                                           ? Entry::Kind::Link
                  : d.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY ? Entry::Kind::Folder
-                                                                   : Entry::Kind::File;
-        e.size = e.kind == Entry::Kind::File ? whole(d.nFileSizeHigh, d.nFileSizeLow) : 0;
-        e.changed = millis(d.ftLastWriteTime);
+                                                                 : Entry::Kind::File;
+        e.size = e.kind == Entry::Kind::File ? WindowsSource::whole(d.nFileSizeHigh, d.nFileSizeLow) : 0;
+        e.changed = WindowsSource::millis(d.ftLastWriteTime);
         e.hidden = (d.dwFileAttributes & FILE_ATTRIBUTE_HIDDEN) != 0;
         e.id.volume = itself.id.volume;
 
@@ -305,7 +194,6 @@ std::vector<Entry::Id> WindowsDisk::way(const std::string& path) const
 {
     std::vector<Entry::Id> ids;
     std::size_t slash = path.find('/');
-
     while (true)
     {
         const std::string part = slash == std::string::npos ? path : path.substr(0, slash + (ids.empty() ? 1 : 0));
@@ -341,6 +229,7 @@ std::unique_ptr<Disk::Source> WindowsDisk::open(const std::string& path, std::st
     if (!file.ok() || !GetFileInformationByHandle(file.get(), &info))
     {
         *why = code(GetLastError());
+
         return nullptr;
     }
 
@@ -348,11 +237,12 @@ std::unique_ptr<Disk::Source> WindowsDisk::open(const std::string& path, std::st
 
     GetFileInformationByHandleEx(file.get(), FileAttributeTagInfo, &tag, sizeof tag);
 
-    const bool leads = (info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) && IsReparseTagNameSurrogate(tag.ReparseTag);
-
+    const bool leads =
+        (info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) && IsReparseTagNameSurrogate(tag.ReparseTag);
     if (GetFileType(file.get()) != FILE_TYPE_DISK || (info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || leads)
     {
         *why = leads ? "link" : "special";
+
         return nullptr;
     }
 
@@ -377,13 +267,14 @@ std::unique_ptr<Disk::Sink> WindowsDisk::fill(const std::string& path, bool goOn
         DeleteFileW(wide(path).c_str());
     }
 
-    const HANDLE h = CreateFileW(wide(path).c_str(), keeps ? FILE_APPEND_DATA | SYNCHRONIZE : GENERIC_WRITE, 0, nullptr,
-                                 keeps ? OPEN_EXISTING : CREATE_NEW,
-                                 FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+    const HANDLE h =
+        CreateFileW(wide(path).c_str(), keeps ? FILE_APPEND_DATA | SYNCHRONIZE : GENERIC_WRITE, 0, nullptr,
+                    keeps ? OPEN_EXISTING : CREATE_NEW, FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
 
     if (h == INVALID_HANDLE_VALUE)
     {
         *why = code(GetLastError());
+
         return nullptr;
     }
 
@@ -410,9 +301,8 @@ std::string WindowsDisk::settle(const std::string& filled, const std::string& pa
     {
         const Opened file(CreateFileW(wide(filled).c_str(), FILE_WRITE_ATTRIBUTES, kShare, nullptr, OPEN_EXISTING,
                                       FILE_FLAG_OPEN_REPARSE_POINT, nullptr));
-        const std::uint64_t ticks = std::uint64_t(changed) * 10'000 + kEpoch;
+        const std::uint64_t ticks = std::uint64_t(changed) * 10'000 + WindowsSource::kEpoch;
         const FILETIME when{ DWORD(ticks), DWORD(ticks >> 32) };
-
         if (!file.ok() || !SetFileTime(file.get(), nullptr, nullptr, &when))
         {
             return code(GetLastError());
@@ -422,8 +312,8 @@ std::string WindowsDisk::settle(const std::string& filled, const std::string& pa
     // who may use it: as the one before, as the one it is a copy of, or as its folder says
     if (!exists && !like.empty())
     {
-        SetFileAttributesW(wide(filled).c_str(), GetFileAttributesW(wide(like).c_str()) &
-                                                     (FILE_ATTRIBUTE_READONLY | FILE_ATTRIBUTE_HIDDEN));
+        SetFileAttributesW(wide(filled).c_str(),
+                           GetFileAttributesW(wide(like).c_str()) & (FILE_ATTRIBUTE_READONLY | FILE_ATTRIBUTE_HIDDEN));
     }
 
     const bool done = exists ? ReplaceFileW(wide(path).c_str(), wide(filled).c_str(), nullptr,
@@ -456,7 +346,6 @@ std::string WindowsDisk::rename(const std::string& from, const std::string& to)
 std::string WindowsDisk::remove(const std::string& path)
 {
     Entry e;
-
     if (const std::string why = look(path, &e); !why.empty())
     {
         return why;
@@ -471,9 +360,28 @@ std::string WindowsDisk::remove(const std::string& path)
     }
 
     // of a junction this takes away the junction
-    const bool done = attributes & FILE_ATTRIBUTE_DIRECTORY ? RemoveDirectoryW(name.c_str()) : DeleteFileW(name.c_str());
+    const bool done =
+        attributes & FILE_ATTRIBUTE_DIRECTORY ? RemoveDirectoryW(name.c_str()) : DeleteFileW(name.c_str());
 
     return done ? "" : code(GetLastError());
+}
+
+std::string WindowsDisk::fitting(const std::string& name) const
+{
+    return Names::windowsPart(name) ? name : Names::tame(name);
+}
+
+// As a browser does it: Windows asks before such a program runs.
+void WindowsDisk::markForeign(const std::string& path)
+{
+    const Opened zone(CreateFileW((wide(path) + L":Zone.Identifier").c_str(), GENERIC_WRITE, kShare, nullptr,
+                                  CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr));
+    const std::string_view text = "[ZoneTransfer]\r\nZoneId=3\r\n";
+    DWORD n = 0;
+    if (zone.ok())
+    {
+        WriteFile(zone.get(), text.data(), DWORD(text.size()), &n, nullptr);
+    }
 }
 
 std::int64_t WindowsDisk::freeBytes(const std::string& path) const
@@ -494,26 +402,20 @@ std::vector<std::string> WindowsDisk::fixed() const
 {
     const std::string windows = variable(L"SystemRoot", "C:/Windows");
     const std::string drive = variable(L"SystemDrive", "C:");
-
-    return { windows,
-             windows + "/System32",
-             windows + "/System32/config",
-             windows + "/SysWOW64",
-             windows + "/WinSxS",
-             variable(L"ProgramFiles", "C:/Program Files"),
-             variable(L"ProgramFiles(x86)", "C:/Program Files (x86)"),
-             variable(L"ProgramData", "C:/ProgramData"),
-             drive + "/Users",
-             drive + "/Boot",
-             drive + "/bootmgr",
-             drive + "/System Volume Information" };
+    return
+    {
+        windows, windows + "/System32", windows + "/System32/config", windows + "/SysWOW64", windows + "/WinSxS",
+        variable(L"ProgramFiles", "C:/Program Files"), variable(L"ProgramFiles(x86)", "C:/Program Files (x86)"),
+        variable(L"ProgramData", "C:/ProgramData"), drive + "/Users", drive + "/Boot", drive + "/bootmgr",
+        drive + "/System Volume Information"
+    };
 }
 
 std::vector<Entry> WindowsDisk::roots() const
 {
     std::vector<Entry> out;
-    const DWORD drives = GetLogicalDrives();
 
+    const DWORD drives = GetLogicalDrives();
     for (int i = 0; i < 26; ++i)
     {
         const std::string path = std::string(1, char('A' + i)) + ":/";
@@ -533,6 +435,7 @@ std::vector<Entry> WindowsDisk::roots() const
                      : 0;
         e.name = path;
         e.kind = Entry::Kind::Volume;
+
         out.push_back(e);
     }
 

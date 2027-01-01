@@ -12,7 +12,7 @@ namespace updraft::fleet
 std::string SessionProof::text(std::string_view session, std::string_view viewerKey, std::string_view hostKey,
                                std::string_view machineId, Use use)
 {
-    static constexpr const char* kUses[] = { "desktop\n", "terminal\n", "manage\n" };
+    static constexpr const char* kUses[] = { "desktop\n", "terminal\n", "manage\n", "files\n" };
     std::string kUse = kUses[std::size_t(use)];
 
     for (const std::string_view part : { session, viewerKey, hostKey, machineId })

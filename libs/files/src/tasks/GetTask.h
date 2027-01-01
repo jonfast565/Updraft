@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        GetTask.h                                                                           |
+// | Description: Gives files of this machine to the other side, which says from where on it wants    |
+// |              them.                                                                               |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-31                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "../TreeWalk.h"
 #include "updraft/base/Sha256.h"
@@ -16,6 +23,7 @@ public:
     GetTask(Around around, Operation operation);
 
     Turn step() override;
+    void over() override;
 
 private:
     Turn count();

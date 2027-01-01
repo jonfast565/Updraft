@@ -22,7 +22,6 @@ Ids idsOf(const Disk& disk, const std::vector<std::string>& paths)
 
         // a link there is taken for what it leads to
         const Ids way = disk.look(path, &e).empty() ? disk.way(path) : Ids();
-
         if (!way.empty() && way.back().known())
         {
             ids.push_back(way.back());
@@ -165,6 +164,7 @@ std::vector<Entry> Reach::roots() const
         Entry e;
         e.name = folder;
         e.kind = Entry::Kind::Folder;
+
         out.push_back(e);
     }
 

@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Reach.h                                                                             |
+// | Description: What may be touched at all: the folders the machine's owner named, or everything,   |
+// |              and never what Updraft itself stands on (its keys, its settings, its records).      |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-31                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/files/Disk.h"
 #include "updraft/files/Export.h"

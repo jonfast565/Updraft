@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Operation.h                                                                         |
+// | Description: One thing to be done with files of a machine, whoever asked for it.                 |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-31                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
 #include "updraft/base/Time.h"
@@ -36,9 +42,10 @@ struct UPDRAFT_FILES_EXPORT Operation
 
     // the machine's own word, not the sender's
     std::uint64_t number = 0;
-    std::string by;      // a person's name
-    std::string account; // theirs
-    std::string command; // the approved command's id, "" = from a session
+    std::uint64_t other = 0; // the number the same one has at the other side
+    std::string by;          // a person's name
+    std::string account;     // theirs
+    std::string command;     // the approved command's id, "" = from a session
     base::TimePoint asked{};
 
     bool changes() const { return kind != Kind::Get; }

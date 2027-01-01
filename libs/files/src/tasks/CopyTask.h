@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        CopyTask.h                                                                          |
+// | Description: Copies or moves on this machine.                                                    |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-31                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "../Filling.h"
 #include "../TreeWalk.h"

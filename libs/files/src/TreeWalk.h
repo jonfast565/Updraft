@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        TreeWalk.h                                                                          |
+// | Description: Everything an operation is about: the named files, and folders with all that is in  |
+// |              them, a folder before what is in it.                                                |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-31                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/files/Disk.h"
 #include "updraft/files/Item.h"

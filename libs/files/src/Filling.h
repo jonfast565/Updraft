@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Filling.h                                                                           |
+// | Description: A file that arrives: it is filled under a name of its own beside its place and gets |
+// |              its real one when all of it is there and right.                                     |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-31                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Sha256.h"
 #include "updraft/files/Disk.h"

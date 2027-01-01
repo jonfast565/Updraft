@@ -2,10 +2,11 @@
 // | File:        Place.h                                                                             |
 // | Description: A name in an open folder: where a file operation happens.                           |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Export.h"
+
 #include <string>
 #include <vector>
 

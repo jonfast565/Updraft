@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Task.h                                                                              |
+// | Description: An operation being done, in small steps: between two of them it can be paused,      |
+// |              stopped or left for another one.                                                    |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-31                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/files/Courier.h"
 #include "updraft/files/Disk.h"
@@ -30,8 +37,9 @@ public:
     {
         Disk& disk;
         const Reach& reach;
-        Courier* courier = nullptr;
+        std::shared_ptr<Courier> courier = {};
         std::uint64_t most = 0; // bytes in one operation, 0 = any
+        bool foreign = false;   // what comes gets names that fit here, and a mark that says where it is from
     };
 
     virtual ~Task() = default;
@@ -41,7 +49,7 @@ public:
     // `again`: it was begun before, and what is there of it counts.
     static std::unique_ptr<Task> make(Around around, Operation operation, bool again);
 
-    virtual Turn step() = 0;
+    Turn run(); // one step
 
     virtual void drop() {} // it is not wanted any more: nothing half done stays
 
@@ -52,8 +60,12 @@ public:
     const std::string& detail() const { return m_detail; } // which file the code is about
 
 protected:
+    virtual Turn step() = 0;
+
+    virtual void over() {} // it ended, by itself
+
     Task(Around around, Operation operation)
-        : m_around(around),
+        : m_around(std::move(around)),
           m_op(std::move(operation))
     {}
 

@@ -97,8 +97,8 @@ bool Names::windowsPart(std::string_view name)
         stem.pop_back();
     }
 
-    const bool port = stem.size() == 4 && (stem.starts_with("com") || stem.starts_with("lpt")) && stem[3] >= '0' &&
-                      stem[3] <= '9';
+    const bool port =
+        stem.size() == 4 && (stem.starts_with("com") || stem.starts_with("lpt")) && stem[3] >= '0' && stem[3] <= '9';
 
     return !port && std::ranges::find(kDevices, stem) == kDevices.end();
 }

@@ -3,6 +3,7 @@
 #include "updraft/files/Names.h"
 
 #include <array>
+#include <set>
 
 namespace updraft::files
 {
@@ -41,18 +42,24 @@ std::string Operation::pathsProblem() const
         return "it names no file, or more than " + std::to_string(kPaths);
     }
 
+    std::set<std::string> names;
     for (const std::string& path : paths)
     {
         const bool good = kind == Kind::Send ? Names::part(path) : Names::absolute(path);
-
         if (!good)
         {
             return "this is no path: " + path.substr(0, 100);
         }
 
-        if (kind != Kind::Send && kind != Kind::Get && Names::folderOf(path).empty())
+        if (kind != Kind::Send && Names::folderOf(path).empty())
         {
-            return "a whole volume can't be copied, renamed or deleted";
+            return "a whole volume can't be moved, copied or deleted";
+        }
+
+        // they arrive beside each other
+        if (kind != Kind::Delete && !names.insert(Names::last(path)).second)
+        {
+            return "two of them have the same name";
         }
     }
 
@@ -67,7 +74,6 @@ std::string Operation::problem() const
     }
 
     const bool one = kind == Kind::Rename || kind == Kind::MakeFolder;
-
     if (one && paths.size() != 1)
     {
         return "only one at a time can be made or renamed";
@@ -120,6 +126,7 @@ std::optional<Operation> Operation::read(const Json& json, std::string* why)
     const auto refuse = [why](const std::string& text)
     {
         *why = text;
+
         return std::nullopt;
     };
 

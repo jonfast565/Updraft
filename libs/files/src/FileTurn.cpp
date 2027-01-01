@@ -50,7 +50,7 @@ void FileTurn::work()
         m_task = Task::make(m_around(m_op), m_op, m_again);
     }
 
-    m_turn = m_task->step();
+    m_turn = m_task->run();
 }
 
 bool FileTurn::settle(FileBook* book)

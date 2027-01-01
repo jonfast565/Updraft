@@ -33,17 +33,22 @@ private:
         out.kind = kind;
         out.paths = std::move(paths);
         out.to = to;
+
         return out;
     }
 
     static FileQueue::Options options(Ground& g, Courier* courier = nullptr, int atOnce = 4)
     {
-        return { g.at("queue.json"), atOnce,
-                 [&g, courier](const Operation&)
-                 {
-                     return g.around(courier);
-                 },
-                 [] {} };
+        return
+        {
+            g.at("queue.json"),
+            atOnce,
+            [&g, courier](const Operation&)
+            {
+                return g.around(courier);
+            },
+            [] {}
+        };
     }
 
     static State state(const FileQueue& q, std::uint64_t number)
@@ -66,10 +71,10 @@ void TstFileQueue::theSamePathWaits()
 {
     FileBook book;
     const auto a = book.add(op(Kind::Copy, { "/x/a" }, "/to"), m_now);
-    const auto b = book.add(op(Kind::Get, { "/x" }), m_now);          // both only read /x
-    const auto c = book.add(op(Kind::Delete, { "/X" }), m_now);       // what the first two read
-    const auto d = book.add(op(Kind::Get, { "/to/a/deep" }), m_now);  // what the first one writes
-    const auto e = book.add(op(Kind::Delete, { "/to2" }), m_now);     // has nothing to do with them
+    const auto b = book.add(op(Kind::Get, { "/x" }), m_now);         // both only read /x
+    const auto c = book.add(op(Kind::Delete, { "/X" }), m_now);      // what the first two read
+    const auto d = book.add(op(Kind::Get, { "/to/a/deep" }), m_now); // what the first one writes
+    const auto e = book.add(op(Kind::Delete, { "/to2" }), m_now);    // has nothing to do with them
     const auto f = book.add(op(Kind::Rename, { "/y/o" }, "p"), m_now);
     const auto g = book.add(op(Kind::MakeFolder, { "/y/p/q" }), m_now);
 
@@ -126,6 +131,7 @@ void TstFileQueue::isKeptAndReadAgain()
     Operation send = op(Kind::Send, { "a" }, "/to");
     send.by = "Anna";
     send.account = "anna";
+
     book.add(send, m_now);
     book.add(op(Kind::Delete, { "/to/a" }), m_now);
     book.next(false, m_now);
@@ -134,9 +140,11 @@ void TstFileQueue::isKeptAndReadAgain()
     p.counted = true;
     p.bytes = 5;
     p.half = "/to/.x.part";
+
     book.progress(1, p, m_now);
 
     FileBook again;
+
     REQUIRE(again.load(book.toJson(), m_now));
     REQUIRE(again.rows().size() == 2);
     CHECK(again.rows()[0].state == State::Waiting);
@@ -146,8 +154,7 @@ void TstFileQueue::isKeptAndReadAgain()
     CHECK(again.rows()[1].waitsFor == 1);
     CHECK(again.add(op(Kind::Get, { "/b" }), m_now) == 3);
 
-    for (const char* bad :
-         { R"({"last":1,"operations":[{}]})", R"({"last":0,"operations":[{"number":1}]})" })
+    for (const char* bad : { R"({"last":1,"operations":[{}]})", R"({"last":0,"operations":[{"number":1}]})" })
     {
         CHECK_FALSE(again.load(*base::Json::parse(bad), m_now));
     }
@@ -165,7 +172,9 @@ void TstFileQueue::tooManyAreRefused()
     }
 
     CHECK(book.add(op(Kind::Delete, { "/g" }), m_now) == 0);
+
     std::string half;
+
     book.remove(5, m_now, &half);
     CHECK(book.add(op(Kind::Delete, { "/g" }), m_now) != 0);
     CHECK_FALSE(book.find(5));
@@ -174,6 +183,7 @@ void TstFileQueue::tooManyAreRefused()
 void TstFileQueue::hundredsAtOnce()
 {
     Ground g;
+
     g.folder("to");
 
     for (int i = 0; i < 200; ++i)
@@ -220,12 +230,26 @@ void TstFileQueue::aSmallOneDoesNotWait()
 void TstFileQueue::removedWhileItRuns()
 {
     Ground g;
+
     g.folder("to");
+
     Pipe pipe;
-    pipe.stand.items = { { "a", false, 1000, 0 } };
+
+    pipe.stand.items =
+    {
+        {
+            "a",
+            false,
+            1000,
+            0
+        }
+    };
+
     pipe.stand.offered = true;
+
     FileQueue q(*g.disk, options(g, &pipe));
     const auto n = q.add(op(Kind::Send, { "a" }, g.at("to")));
+
     const auto asked = [&]
     {
         const std::lock_guard lock(pipe.lock);
@@ -242,6 +266,7 @@ void TstFileQueue::removedWhileItRuns()
     CHECK(g.count("to") == 0);
 
     const auto m = q.add(op(Kind::Send, { "a" }, g.at("to")));
+
     UPDRAFT_TRY(state(q, m) == State::Running, 5000);
     REQUIRE(q.remove(m));
     UPDRAFT_TRY(state(q, m) == State::Removed, 5000);
@@ -252,12 +277,24 @@ void TstFileQueue::survivesARestart()
 {
     Ground g;
     Pipe pipe;
-    pipe.stand.items = { { "a", false, 6, 0 } };
+
+    pipe.stand.items =
+    {
+        {
+            "a",
+            false,
+            6,
+            0
+        }
+    };
+
     pipe.stand.offered = true;
+
     std::uint64_t n = 0;
 
     {
         FileQueue q(*g.disk, options(g, &pipe));
+
         n = q.add(op(Kind::Send, { "a" }, g.root));
         UPDRAFT_TRY(
             [&]
@@ -279,6 +316,7 @@ void TstFileQueue::survivesARestart()
     }
 
     FileQueue q(*g.disk, options(g, &pipe));
+
     UPDRAFT_TRY(
         [&]
         {
@@ -305,9 +343,19 @@ void TstFileQueue::waitsForWhoLeft()
     std::atomic<Pipe*> there{ nullptr };
     Pipe pipe;
     pipe.stand.offered = true;
-    pipe.stand.items = { { "a", true, 0, 0 } };
+
+    pipe.stand.items =
+    {
+        {
+            "a",
+            true,
+            0,
+            0
+        }
+    };
 
     FileQueue::Options o = options(g);
+
     o.around = [&](const Operation&)
     {
         return g.around(there.load());

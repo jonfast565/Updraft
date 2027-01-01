@@ -3,7 +3,7 @@
 // | Description: The relay without a WebSocket: one request brings messages (events, or held until   |
 // |              there are some), another one takes them there.                                      |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/io/EventLoop.h"
@@ -115,6 +115,7 @@ private:
     bool m_open = false;
     bool m_over = false;
     bool m_ackDue = false;
+    bool m_carried = false; // the request that is out has messages
     bool m_bye = false;
     std::shared_ptr<int> m_alive = std::make_shared<int>(0);
 };

@@ -4,7 +4,7 @@
 // |              with: what the session is for, which one it is, both one-time keys, and which       |
 // |              machine this is.                                                                    |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2026-12-31                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet/Export.h"
@@ -24,7 +24,8 @@ struct UPDRAFT_FLEET_EXPORT SessionProof
     {
         Desktop,
         Terminal,
-        Manage
+        Manage,
+        Files
     };
     static std::string text(std::string_view session, std::string_view viewerKey, std::string_view hostKey,
                             std::string_view machineId, Use use = Use::Desktop);

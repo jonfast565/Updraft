@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        FileBook.h                                                                          |
+// | Description: The file operations of a machine in their order: which one may begin, which one     |
+// |              waits for which, and what became of them.                                           |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-31                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
 #include "updraft/base/Time.h"
@@ -48,6 +55,7 @@ public:
         std::uint64_t speed = 0;    // bytes a second
         base::TimePoint changed{};  // when it got this state
         std::uint64_t revision = 0;
+        base::TimePoint told{}; // when the progress was last taken for news
         bool begun = false;
 
         bool over() const { return state >= State::Done; }

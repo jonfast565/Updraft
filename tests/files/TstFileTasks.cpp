@@ -42,6 +42,7 @@ private:
     {
         Turn a = Turn::More;
         Turn b = Turn::More;
+
         const auto open = [](Turn t)
         {
             return t == Turn::More || t == Turn::Later;
@@ -49,13 +50,13 @@ private:
 
         for (int i = 0; i < 100'000 && open(b); ++i)
         {
-            a = open(a) ? get.step() : a;
-            b = send.step();
+            a = open(a) ? get.run() : a;
+            b = send.run();
         }
 
         for (int i = 0; i < 100 && a == Turn::Later; ++i)
         {
-            a = get.step();
+            a = get.run();
         }
 
         return { a, b };
@@ -101,6 +102,7 @@ void TstFileTasks::namesArePlain()
 void TstFileTasks::anOperationSaysWhatIsWrong()
 {
     std::string why;
+
     const auto read = [&](const char* text)
     {
         return Operation::read(*base::Json::parse(text), &why).has_value();
@@ -124,12 +126,14 @@ void TstFileTasks::anOperationSaysWhatIsWrong()
     op.paths = { "/a", "/b" };
     op.to = "/c";
     op.replace = true;
+
     CHECK(Operation::read(op.toJson(), &why)->toJson() == op.toJson());
 }
 
 void TstFileTasks::ownFoldersAreNeverReached()
 {
     Ground g;
+
     g.file("state/key", "secret");
     g.file("other/a", "1");
     g.limit({}, { g.at("state") });
@@ -149,6 +153,7 @@ void TstFileTasks::ownFoldersAreNeverReached()
     all.kind = Kind::Copy;
     all.paths = { g.root };
     all.to = g.dir.path() + "/other";
+
     CHECK(g.run(all) == "own");
     CHECK_FALSE(g.has("other/" + Names::last(g.root)));
 
@@ -160,7 +165,9 @@ void TstFileTasks::ownFoldersAreNeverReached()
 #ifndef _WIN32
     // another name for it
     REQUIRE(::symlink(g.at("state").c_str(), g.at("other/way").c_str()) == 0);
+
     std::vector<Entry> entries;
+
     CHECK(g.disk->list(g.at("other/way"), &entries) == "link");
     CHECK_FALSE(g.run(g.op(Kind::Get, { "other/way/key" })).empty());
 #endif
@@ -169,6 +176,7 @@ void TstFileTasks::ownFoldersAreNeverReached()
 void TstFileTasks::onlyListedFolders()
 {
     Ground g;
+
     g.file("open/a", "1");
     g.file("closed/b", "2");
     g.limit({ g.at("open") });
@@ -200,6 +208,7 @@ void TstFileTasks::whatTheSystemStandsOnStays()
     }
 
     const auto roots = g.reach->roots();
+
     REQUIRE_FALSE(roots.empty());
 
     for (const Entry& e : roots)
@@ -214,6 +223,7 @@ void TstFileTasks::linksAreShownAndNotFollowed()
     UPDRAFT_SKIP("links need a right on Windows");
 #else
     Ground g;
+
     g.file("a/one", "1");
     g.file("out/secret", "2");
     REQUIRE(::symlink(g.at("out").c_str(), g.at("a/way").c_str()) == 0);
@@ -221,11 +231,13 @@ void TstFileTasks::linksAreShownAndNotFollowed()
     REQUIRE(::mkfifo(g.at("a/pipe").c_str(), 0600) == 0);
 
     Entry e;
+
     REQUIRE(g.disk->look(g.at("a/way"), &e).empty());
     CHECK(e.kind == Entry::Kind::Link);
     CHECK(e.target == g.at("out"));
 
     std::string why;
+
     CHECK_FALSE(g.disk->open(g.at("a/file"), &why));
     CHECK(why == "link");
     CHECK_FALSE(g.disk->open(g.at("a/way/secret"), &why));
@@ -254,6 +266,7 @@ void TstFileTasks::copiesAndMoves()
 {
     Ground g;
     const std::string large(3'500'000, 'x');
+
     g.file("from/a.bin", large);
     g.file("from/deep/b", "b");
     g.file("from/empty", "");
@@ -271,6 +284,7 @@ void TstFileTasks::copiesAndMoves()
 
     Entry before;
     Entry after;
+
     g.disk->look(g.at("from/a.bin"), &before);
     g.disk->look(g.at("to/from/a.bin"), &after);
     CHECK(before.changed == after.changed);
@@ -293,6 +307,7 @@ void TstFileTasks::copiesAndMoves()
 void TstFileTasks::nothingIsReplacedUnasked()
 {
     Ground g;
+
     g.file("from/a", "new");
     g.file("from/b", "b");
     g.file("to/a", "old");
@@ -314,6 +329,7 @@ void TstFileTasks::nothingIsReplacedUnasked()
 void TstFileTasks::deletesOnlyWhatItMay()
 {
     Ground g;
+
     g.file("a/b/c/d", "1");
     g.file("a/keys/k", "2");
     g.file("keep", "3");
@@ -330,6 +346,7 @@ void TstFileTasks::deletesOnlyWhatItMay()
 void TstFileTasks::makesAndRenames()
 {
     Ground g;
+
     CHECK(g.run(g.op(Kind::MakeFolder, { "new" })).empty());
     CHECK(g.run(g.op(Kind::MakeFolder, { "new" })) == "exists");
     g.file("new/a", "1");
@@ -353,6 +370,7 @@ void TstFileTasks::travels()
     Ground g;
     Pipe pipe;
     const std::string large(1'000'003, 'y');
+
     g.file("from/a", large);
     g.file("from/d/b", "b");
     g.file("from/none", "");
@@ -427,6 +445,7 @@ void TstFileTasks::aWrongHashLeavesNothing()
     Ground g;
     Pipe pipe;
     pipe.spoil = true;
+
     g.file("a", "text");
     g.file("to/a", "old");
 
@@ -442,9 +461,11 @@ void TstFileTasks::aWrongHashLeavesNothing()
 void TstFileTasks::onlyWhatWasAnnouncedArrives()
 {
     Ground g;
+
     g.folder("to");
 
-    const std::vector<std::vector<Item>> lies{
+    const std::vector<std::vector<Item>> lies
+    {
         { { "b", false, 1, 0 } },
         { { "a/../../b", false, 1, 0 } },
         { { "a/b", false, 1, 0 } },
@@ -461,27 +482,37 @@ void TstFileTasks::onlyWhatWasAnnouncedArrives()
 
         auto send = Task::make(g.around(&pipe), g.op(Kind::Send, { "a" }, g.at("to")), false);
 
-        CHECK(send->step() == Turn::Done);
+        CHECK(send->run() == Turn::Done);
         CHECK(send->code() == "protocol");
         CHECK(g.count("to") == 0);
     }
 
     // more than it said it would be
     Pipe pipe;
-    pipe.stand.items = { { "a", false, 1, 0 } };
+
+    pipe.stand.items =
+    {
+        {
+            "a",
+            false,
+            1,
+            0
+        }
+    };
+
     pipe.stand.offered = true;
 
     auto send = Task::make(g.around(&pipe), g.op(Kind::Send, { "a" }, g.at("to")), false);
-    REQUIRE(send->step() == Turn::More);
-    REQUIRE(send->step() == Turn::More);
+
+    REQUIRE(send->run() == Turn::More);
+    REQUIRE(send->run() == Turn::More);
     pipe.stand.asked = false;
     pipe.stand.pieces.push_back({ 0, "12345", true, {}, {} });
 
     Turn t = Turn::More;
-
     while (t == Turn::More)
     {
-        t = send->step();
+        t = send->run();
     }
 
     CHECK(send->code() == "protocol");
@@ -491,22 +522,35 @@ void TstFileTasks::onlyWhatWasAnnouncedArrives()
 void TstFileTasks::limitsOfSize()
 {
     Ground g;
+
     g.file("a", "12345");
     g.folder("to");
 
     auto copy = Task::make(g.around(nullptr, 4), g.op(Kind::Copy, { "a" }, g.at("to")), false);
 
-    while (copy->step() != Turn::Done)
+    while (copy->run() != Turn::Done)
     {
     }
 
     CHECK(copy->code() == "size");
 
     Pipe pipe;
-    pipe.stand.items = { { "a", false, std::uint64_t(1) << 60, 0 } };
+
+    pipe.stand.items =
+    {
+        {
+            "a",
+            false,
+            std::uint64_t(1) << 60,
+            0
+        }
+    };
+
     pipe.stand.offered = true;
+
     auto send = Task::make(g.around(&pipe), g.op(Kind::Send, { "a" }, g.at("to")), false);
-    CHECK(send->step() == Turn::Done);
+
+    CHECK(send->run() == Turn::Done);
     CHECK(send->code() == "disk");
 }
 
@@ -516,6 +560,7 @@ void TstFileTasks::permissionsStay()
     UPDRAFT_SKIP("Windows keeps them by replacing the file");
 #else
     Ground g;
+
     const auto mode = [&](const std::string& name)
     {
         struct stat st{};
@@ -538,6 +583,7 @@ void TstFileTasks::permissionsStay()
     Pipe pipe;
     auto get = Task::make(g.around(&pipe), g.op(Kind::Get, { "run" }), false);
     auto send = Task::make(g.around(&pipe), g.op(Kind::Send, { "run" }, g.root + "/new"), false);
+
     g.folder("new");
     CHECK(both(*get, *send).second == Turn::Done);
     CHECK(mode("new/run") == 0644);

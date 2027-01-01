@@ -41,6 +41,7 @@ bool Filling::recall(std::string* why)
     if (!m_before->read(m_recalled, Piece::kMost, &bytes) || bytes.empty())
     {
         *why = "failed";
+
         return false;
     }
 

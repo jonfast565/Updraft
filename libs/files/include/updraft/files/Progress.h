@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Progress.h                                                                          |
+// | Description: How far an operation is.                                                            |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-31                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include <cstdint>
 #include <string>
@@ -16,6 +22,8 @@ struct Progress
     std::uint64_t left = 0; // links and the like, which are left out
     std::string now;        // the file it is at
     std::string half;       // what is half filled there, under a name of its own
+
+    bool operator==(const Progress&) const = default;
 };
 
 } // namespace updraft::files

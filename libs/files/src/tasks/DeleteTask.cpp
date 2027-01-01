@@ -4,7 +4,7 @@ namespace updraft::files
 {
 
 DeleteTask::DeleteTask(Around around, Operation operation)
-    : Task(around, std::move(operation)),
+    : Task(std::move(around), std::move(operation)),
       m_walk(m_around.disk, m_around.reach, m_op.paths, Reach::Use::Uproot, kMost)
 {}
 
@@ -37,7 +37,6 @@ Task::Turn DeleteTask::step()
         m_progress.now = one.path;
 
         const std::string why = m_around.disk.remove(one.path);
-
         if (why.empty() || why == "gone")
         {
             ++m_progress.items;

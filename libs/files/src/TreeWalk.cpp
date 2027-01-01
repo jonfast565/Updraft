@@ -51,6 +51,7 @@ bool TreeWalk::take(const Entry& e, const std::string& path, const std::string& 
     found.item = { item, folder, e.kind == Entry::Kind::File ? e.size : 0, e.changed };
     found.path = path;
     found.kind = e.kind;
+
     m_bytes += found.item.size;
     m_found.push_back(std::move(found));
 

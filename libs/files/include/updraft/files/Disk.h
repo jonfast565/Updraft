@@ -1,3 +1,9 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Disk.h                                                                              |
+// | Description: The disks of this computer, with a class for each kind of system.                   |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-31                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/files/Entry.h"
 #include "updraft/files/Export.h"
@@ -42,7 +48,9 @@ public:
     Disk& operator=(const Disk&) = delete;
     virtual ~Disk() = default;
 
-    static std::unique_ptr<Disk> here(); // this computer's
+    // This computer's. `forOthers`: somebody elsewhere asks, so no link is followed but the system's own. Else it is
+    // for whoever this program is run by, with their own links.
+    static std::unique_ptr<Disk> here(bool forOthers = true);
 
     virtual std::vector<Entry> roots() const = 0; // the volumes: an Entry's name is the whole path
     virtual std::string list(const std::string& folder, std::vector<Entry>* out) const = 0;
@@ -55,16 +63,20 @@ public:
     virtual std::unique_ptr<Sink> fill(const std::string& path, bool goOn, std::string* why) = 0;
     // Gives a file that was filled its name. One that is there is replaced only when `replace`: its owner and its
     // permissions stay. A new one gets those of `like`, and without one nobody gets the right to run it.
-    virtual std::string settle(const std::string& filled, const std::string& path, bool replace,
-                               std::int64_t changed, const std::string& like = {}) = 0;
+    virtual std::string settle(const std::string& filled, const std::string& path, bool replace, std::int64_t changed,
+                               const std::string& like = {}) = 0;
     virtual std::string makeFolder(const std::string& path) = 0;
     virtual std::string rename(const std::string& from, const std::string& to) = 0; // never over anything
-    virtual std::string remove(const std::string& path) = 0; // a file, a link itself, or an empty folder
+    virtual std::string remove(const std::string& path) = 0;           // a file, a link itself, or an empty folder
     virtual std::int64_t freeBytes(const std::string& path) const = 0; // -1: not known
 
     virtual std::uint64_t reserve() const { return std::uint64_t(1) << 30; } // bytes that stay free
 
     virtual bool sameLetters() const { return false; } // "A" and "a" are one name here
+
+    virtual std::string fitting(const std::string& name) const { return name; } // as a file can be called here
+
+    virtual void markForeign(const std::string& path) { (void)path; } // it came from another computer: the system asks
 
     // Folders the system stands on: what is in them can go, they themselves can't.
     virtual std::vector<std::string> fixed() const = 0;

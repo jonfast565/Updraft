@@ -1,3 +1,10 @@
+// +--------------------------------------------------------------------------------------------------+
+// | File:        Ground.h                                                                            |
+// | Description: A folder on this computer's disk with files in it, and what it takes to work on     |
+// |              them.                                                                               |
+// | Author:      Jonathan Fast                                                                       |
+// | Modified:    2026-12-31                                                                          |
+// +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "support/TempDir.h"
 #include "updraft/base/Fs.h"
@@ -59,7 +66,9 @@ public:
 
     updraft::files::Task::Around around(updraft::files::Courier* courier = nullptr, std::uint64_t most = 0)
     {
-        return { *disk, *reach, courier, most };
+        const auto l1 = [](const auto*) {};
+
+        return { *disk, *reach, std::shared_ptr<updraft::files::Courier>(courier, l1), most };
     }
 
     // Does it to its end, and says how that was.
@@ -68,7 +77,7 @@ public:
         op.number = ++number;
         last = updraft::files::Task::make(around(), std::move(op), again);
 
-        while (last->step() != updraft::files::Task::Turn::Done)
+        while (last->run() != updraft::files::Task::Turn::Done)
         {
         }
 
