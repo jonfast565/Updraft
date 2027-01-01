@@ -5,7 +5,9 @@
 #include "updraft/files/Listed.h"
 #include "updraft/model/KeyFingerprint.h"
 
+#include <algorithm>
 #include <filesystem>
+#include <functional>
 
 using base::Fs;
 using base::Json;
@@ -185,6 +187,63 @@ public:
         UPDRAFT_COMPARE(rig.text("b.txt"), std::string("(none)"));
     }
 
+    // Whoever has taken the server can change what lies on it. None of that gets onto a disk, not even a part.
+    void aServerThatChangesFilesGetsNowhere()
+    {
+        const test::TempDir place;
+        FileJobRig rig(place);
+        auto engine = started(rig);
+        const std::string large = text(3 * 1024 * 1024 + 17);
+
+        const auto arrivesAfter = [&](const std::function<void(std::string&, const std::string&)>& lie)
+        {
+            const auto job = rig.sending({ { "large.bin", large } }, rig.folder);
+            const auto other = rig.sending({ { "large.bin", large } }, rig.folder);
+            const std::string file = rig.shelf + "/" + job.parcel;
+            std::string bytes = Fs::readFile(file, 1 << 26).value_or("");
+
+            REQUIRE(bytes.size() == job.size);
+            lie(bytes, Fs::readFile(rig.shelf + "/" + other.parcel, 1 << 26).value_or(""));
+            REQUIRE(Fs::writeFileAtomic(file, bytes));
+
+            const std::string id = rig.order(job);
+
+            REQUIRE(rig.over(*engine, id));
+            return rig.outcome(id);
+        };
+
+        const auto flipped = [](std::string& bytes, const std::string&)
+        {
+            bytes[bytes.size() / 2] = char(bytes[bytes.size() / 2] ^ 1);
+        };
+
+        const auto exchanged = [](std::string& bytes, const std::string&)
+        {
+            constexpr std::size_t kOne = files::Parcel::kLocked;
+
+            std::swap_ranges(bytes.begin(), bytes.begin() + kOne, bytes.begin() + kOne);
+        };
+
+        const auto anothers = [](std::string& bytes, const std::string& other)
+        {
+            bytes = other;
+        };
+
+        for (const auto& lie :
+             std::vector<std::function<void(std::string&, const std::string&)>>{ flipped, exchanged, anothers })
+        {
+            const std::string outcome = arrivesAfter(lie);
+
+            CHECK_MESSAGE(outcome.starts_with("failed/"), outcome);
+            CHECK(std::filesystem::is_empty(Fs::path(rig.folder)));
+        }
+
+        const auto truth = [](std::string&, const std::string&) {};
+
+        UPDRAFT_COMPARE(arrivesAfter(truth), std::string("applied/"));
+        REQUIRE(rig.text("large.bin") == large);
+    }
+
     // The same as a person does it in a terminal.
     void updraftctlSendsAndGets()
     {
@@ -295,4 +354,5 @@ UPDRAFT_CASE(TstFileJobs, filesComeBack)
 UPDRAFT_CASE(TstFileJobs, whatNeedsNoFilesIsDoneHere)
 UPDRAFT_CASE(TstFileJobs, theOwnerDecides)
 UPDRAFT_CASE(TstFileJobs, aJobOutlivesARestart)
+UPDRAFT_CASE(TstFileJobs, aServerThatChangesFilesGetsNowhere)
 UPDRAFT_CASE(TstFileJobs, updraftctlSendsAndGets)

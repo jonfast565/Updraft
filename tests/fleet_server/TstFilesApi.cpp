@@ -12,6 +12,7 @@
 #include "updraft/sealed_script/ScriptSealer.h"
 
 #include <filesystem>
+#include <future>
 
 using namespace updraft;
 using base::Crypto;
@@ -62,6 +63,72 @@ public:
         UPDRAFT_COMPARE(machine("/v1/files/" + c.id + "/begin", {}).status, 404); // nothing comes back of this one
     }
 
+    // One parcel for fifty machines, which all come at the same time, and a fifty-first that it isn't for.
+    void fiftyFetchAtOnce()
+    {
+        start();
+
+        const std::string body = bytes(20 * Parcel::kLocked + 77);
+        std::vector<std::string> all;
+
+        for (int i = 0; i < 51; ++i)
+        {
+            all.push_back(Crypto::sha256Hex("machine " + std::to_string(i)).substr(0, 32));
+        }
+
+        REQUIRE(begin(body.size()).status == 200);
+        UPDRAFT_COMPARE(put(0, body.substr(0, 7 * Parcel::kLocked)), std::string("200 7"));
+        UPDRAFT_COMPARE(put(7, body.substr(7 * Parcel::kLocked, 7 * Parcel::kLocked)), std::string("200 14"));
+        UPDRAFT_COMPARE(put(14, body.substr(14 * Parcel::kLocked)), std::string("200 21"));
+
+        const fleet::Command c = command(Kind::Send, body.size(), { all.begin(), all.end() - 1 });
+        const auto sent = push(c);
+
+        REQUIRE_MESSAGE(sent.status == 200, sent.text);
+
+        const auto fetched = [&](const std::string& machine)
+        {
+            std::string got;
+
+            for (int chunk = 0; chunk < 21; chunk += 7)
+            {
+                io::HttpRequest request;
+
+                request.method = "POST";
+                request.url = s->base() + "/v1/files/" + c.id + "/get/" + std::to_string(chunk) + "/7";
+
+                request.setHeader("Authorization",
+                                  test::TestMachines::authorizationOf(machine, request.method, request.url, {}));
+
+                const auto answer = test::Fetch::run(std::move(request), 60'000);
+
+                got += answer.status == 200 ? answer.body : "(" + std::to_string(answer.status) + ")";
+            }
+
+            return got;
+        };
+
+        std::vector<std::future<std::string>> running;
+
+        for (const std::string& machine : all)
+        {
+            running.push_back(std::async(std::launch::async, fetched, machine));
+        }
+
+        int whole = 0;
+
+        for (std::size_t i = 0; i + 1 < running.size(); ++i)
+        {
+            const std::string got = running[i].get();
+
+            whole += got == body ? 1 : 0;
+            CHECK_MESSAGE(got == body, got.substr(0, 40));
+        }
+
+        UPDRAFT_COMPARE(whole, 50);
+        UPDRAFT_COMPARE(running.back().get(), std::string("(404)(404)(404)"));
+    }
+
     void anotherMachineGetsNothing()
     {
         start();
@@ -71,7 +138,7 @@ public:
         REQUIRE(begin(body.size()).status == 200);
         UPDRAFT_COMPARE(put(0, body), std::string("200 1"));
 
-        const fleet::Command c = command(Kind::Send, body.size(), std::string(32, 'a'));
+        const fleet::Command c = command(Kind::Send, body.size(), { std::string(32, 'a') });
 
         REQUIRE(push(c).status == 200);
         UPDRAFT_COMPARE(machine("/v1/files/" + c.id + "/get/0/1", {}).status, 404);
@@ -241,7 +308,7 @@ private:
         return test::Fetch::run("POST", s->base() + path, {}, body);
     }
 
-    fleet::Command command(Kind kind, std::size_t size, const std::string& to = kMachine)
+    fleet::Command command(Kind kind, std::size_t size, const std::vector<std::string>& to = { kMachine })
     {
         fleet::FileJob job;
 
@@ -259,15 +326,22 @@ private:
 
         fleet::CommandTarget target;
 
-        target.machines = { to };
+        target.machines = to;
 
         auto built = fleet::CommandBuilder::buildFileJob(job, target, Time::now(), serial, 60);
 
         REQUIRE_MESSAGE(built.command, built.error);
         serial = built.command->serial;
         built.command->account = by.id();
-        built = sealed_script::ScriptSealer::seal(*built.command, { { to, Crypto::generateKeyPair().publicKey } }, {},
-                                                  by.pair.secretKey);
+
+        std::vector<sealed_script::ScriptSealer::Machine> readers;
+
+        for (const std::string& machine : to)
+        {
+            readers.push_back({ machine, Crypto::generateKeyPair().publicKey });
+        }
+
+        built = sealed_script::ScriptSealer::seal(*built.command, readers, {}, by.pair.secretKey);
         REQUIRE_MESSAGE(built.command, built.error);
         return *built.command;
     }
@@ -287,6 +361,7 @@ private:
 };
 
 UPDRAFT_CASE(TstFilesApi, aParcelGoesToTheMachine)
+UPDRAFT_CASE(TstFilesApi, fiftyFetchAtOnce)
 UPDRAFT_CASE(TstFilesApi, anotherMachineGetsNothing)
 UPDRAFT_CASE(TstFilesApi, machinesLeaveTheirs)
 UPDRAFT_CASE(TstFilesApi, thereIsALimit)
