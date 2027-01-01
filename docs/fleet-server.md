@@ -30,6 +30,7 @@ Each can also be in the file that `--config server.json` names, with `_` in plac
 | `--approve-as`, `--approval-keys` | approves everyday work for signed-in admins: [central-control.md](central-control.md#the-servers-approver) |
 | `--automate-as`, `--automate-keys` | [commands without a person](central-control.md#automation) |
 | `--desk`, `--desk-port`, `--desk-url` | passes on [screens](desktop.md#turning-it-on) and [terminals](terminal.md) |
+| `--files-dir FOLDER`, `--files-limit GIB` | keeps encrypted [files](files.md) on their way to and from machines, up to 20 GiB |
 | `--mcp`, `--mcp-sign-in` | lets [AI clients](mcp.md) in |
 | `--keep-…`, `--max-output-mib` | [how long things are kept](#what-it-keeps) |
 | `--webhook`, `--webhook-secret-file`, `--syslog` | [sends its record on](#sending-the-record-on) |

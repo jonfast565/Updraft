@@ -90,6 +90,7 @@ base                                        text, versions, JSON, files, process
 | `agent` | puts them together, and answers windows and the server |
 | `os_packages`, `vm_hosts` | package managers and hypervisors, a class for each |
 | `boot_net`, `boot_helper` | the boot server's network, and root's part of it |
+| `files`, `file_session`, `file_post` | operations with files and what may be touched; the live session; encrypted files by way of the server |
 | `session`, `terminal`, `manage`, `desk`, `desk_net`, `desk_helper` | live sessions: what they share, and one library for each kind |
 | `client` | what the agent's window knows of it |
 | `legacy` | the clients for old systems |

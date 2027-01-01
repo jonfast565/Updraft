@@ -18,6 +18,8 @@ A machine takes commands once `report.commands` is on. They come with the answer
 | `packages` | system packages, and the system's own updates | a grant; `os_updates` | [packages.md](packages.md) |
 | `restart` | restarts the machine | `restart` | [restarts.md](restarts.md) |
 | `collect` | brings back listed files | `collect` | [collect.md](collect.md) |
+| `files` | opens the machine's files | `files` | [files.md](files.md) |
+| `file-job` | sends, gets, copies, moves and deletes files | `files` | [files.md](files.md) |
 | `local-account` | locks accounts, makes administrators | `accounts` | [local-accounts.md](local-accounts.md) |
 | `desktop`, `macro` | shows and controls the screen | `desktop` | [desktop.md](desktop.md) |
 | `terminal` | opens a shell | `terminal` | [terminal.md](terminal.md) |

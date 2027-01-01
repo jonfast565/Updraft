@@ -94,12 +94,13 @@ updraftctl fleet push --action fetch --url https://mirror.example.com/os.iso --f
 updraftctl fleet push --action packages --install htop --install nginx=1.27.3 ...
 updraftctl fleet push --action vm --op snapshot --vm lab01 --snapshot before-update ...
 updraftctl fleet push --action job --op pause --job COMMAND_ID ...
+updraftctl fleet push --action file-job --send report.pdf --to "{shared}" ...             # or --get, --copy, --move, --delete: files.md
 updraftctl fleet push --action local-account --op admin --account anna --for 60 ...     # administrator for an hour
 updraftctl fleet push ... --snapshot-first S --snapshot-vm NAME                         # a snapshot, and only then the push
 updraftctl fleet push ... --two-people                                                  # waits for a second person
 ```
 
-A script's language comes from its first line or its ending, and is said. `fleet scripts languages` lists them. Files for virtual machines and network boot start with an example: `fleet vm example`, `fleet netboot example`.
+A script's language comes from its first line or its ending, and is said. `fleet scripts languages` lists them. More on [files](files.md#with-updraftctl). Files for virtual machines and network boot start with an example: `fleet vm example`, `fleet netboot example`.
 
 **What came of it:**
 
@@ -111,6 +112,8 @@ updraftctl fleet installs --machine M                                # its insta
 updraftctl fleet schedules                                           # scripts that run by themselves
 updraftctl fleet runs --command ID                                   # how one of those went
 updraftctl fleet files --command ID --machine M --out logs.tar       # what collect brought
+updraftctl fleet files --command ID --out FOLDER                     # what file-job --get brought, a folder for each
+updraftctl fleet file-queue --machine M                              # its operations with files
 ```
 
 | `results` and `push --wait` end with | |

@@ -251,6 +251,7 @@ It gets them with the answer to a report, so **at its next check**, and only whi
 | `uninstall` | what was chosen from the catalogue, or sent |
 | `run-script` | `.bat` and `.cmd` on Windows, AppleScript on Macs, `sh`, `bash` and `zsh` on Mac OS X, none on RISC OS, which the console says beforehand. `scripts.enabled` and `scripts.interpreters` have to allow it |
 | `collect` | the files that `collect.entries` names |
+| `files`, `file-job` | the disks, from the console: [below](#files) |
 | `desktop` | the screen, seen and controlled from the console, on Windows and Mac OS 9: [below](#seeing-and-controlling-the-screen) |
 | `run-script` with a schedule | runs at the first check after its time, while `--catch-up` lasts: a client that checks once an hour can be an hour late. `job` stops, pauses and resumes it. [Days in words](schedule-rules.md) work here too. The window lists each with its next run, under *This computer* |
 | `message` | shown over everything at the next check, for a minute. When nobody closes it, it comes again at the next check until the command expires. `messages.enabled` switches it off |
@@ -272,6 +273,22 @@ It gets them with the answer to a report, so **at its next check**, and only whi
 - **What the computer is**: name and system everywhere. Also the processor on Windows from 98 and NT on; who is signed in on Windows 95 to Me and Mac OS X, the owner's name on Mac OS 9; maker, model and processor on Mac OS X. No serial number, no addresses: the server's *Last seen from* is all there is.
 - Messages, schedules and these details are built for all of them but not tried on any old system.
 - The rest was **tried** on Windows 95 and Mac OS 9.2 in emulators and on this Mac with the Mac OS X client. Not tried on Windows 3.1, on NT or on a 68K Mac.
+
+## Files
+
+`files` in the settings is the agent's ([files.md](files.md)), off until it is turned on. The console shows the disks in the same window, and the client's own window has the page **Files**, where whoever sits there can stop an operation.
+
+- **One operation after another**, whatever `at_once` says. Commands are taken at the next check.
+- A live session is the whole work of the client while it lasts, as with the screen. A computer that needs 10 seconds and more to prove which one it is refuses it, and takes commands only.
+- Of the [places](files.md#many-machines) there are `{programs}`, `{settings}` and `{temp}`.
+- No file over 2 GiB.
+
+| System | |
+|---|---|
+| Windows | Names in the letters of its own code page: a file with others is listed and can't be opened. On 3.1, names of 8 and 3. On NT only an administrator can stop an operation that a command began |
+| Classic Mac OS | A file with a resource fork travels as MacBinary (`.bin`) and becomes the same file again. Aliases are shown as links |
+| Old Mac OS X | Resource forks stay behind |
+| RISC OS | A file's type is lost when it is got. Shown are the disc of the home folder, the one Updraft is on, and hard discs 4 to 7: no USB sticks |
 
 ## Seeing and controlling the screen
 
@@ -462,7 +479,7 @@ What the agent does to get along with a system's package manager ([packages.md](
 
 An [installer](#installing) does what is said here for each system.
 
-The window has the agent's pages Updates, History, This Computer and Programs as tabs. "Update Now" installs everything that asks no questions, "Install Now" the selected
+The window has the agent's pages as tabs: Updates, Get Software, History, This Computer, Programs and Files. "Update Now" installs everything that asks no questions, "Install Now" the selected
 product. The Product menu has the rest: in the next window, later, skip, channel, install again, roll back. Each looks and works like other programs of its time:
 
 | System | Made of | Keys |

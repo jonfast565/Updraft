@@ -18,7 +18,9 @@ Without a fleet server in its settings, a machine reports nothing. With one, eac
 | `live` | off | keeps a line open, so that commands arrive at once: [live.md](live.md). It shows the server when the machine is on. A list such as `["sse", "poll"]` names the ways it may use |
 | `wake` | off | the hardware addresses of its network cards: [wake.md](wake.md) |
 
-Results of scripts, terminals, screens and collected files have switches of their own; their guides say what they send.
+With [`files.enabled`](files.md) the list of its operations with files goes along, encrypted for whoever may see it. The server itself sees only how many there are and how far they are.
+
+Results of scripts, terminals, screens, files and collected files have switches of their own; their guides say what they send.
 
 ## Always, for a machine that joined
 

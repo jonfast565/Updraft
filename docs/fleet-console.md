@@ -776,7 +776,7 @@ command, and the console cannot verify it. The line above the script says which 
 - *The server's copy differs from what this console approved*: a warning; the text shown is the one this console approved.
 
 The server keeps the list and the text for the commands it still stores (at most 500; it refuses more) and a machine's output up to
-4 MiB per command; the list is `GET /admin/jobs[?machine=<id>]` and the text `GET /admin/commands/<id>/script` (operators and admins).
+4 MiB per command; the list is `GET /admin/jobs[?machine=<id>,<id>…]` (up to 100) and the text `GET /admin/commands/<id>/script` (operators and admins).
 
 ## Security
 
@@ -847,6 +847,10 @@ and Save… fill and keep the same list; positions are in percent of the display
 session, and needs none to be open. Closing a window with a live session asks first.
 
 The server needs `--desk` and the machine's owner must allow it: see [desktop.md](desktop.md).
+
+## Files
+
+**Files…** on a machine opens its disks: folders at the left, the files of one in the middle, and at the right what a chosen one is and has in it. The page **Transfers** has the operations of all machines. More in [files.md](files.md).
 
 ## Services and logs
 

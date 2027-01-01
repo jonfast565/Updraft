@@ -951,6 +951,15 @@ Accepted, or open:
 - **The program can't make keys** (`check_no_keys.py`), and nothing of Updraft but the uninstaller stays on the computer.
 - **`.msi`:** `wixl`, `msibuild` and `msiinfo` of msitools are started with separate arguments in a private folder, and only for files the person chose. They are neither linked nor shipped.
 
+## Files of machines (design review, not an audit of the code)
+- **This is the agent's power over a disk, given to a person.** Mostly that is root's: reading reaches password files, writing can take the machine over. So it is off, `enabled`, `change` and `folders` are protected settings, and no service account, automation account, access key or AI tool may send `files` or `file-job`.
+- **One class says what may be touched** (`files::Reach`), for the window, for commands and for the clients of old systems. Updraft's keys, settings and records are out of reach by the identity of the file, not only by its path, so a hard link or another spelling leads nowhere.
+- **Links are never followed.** On POSIX each folder is opened from the one before without following links. On Windows and in the old clients it is checked by path, so whoever may change a folder on the way can swap it in that moment. They gain what the operation does, as the agent.
+- **A file gets its name only when it is whole** and its SHA-256 fits. A new one is never executable. A replaced one keeps owner and permissions.
+- **The server holds only what it can't read.** The content is encrypted once with a random key; the key, names and paths are in a letter for each machine, bound to the command and that machine. Each part is bound to its place, so parts can't be swapped or left out. The server can lose or hold back a file, and it sees sizes and times.
+- **Names from a machine are untrusted:** cleaned of what this computer can't have, never opened by themselves, marked as from elsewhere, and shown as plain text.
+- **What stays:** whoever may send `file-job` with `change` can do about what `run-script` can. Give the rights to the same people. And the sender's computer has in clear what it got.
+
 ## Checked and fine
 - Policies and manifests are signature-checked before they are parsed, and an unverified policy is never used as a fallback. Older serials, and changes made under the same serial, are rejected.
 - Package size and hash from the signed manifest are checked after download, on a cache hit, and after a delta rebuild. An unverified delta base is harmless because the output is checked.

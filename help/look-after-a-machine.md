@@ -11,7 +11,9 @@ Everything about one machine is on its page: how it is, what is installed, what 
 
 The buttons under its name have an icon each. Point at one to read what it does. The ⋯ menu has the same with names.
 
-**Services and logs…** shows what runs there and what its log says, for one machine at a time.
+**Services and logs…** shows what runs there and what its log says. **Files…** opens its disks.
+
+Tick several machines and the page is about all of them: each list has a part for each machine. **Terminal…**, **Services and logs…**, **Files…** and the screen then open a window for each, for up to 8 machines.
 
 ## Questions
 

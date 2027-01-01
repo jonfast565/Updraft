@@ -480,7 +480,7 @@ std::vector<McpTools::Entry> McpTools::made()
                             "/admin/commands/*/machines", { command() }, "machines"));
     entries.push_back(entry(K::Reads, "get_command_runs", "Runs of a scheduled script",
                             "The runs of a script that repeats.", "GET", "/admin/commands/*/runs",
-                            { command(), query("machine", S::text("Only on this machine (its id)", 200)) }, "runs"));
+                            { command(), query("machine", S::text("Only on these machines (ids with commas between them, up to 100)", 6600)) }, "runs"));
     entries.push_back(entry(
         K::Reads, "list_schedules", "Schedules",
         "Scripts that run by themselves: when, on how many machines, and how the latest run of each went. Those that still run, or with `ended` the others.",

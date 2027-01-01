@@ -180,6 +180,7 @@ Every action a person can approve ([commands.md](commands.md)), by its name in `
 | [`local-account`](local-accounts.md): lock, make administrator | Yes | Yes | Yes | No |
 | [`desktop`](desktop.md): see and control the screen; `macro` | Yes (4) | Yes | Part (5) | Yes |
 | [`terminal`](terminal.md) | Yes | Part (6) | Yes | Yes |
+| [`files`, `file-job`](files.md): look around, send, get, change | Yes | Yes | Yes | Untried |
 | [`manage`](manage.md): services, processes, log | Yes | Yes | Part (7) | No |
 | `vm` | Yes | Untried (8) | Yes | No |
 | `netboot` | Yes | No | Yes | No |
@@ -192,6 +193,7 @@ Every action a person can approve ([commands.md](commands.md)), by its name in `
 |---|---|---|---|---|---|---|
 | `check-now`, `pause`, `resume`, `install`, `rollback`, `uninstall`, `message`, `collect` | Yes | Yes | Yes | Yes | Yes | Yes (4) |
 | `run-script`, `job` (scheduled scripts only) | Yes | Yes | Yes | Yes | Part (1) | No |
+| [`files`, `file-job`](old-systems.md#files) | Untried | Yes | Untried | Yes | Yes | Untried |
 | `desktop`: see the screen | Untried | Yes | Yes | No | Yes (2) | No |
 | `desktop`: control it | Untried | Yes | Part (3) | No | Yes (2) | No |
 | All others | No | No | No | No | No | No |

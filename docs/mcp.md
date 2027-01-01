@@ -70,6 +70,8 @@ The server fetches the description after you signed in, so it needs a direct way
 
 ## What is offered
 
+Files of machines are not among it: no tool looks into one, sends one or gets one.
+
 One table, `libs/fleet_server/src/McpTools.cpp`: each tool is one request of the console API, so rights, checks and the server's record are the
 same as for the console. A client is shown only the tools its key may use. Long lists come in pages, and an answer that was cut says so.
 

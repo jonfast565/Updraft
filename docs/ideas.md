@@ -4,7 +4,8 @@ What was thought of and not built. Nothing here is promised.
 
 | Idea | Why |
 |---|---|
-| A file browser: look through a machine's folders, fetch and send files | today only files that the machine's owner listed can be collected |
+| Editing a file in the console, searching inside files, owners and permissions | [files](files.md) are got, changed here and sent back |
+| Copying straight from one machine to another, and keeping folders the same | today: get it, then send it |
 | Checks without an agent: ping, a port, a web page, a certificate's end, SNMP | printers, switches and websites are not seen at all |
 | Backup status (Time Machine, Windows Backup, restic, Borg), as a fact for rules and alerts | a missing backup shows only when it is needed |
 | Processor and memory every few seconds while somebody looks at a machine, with a switch of its own | today a value comes once an hour at most |

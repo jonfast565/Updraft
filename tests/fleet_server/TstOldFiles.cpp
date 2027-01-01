@@ -7,6 +7,7 @@
 #include "OldPc.h"
 #include "OrdersBench.h"
 #include "support/Test.h"
+#include "updraft/base/Process.h"
 #include "updraft/desk_net/RelayLink.h"
 #include "updraft/file_post/FilePost.h"
 #include "updraft/file_session/Transfers.h"
@@ -21,7 +22,9 @@
 #include "updraft/sealed_script/ScriptSealer.h"
 
 #include <condition_variable>
+#include <cstdlib>
 #include <filesystem>
+#include <future>
 #include <iterator>
 #include <mutex>
 #include <thread>
@@ -62,7 +65,7 @@ class TstOldFiles
         std::string key;
         std::string token;
 
-        explicit Bench(const Json& files = on(), bool seen = true)
+        explicit Bench(const Json& files = on(), bool seen = true, bool real = false)
         {
             s.reset();
             s = std::make_unique<test::AccountsServer>(tokens);
@@ -71,14 +74,21 @@ class TstOldFiles
             s->options().approver = { approveAs, keys };
             s->options().oldClientsPort = 0;
             s->options().desk.on = true;
-            s->options().files.folder = real(dir.path()) + "/shelf";
+            s->options().files.folder = Bench::real(dir.path()) + "/shelf";
             s->options().files.keepFree = 0;
             s->options().http.maxRequest = 4 << 20;
             s->start();
 
-            there = real(dir.path()) + "/there";
-            here = real(dir.path()) + "/here";
-            REQUIRE((Fs::makeDirs(there) && Fs::makeDirs(here)));
+            here = Bench::real(dir.path()) + "/here";
+            REQUIRE(Fs::makeDirs(here));
+
+            if (real)
+            {
+                return; // its computer is another one
+            }
+
+            there = Bench::real(dir.path()) + "/there";
+            REQUIRE(Fs::makeDirs(there));
             computer = std::make_unique<FakeComputer>(there);
             pc = std::make_unique<OldPc>(*this, "OLDPC", OldBench::code(), Json().set("files", files));
             pc->m.drives = &drives;
@@ -230,7 +240,10 @@ class TstOldFiles
 
             const auto work = [this]
             {
-                b.pc->run();
+                if (b.pc)
+                {
+                    b.pc->run();
+                }
             };
 
             client = std::thread(work);
@@ -268,7 +281,7 @@ class TstOldFiles
         {
             std::unique_lock guard(lock);
 
-            return changed.wait_for(guard, std::chrono::seconds(20), f);
+            return changed.wait_for(guard, std::chrono::seconds(b.pc ? 20 : 240), f);
         }
 
         ViewerSession::Events events()
@@ -426,7 +439,158 @@ class TstOldFiles
         return out;
     }
 
+    // A computer that runs in an emulator beside this.
+    struct Real
+    {
+        Bench b{ on(), true, true };
+        std::future<base::Process::Outcome> vm;
+
+        explicit Real(const char* program)
+        {
+            const char* at = std::getenv("UPDRAFT_OLD_SERVER");
+            const std::string port = std::to_string(b.s->server().oldClientsPort());
+            const std::string server = at ? std::string(at) : "http://10.0.2.2:" + port;
+            const std::string file = b.dir.path() + "/config.jsn";
+            const Json config = Json()
+                                    .set("root_certificate", Crypto::toBase64(b.fleet.root.front().der()))
+                                    .set("source", Json().set("url", server + "/updates"))
+                                    .set("report", Json().set("url", server).set("commands", true))
+                                    .set("enroll_code", b.code())
+                                    .set("proxy", "none")
+                                    .set("files", on());
+
+            REQUIRE(Fs::writeFileAtomic(file, config.dump()));
+            b.there = std::getenv("UPDRAFT_OLD_THERE");
+
+            const auto work = [program = std::string(program), file, port]
+            {
+                base::Process::Options options;
+                options.timeoutMs = 1'500'000;
+                options.captureStderr = true;
+
+                return base::Process::run(program, { file, port }, options);
+            };
+
+            vm = std::async(std::launch::async, work);
+
+            const auto joined = [this]
+            {
+                return b.machines().size() == 1;
+            };
+
+            REQUIRE_MESSAGE(until(joined), "it never joined");
+            b.machine = b.OldBench::machine().machine;
+            b.key = b.OldBench::machine().key;
+            std::puts("joined");
+        }
+
+        template <class F>
+        bool until(F f)
+        {
+            while (!f())
+            {
+                if (vm.wait_for(std::chrono::milliseconds(500)) == std::future_status::ready)
+                {
+                    const auto r = vm.get();
+
+                    std::printf("the emulator ended: %s%s\n", r.output.c_str(), r.errorOutput.c_str());
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        std::string after(const std::string& id)
+        {
+            std::string said;
+
+            const auto over = [&]
+            {
+                said = b.result(id);
+                return said != "nothing" && !said.starts_with("running");
+            };
+
+            return until(over) ? said : "never";
+        }
+    };
+
 public:
+    // UPDRAFT_OLD_FILES=PROGRAM UPDRAFT_OLD_THERE=/FOLDER: PROGRAM CONFIG.JSN PORT starts an old system whose client
+    // checks again and again. It reaches the server's PORT of this computer as 10.0.2.2, or as UPDRAFT_OLD_SERVER says.
+    // FOLDER, as the console writes it, is one that is not there yet.
+    void aRealOldSystem()
+    {
+        const char* program = std::getenv("UPDRAFT_OLD_FILES");
+
+        if (!program)
+        {
+            return;
+        }
+
+        Real real(program);
+        Bench& b = real.b;
+        const std::string large = Bench::bytes(5 * files::Parcel::kPlain + 1234);
+
+        Bench::write(b.here + "/out/large.bin", large);
+        Bench::write(b.here + "/out/sub/small.txt", "small");
+
+        const std::string made = b.job(op(Kind::MakeFolder, { b.there }));
+        const std::string sent = b.sendFiles({ b.here + "/out" }, b.there);
+        const std::string again = b.sendFiles({ b.here + "/out/sub/small.txt" }, b.there + "/out/sub");
+        const std::string copy = b.job(op(Kind::Copy, { b.there + "/out/sub" }, b.there));
+        const std::string rename = b.job(op(Kind::Rename, { b.there + "/sub/small.txt" }, "other.txt"));
+        const std::string moved = b.job(op(Kind::Move, { b.there + "/sub/other.txt" }, b.there + "/out"));
+        const std::string got = b.job(op(Kind::Get, { b.there + "/out" }));
+
+        CHECK_EQ(real.after(made), "applied");
+        CHECK_EQ(real.after(sent), "applied");
+        CHECK_EQ(real.after(again), "failed exists");
+        CHECK_EQ(real.after(copy), "applied");
+        CHECK_EQ(real.after(rename), "applied");
+        CHECK_EQ(real.after(moved), "applied");
+        CHECK_EQ(real.after(got), "applied");
+        std::filesystem::remove_all(b.here + "/out");
+        CHECK_EQ(b.take(got), "");
+        CHECK(Bench::read(b.here + "/out/large.bin") == large);
+        CHECK_EQ(Bench::read(b.here + "/out/sub/small.txt"), "small");
+        CHECK_EQ(Bench::read(b.here + "/out/other.txt"), "small");
+        std::puts("commands done");
+
+        Visit v(b, true);
+
+        REQUIRE_MESSAGE(v.opens(), v.ended);
+
+        std::string why;
+
+        for (const files::Entry& drive : v.list("", &why))
+        {
+            std::printf("drive: %s\n", drive.name.c_str());
+        }
+
+        CHECK_EQ(why, "");
+
+        for (const files::Entry& one : v.list(b.there + "/out", &why))
+        {
+            std::printf("there: %s, %llu bytes\n", one.name.c_str(), static_cast<unsigned long long>(one.size));
+        }
+
+        CHECK_EQ(why, "");
+        REQUIRE(Fs::makeDirs(b.here + "/got"));
+        CHECK_EQ(v.does(op(Kind::Get, { b.there + "/out" }), { b.here + "/got" }), "");
+
+        const auto arrived = [&]
+        {
+            return Bench::read(b.here + "/got/out/large.bin") == large;
+        };
+
+        CHECK(test::Wait::waitFor(arrived, 10000));
+        CHECK_EQ(v.does(op(Kind::Delete, { b.there })), "");
+        v.v->end();
+        CHECK_EQ(real.after(v.id), "applied ended-by-viewer");
+        real.vm.wait(); // what the disk looks like then
+    }
+
     void pathsInBothSpellings()
     {
         const DiskNames windows(Paths::Style::Windows, Charset::Name::Windows1252);
@@ -779,6 +943,7 @@ public:
     }
 };
 
+UPDRAFT_CASE(TstOldFiles, aRealOldSystem)
 UPDRAFT_CASE(TstOldFiles, pathsInBothSpellings)
 UPDRAFT_CASE(TstOldFiles, theDisk)
 UPDRAFT_CASE(TstOldFiles, whatTheWindowReads)
