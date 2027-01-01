@@ -13,6 +13,7 @@
 #include <cstddef>
 #include <functional>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <thread>
 #include <vector>
@@ -63,6 +64,13 @@ public:
 
         asked.push_back(q.who + " wants to " + q.what);
         return answer;
+    }
+
+    std::optional<Banner> seen() // what stands over everything, as the test's own thread may ask
+    {
+        const std::lock_guard guard(lock);
+
+        return visible ? std::optional(banner) : std::nullopt;
     }
 
     void show(const Banner& b) override

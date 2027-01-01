@@ -424,6 +424,9 @@ class TstOldFiles
             };
 
             REQUIRE(until(isOver));
+
+            const std::lock_guard guard(lock);
+
             return rows.rbegin()->second.code;
         }
     };
@@ -839,9 +842,18 @@ public:
 
         REQUIRE(v.opens());
         CHECK(v.welcome->change);
-        CHECK(b.screen.visible);
-        CHECK(Text::contains(b.screen.banner.what, "change this computer's files"));
-        UPDRAFT_COMPARE(b.screen.banner.code, v.code);
+
+        const auto banner = b.screen.seen();
+
+        REQUIRE(banner);
+        CHECK(Text::contains(banner->what, "change this computer's files"));
+
+        {
+            const std::lock_guard guard(v.lock);
+
+            UPDRAFT_COMPARE(banner->code, v.code);
+        }
+
 
         std::string why;
         const auto names = v.list(b.there + "/letters", &why);
