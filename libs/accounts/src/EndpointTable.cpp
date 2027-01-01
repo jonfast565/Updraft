@@ -385,14 +385,14 @@ const std::vector<Endpoint>& EndpointTable::all()
         },
         {
             "GET",
-            "/admin/files/queue",
+            "/admin/file-queue",
             Access::Viewer,
             Proof::Shown,
             kLook
         },
         {
             "GET",
-            "/admin/files/queue/*",
+            "/admin/file-queue/*",
             Access::Operator,
             Proof::Machine,
             "MachineLetter: the operations by the machine's vouched key. How many there are and how far in all is only the server's word"

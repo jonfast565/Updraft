@@ -35,7 +35,7 @@ int FileQueueVerb::run() const
     }
 
     std::string why;
-    const auto told = m_admin.call("GET", "/admin/files/queue/" + machines[0], {}, &why);
+    const auto told = m_admin.call("GET", "/admin/file-queue/" + machines[0], {}, &why);
 
     if (!told)
     {

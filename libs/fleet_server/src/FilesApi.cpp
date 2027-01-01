@@ -58,6 +58,12 @@ FilesApi::Told FilesApi::chunks(const std::string& name, const std::string& chun
 
 bool FilesApi::handle(const ResponderPtr& s, const Request& r, const Caller& by)
 {
+    if (r.path == "/admin/file-queue" || r.path.starts_with("/admin/file-queue/"))
+    {
+        queue(s, Text::split(r.path, '/'));
+        return true;
+    }
+
     if (r.path != "/admin/files" && !r.path.starts_with("/admin/files/"))
     {
         return false;
@@ -91,25 +97,25 @@ bool FilesApi::handle(const ResponderPtr& s, const Request& r, const Caller& by)
     return true;
 }
 
+void FilesApi::queue(const ResponderPtr& s, const std::vector<std::string>& parts)
+{
+    if (parts.size() > 3)
+    {
+        return s->sendJson(200, m_queues.queue(parts[3]).set("ok", true));
+    }
+
+    const std::string since = Time::toIso(Time::now() - updraft::files::FileBook::kKept);
+
+    s->sendJson(200, Json().set("machines", m_queues.queues(since)).set("ok", true));
+}
+
 void FilesApi::one(const ResponderPtr& s, const Request& r, const std::vector<std::string>& parts, const Caller& by)
 {
     const std::string& id = parts[3];
 
-    if (r.method == "GET" && parts.size() == 4 && id == "queue")
-    {
-        const std::string since = Time::toIso(Time::now() - updraft::files::FileBook::kKept);
-
-        return s->sendJson(200, Json().set("machines", m_queues.queues(since)).set("ok", true));
-    }
-
     if (r.method == "GET" && parts.size() == 4)
     {
         return s->sendJson(200, Json().set("parcels", m_shelf.back(id)).set("ok", true));
-    }
-
-    if (r.method == "GET" && parts.size() == 5 && id == "queue")
-    {
-        return s->sendJson(200, m_queues.queue(parts[4]).set("ok", true));
     }
 
     if (r.method == "GET" && parts.size() == 7)

@@ -173,7 +173,7 @@ struct FileJobRig : CommandRig
 
     Json queue() // as the person reads it without a session
     {
-        const Json told = Json::parse(ask("GET", "/admin/files/queue/" + me).body).value_or(Json());
+        const Json told = Json::parse(ask("GET", "/admin/file-queue/" + me).body).value_or(Json());
 
         return told["sealed"].asString().empty()
                    ? Json()

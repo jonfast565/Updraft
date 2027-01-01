@@ -754,7 +754,7 @@ public:
         // No name went over the line in clear, and the server knows only how many there are.
         CHECK_FALSE(Text::contains(b.pc->line, "small.txt"));
 
-        const Json queue = b.s->call("GET", "/admin/files/queue/" + b.machine, b.admin).body;
+        const Json queue = b.s->call("GET", "/admin/file-queue/" + b.machine, b.admin).body;
 
         CHECK_FALSE(Text::contains(queue.dump(), "large.bin"));
         CHECK(Text::contains(queue.dump(), "sealed"));

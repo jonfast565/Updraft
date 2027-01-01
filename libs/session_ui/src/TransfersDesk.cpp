@@ -149,7 +149,7 @@ void TransfersDesk::poll()
                                then(&TransfersDesk::takeResults));
     }
 
-    m_core->client()->poll(QStringLiteral("/admin/files/queue"), then(&TransfersDesk::take));
+    m_core->client()->poll(QStringLiteral("/admin/file-queue"), then(&TransfersDesk::take));
 }
 
 void TransfersDesk::take(int status, const QJsonObject& body)
@@ -314,7 +314,7 @@ void TransfersDesk::fetch(const QString& machine)
         takeQueue(machine, body);
     };
 
-    m_core->client()->poll(QStringLiteral("/admin/files/queue/%1").arg(machine), onAnswer);
+    m_core->client()->poll(QStringLiteral("/admin/file-queue/%1").arg(machine), onAnswer);
 }
 
 void TransfersDesk::takeQueue(const QString& machine, const QJsonObject& body)

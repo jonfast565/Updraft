@@ -41,7 +41,7 @@ public:
         UPDRAFT_COMPARE(one->command, id);
         UPDRAFT_COMPARE(one->to, rig.folder);
 
-        const std::string seen = rig.ask("GET", "/admin/files/queue/" + rig.me).body;
+        const std::string seen = rig.ask("GET", "/admin/file-queue/" + rig.me).body;
 
         REQUIRE(!base::Text::contains(seen, "a.txt"));
         UPDRAFT_COMPARE(Json::parse(seen)->operator[]("open").asInt(), 0);
