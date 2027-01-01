@@ -8,6 +8,7 @@
 #include "updraft/files/Entry.h"
 #include "updraft/files/Export.h"
 #include "updraft/files/Facts.h"
+#include "updraft/files/Names.h"
 
 #include <cstdint>
 #include <functional>
@@ -97,6 +98,20 @@ public:
     virtual bool sameLetters() const { return false; } // "A" and "a" are one name here
 
     virtual std::string fitting(const std::string& name) const { return name; } // as a file can be called here
+
+    // What a file is called, beside its place, until all of it is there.
+    virtual std::string unfinished(std::uint64_t number, std::size_t item) const
+    {
+        return ".updraft-" + std::to_string(number) + "-" + std::to_string(item) + ".part";
+    }
+
+    // A file that is more than its bytes travels in a wrapping, and this is how its name ends then: Names::kWrapped.
+    virtual std::string wrapping(const std::string& path) const
+    {
+        (void)path;
+
+        return {};
+    }
 
     virtual void markForeign(const std::string& path) { (void)path; } // it came from another computer: the system asks
 

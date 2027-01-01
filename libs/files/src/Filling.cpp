@@ -9,8 +9,7 @@ namespace updraft::files
 Filling::Filling(Disk& disk, std::string path, std::uint64_t number, std::size_t item)
     : m_disk(disk),
       m_path(std::move(path)),
-      m_filled(Names::join(Names::folderOf(m_path),
-                           ".updraft-" + std::to_string(number) + "-" + std::to_string(item) + ".part"))
+      m_filled(Names::join(Names::folderOf(m_path), disk.unfinished(number, item)))
 {}
 
 std::string Filling::begin(bool again)

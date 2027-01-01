@@ -43,6 +43,7 @@ Task::Turn GetTask::count()
         }
 
         m_items.push_back(one.item);
+        m_items.back().path += one.kind == Entry::Kind::File ? m_around.disk.wrapping(one.path) : std::string();
         m_paths.push_back(one.path);
     }
 

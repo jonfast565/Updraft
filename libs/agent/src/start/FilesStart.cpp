@@ -3,6 +3,7 @@
 #include "updraft/agent/ReportOutbox.h"
 #include "updraft/base/AppPaths.h"
 #include "updraft/base/Time.h"
+#include "updraft/fleet/QueueRecord.h"
 #include "updraft/fleet/Rights.h"
 #include "updraft/model/DocumentKind.h"
 
@@ -108,7 +109,7 @@ std::unique_ptr<QueueReports> FilesStart::makeReports(const PartContext& c, cons
 
     host.readers = [&trust]
     {
-        return QueueReports::readers(trust.trust(), base::Time::now());
+        return fleet::QueueRecord::readers(trust.trust(), base::Time::now());
     };
 
     host.sign = [&c](std::string_view text)

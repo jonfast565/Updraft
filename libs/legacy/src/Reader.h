@@ -103,6 +103,7 @@ private:
 
     bool collect();
 
+    bool files();
     bool desktop();
 
     bool selfService();

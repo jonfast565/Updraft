@@ -148,7 +148,8 @@ void OldClients::post(const updraft::http::ResponderPtr& s, const Request& r)
 
         own = key && key->key() == post->from;
     }
-    else if (in->path == "/v1/report" || in->path == "/v1/renew" || updraft::desk_relay::RelayPath::parse(in->path))
+    else if (in->path == "/v1/report" || in->path == "/v1/renew" || FilesApi::isMachines(in->path) ||
+             updraft::desk_relay::RelayPath::parse(in->path))
     {
         const auto proof = MachineProof::parse(in->authorization);
 
@@ -163,6 +164,11 @@ void OldClients::post(const updraft::http::ResponderPtr& s, const Request& r)
     if (own && updraft::desk_relay::RelayPath::parse(in->path))
     {
         return share(s, inner, answerKey);
+    }
+
+    if (own && FilesApi::isMachines(in->path))
+    {
+        return files(s, std::move(inner), answerKey);
     }
 
     const Answer answer =
@@ -193,4 +199,31 @@ void OldClients::share(const updraft::http::ResponderPtr& s, const Request& inne
     };
 
     m_desk.exchange(path->session, HttpServer::parseObject(inner.body).value_or(Json()), std::move(count));
+}
+
+// What is bytes elsewhere is {"bytes": base64} here, both ways. No new run, as above.
+void OldClients::files(const updraft::http::ResponderPtr& s, Request inner, const std::string& answerKey)
+{
+    const auto who = m_machines.admit(inner, Time::now());
+
+    if (who.machine.empty())
+    {
+        return seal(s, who.answer.status, who.answer.body, {}, answerKey);
+    }
+
+    const Json body = HttpServer::parseObject(inner.body).value_or(Json());
+
+    if (const auto bytes = Crypto::fromBase64Up(body["bytes"].asString(), SealedPost::kMaxBytes); !body["bytes"].isNull())
+    {
+        inner.body = *bytes;
+    }
+
+    auto told = m_files.tell(inner, who.machine);
+
+    if (!told.bytes.empty())
+    {
+        told.body = Json().set("bytes", Crypto::toBase64(told.bytes));
+    }
+
+    seal(s, told.status, std::move(told.body), {}, answerKey);
 }

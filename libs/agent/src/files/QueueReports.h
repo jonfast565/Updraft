@@ -7,12 +7,10 @@
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
-#include "updraft/base/Time.h"
 #include "updraft/files/FileBook.h"
 #include "updraft/fleet/MachineLetter.h"
 #include "updraft/io/Scheduler.h"
 #include "updraft/io/Timer.h"
-#include "updraft/model/Trust.h"
 
 #include <chrono>
 #include <functional>
@@ -39,16 +37,10 @@ public:
     };
 
     static constexpr std::chrono::milliseconds kEvery{ 5000 };
-    static constexpr std::size_t kListed = 200;
 
     QueueReports(io::Scheduler& scheduler, Host host);
 
     void changed();
-
-    static base::Json record(const std::vector<files::FileBook::Row>& rows); // what the server may see
-    // For readers: {at, operations: [files::Listed]}
-    static base::Json letter(std::vector<files::FileBook::Row> rows, base::TimePoint now);
-    static std::vector<std::string> readers(const Trust& trust, base::TimePoint now);
 
 private:
     void send();

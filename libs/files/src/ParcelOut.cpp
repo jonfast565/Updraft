@@ -153,7 +153,7 @@ void ParcelOut::fill()
 {
     const std::uint64_t size = m_parcel->locked();
     const std::uint64_t all = Parcel::chunks(size);
-    while (m_next < all && m_box.size() < kAtOnce * Parcel::kLocked)
+    while (m_next < all && m_box.size() < m_to.atOnce * Parcel::kLocked)
     {
         const std::uint64_t left = m_parcel->plain() - m_next * Parcel::kPlain;
         const std::size_t want = std::size_t(std::min<std::uint64_t>(Parcel::kPlain, left));
@@ -198,7 +198,7 @@ void ParcelOut::pump()
 
         fill();
 
-        const bool enough = m_box.size() >= kAtOnce * Parcel::kLocked || m_next == Parcel::chunks(m_parcel->locked());
+        const bool enough = m_box.size() >= m_to.atOnce * Parcel::kLocked || m_next == Parcel::chunks(m_parcel->locked());
         if (m_box.empty() || !enough)
         {
             return;

@@ -22,7 +22,7 @@ std::optional<Config> Reader::read(std::string* error)
     static constexpr bool (Reader::* kSteps[])() =
     {
         &Reader::keys, &Reader::source, &Reader::policy, &Reader::software, &Reader::fleet, &Reader::scripts,
-        &Reader::collect, &Reader::desktop, &Reader::selfService, &Reader::messages, &Reader::automation,
+        &Reader::collect, &Reader::files, &Reader::desktop, &Reader::selfService, &Reader::messages, &Reader::automation,
         &Reader::system, &Reader::times, &Reader::proxy, &Reader::products
     };
 
@@ -152,7 +152,7 @@ bool Reader::keys()
                      "root_certificate", "source", "policy_path", "min_policy_serial", "machine_id", "host_groups",
                      "categories", "install_mode", "applications", "external_installers", "portal", "products",
                      "undo_window_hours", "install_schedule", "maintenance_window", "proxy", "report", "scripts",
-                     "collect", "desktop", "messages", "automation", "self_service", "system", "enroll_code", "locks"
+                     "collect", "files", "desktop", "messages", "automation", "self_service", "system", "enroll_code", "locks"
                  }) &&
            applications();
 }
@@ -513,6 +513,37 @@ bool Reader::collect()
     }
 
     return true; // on without a list allows nothing: the list is a person's to sign and may come later
+}
+
+bool Reader::files()
+{
+    const base::Json& files = m_o["files"];
+    Config::Files& other = m_c.files;
+
+    if (files.isNull())
+    {
+        return true;
+    }
+
+    if (!known(files, "files", { "enabled", "change", "folders", "at_once", "max_minutes", "max_gib" }) ||
+        !flag(files["enabled"], "files.enabled", &other.enabled) ||
+        !flag(files["change"], "files.change", &other.change) ||
+        !texts(files["folders"], "files.folders", &other.folders) ||
+        !number(files["at_once"], "files.at_once", 1, 16, &other.atOnce) ||
+        !number(files["max_minutes"], "files.max_minutes", 1, 10 * 366 * 24 * 60, &other.maxMinutes) ||
+        !number(files["max_gib"], "files.max_gib", 1, 1024, &other.maxGib))
+    {
+        return false;
+    }
+
+    const auto isWhole = [this](const std::string& folder)
+    {
+        return m_paths.absolute(folder);
+    };
+
+    return (other.folders.size() <= Config::Files::kMostFolders &&
+            std::all_of(other.folders.begin(), other.folders.end(), isWhole)) ||
+           fail("files.folders: at most 64 full paths");
 }
 
 bool Reader::desktop()

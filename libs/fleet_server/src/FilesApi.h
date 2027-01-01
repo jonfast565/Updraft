@@ -54,7 +54,15 @@ public:
 
     static bool isMachines(const std::string& path) { return path.starts_with("/v1/files/"); }
 
-    void serve(const ResponderPtr& s, const Request& r, const std::string& machine); // that proved who it is
+    struct Told
+    {
+        int status = 200;
+        Json body;
+        std::string bytes; // instead of it, when there are some
+    };
+
+    Told tell(const Request& r, const std::string& machine); // that proved who it is
+    static void send(const ResponderPtr& s, const Told& t);
 
     // Why this command can't go out, as far as its files go; "" = it may, and they are its own from now on.
     std::string claim(const updraft::fleet::Command& c, updraft::base::TimePoint now);
@@ -63,9 +71,9 @@ private:
     static constexpr std::uint64_t kAtOnce = 64; // chunks of one answer
 
     void one(const ResponderPtr& s, const Request& r, const std::vector<std::string>& parts, const Caller& by);
-    void chunks(const ResponderPtr& s, const std::string& name, const std::string& chunk, const std::string& count);
+    Told chunks(const std::string& name, const std::string& chunk, const std::string& count) const;
     std::optional<updraft::fleet::Command> jobFor(const std::string& command, const std::string& machine) const;
-    static void answer(const ResponderPtr& s, const FileShelf::Answer& a);
+    static Told told(const FileShelf::Answer& a);
     static std::optional<std::uint64_t> number(const std::string& text);
 
     FileShelf& m_shelf;

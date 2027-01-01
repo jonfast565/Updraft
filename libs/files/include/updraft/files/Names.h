@@ -22,6 +22,8 @@ public:
     static constexpr std::size_t kName = 1020; // bytes
     static constexpr std::size_t kPath = 4096;
 
+    static constexpr std::string_view kWrapped = ".bin"; // a classic Mac file with both its forks (MacBinary)
+
     static bool part(std::string_view name);        // one name: no separator, no "..", nothing invisible
     static bool absolute(std::string_view path);    // "/a/b", "C:/a"; a root, too
     static bool relative(std::string_view path);    // "a/b"

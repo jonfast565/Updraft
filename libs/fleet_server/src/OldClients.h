@@ -9,6 +9,7 @@
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "DeskRelay.h"
+#include "FilesApi.h"
 #include "MachineRegister.h"
 #include "ServerApprover.h"
 #include "UpdateFolder.h"
@@ -39,12 +40,13 @@ public:
         "old-clients-port needs approve-as and approval-keys: the machines seal what they send for this server's key";
 
     OldClients(std::mutex& lock, ServerApprover& approver, MachineRegister& machines, const UpdateFolder& updates,
-               DeskRelay& desk, Handler handle)
+               DeskRelay& desk, FilesApi& files, Handler handle)
         : m_lock(lock),
           m_approver(approver),
           m_machines(machines),
           m_updates(updates),
           m_desk(desk),
+          m_files(files),
           m_handle(std::move(handle))
     {}
 
@@ -66,11 +68,14 @@ private:
     // time, so one request does both ways.
     void share(const updraft::http::ResponderPtr& s, const updraft::http::Request& inner, const std::string& answerKey);
 
+    void files(const updraft::http::ResponderPtr& s, updraft::http::Request inner, const std::string& answerKey);
+
     std::mutex& m_lock;
     ServerApprover& m_approver;
     MachineRegister& m_machines;
     const UpdateFolder& m_updates;
     DeskRelay& m_desk;
+    FilesApi& m_files;
     Handler m_handle;
     std::unique_ptr<updraft::http::HttpServer> m_http;
 };

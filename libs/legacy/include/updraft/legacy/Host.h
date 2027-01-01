@@ -32,6 +32,7 @@ namespace updraft::legacy
 
 class Computer;
 class Datagrams;
+class DiskCalls;
 class Screen;
 class SetupWork;
 class SignerCheck;
@@ -45,6 +46,8 @@ public:
     virtual ~Host() = default;
 
     virtual Computer* computer() { return nullptr; } // null where Updraft packages cannot be installed
+
+    virtual DiskCalls* disks() { return nullptr; } // null where nobody else can look at its files
 
     virtual Screen* screen() { return nullptr; } // null where it cannot be shown to anybody else
 

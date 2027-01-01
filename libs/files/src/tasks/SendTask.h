@@ -29,6 +29,7 @@ public:
 
 private:
     Turn hear(); // what comes
+    bool asked(const std::string& name) const;
     std::string check();
     Turn prepare();
     std::string open(const Item& item, const std::string& path);

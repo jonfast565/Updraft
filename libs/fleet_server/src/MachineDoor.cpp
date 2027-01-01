@@ -48,7 +48,7 @@ bool MachineDoor::handle(const ResponderPtr& s, const Request& r)
     }
     else
     {
-        m_around.files.serve(s, r, who.machine);
+        FilesApi::send(s, m_around.files.tell(r, who.machine));
     }
 
     return true;

@@ -61,6 +61,11 @@ Task::Turn SendTask::step()
     return m_filling ? take() : prepare();
 }
 
+bool SendTask::asked(const std::string& name) const
+{
+    return std::ranges::find(m_op.paths, name) != m_op.paths.end();
+}
+
 // Only what was announced: each thing begins with one of the names in the operation, and its folder came before it.
 std::string SendTask::check()
 {
@@ -69,9 +74,16 @@ std::string SendTask::check()
     for (const Item& item : m_items)
     {
         const std::size_t slash = item.path.rfind('/');
-        const std::string top = item.path.substr(0, item.path.find('/'));
+        std::string top = item.path.substr(0, item.path.find('/'));
         const bool placed = slash == std::string::npos || folders.contains(item.path.substr(0, slash));
-        if (!item.valid() || !placed || std::ranges::find(m_op.paths, top) == m_op.paths.end() ||
+
+        // whoever asked for it knew it without its wrapping
+        if (m_around.foreign && !item.folder && top == item.path && top.ends_with(Names::kWrapped) && !asked(top))
+        {
+            top.resize(top.size() - Names::kWrapped.size());
+        }
+
+        if (!item.valid() || !placed || !asked(top) ||
             !seen.insert(item.path).second)
         {
             return "protocol";

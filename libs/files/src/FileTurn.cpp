@@ -6,13 +6,14 @@ namespace updraft::files
 using State = FileBook::State;
 using Wanted = FileBook::Wanted;
 
-FileTurn::FileTurn(Surroundings around)
-    : m_around(std::move(around))
+FileTurn::FileTurn(Surroundings around, Clock clock)
+    : m_around(std::move(around)),
+      m_clock(std::move(clock))
 {}
 
 bool FileTurn::pick(FileBook* book, bool smallOnly)
 {
-    const FileBook::Row* row = book->next(smallOnly, base::Time::now());
+    const FileBook::Row* row = book->next(smallOnly, m_clock());
 
     if (!row)
     {
@@ -55,7 +56,7 @@ void FileTurn::work()
 
 bool FileTurn::settle(FileBook* book)
 {
-    const auto now = base::Time::now();
+    const auto now = m_clock();
 
     if (m_task)
     {

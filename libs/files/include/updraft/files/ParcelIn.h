@@ -25,6 +25,8 @@ namespace updraft::files
 class UPDRAFT_FILES_EXPORT ParcelIn : public Courier::Incoming, public std::enable_shared_from_this<ParcelIn>
 {
 public:
+    static constexpr std::size_t kAtOnce = 16; // chunks
+
     struct From
     {
         std::shared_ptr<Latch> latch;
@@ -32,6 +34,7 @@ public:
         std::string key;
         std::uint64_t size = 0; // locked
         std::function<void()> wake;
+        std::size_t atOnce = kAtOnce; // chunks: fewer where there is little memory
     };
 
     explicit ParcelIn(From from);
@@ -45,8 +48,6 @@ public:
     void finished(const std::string& code) override;
 
 private:
-    static constexpr std::size_t kAtOnce = 16; // chunks
-
     Courier::Got waiting(std::string* why); // asks for more, when nothing is on its way
     void ask(std::uint64_t chunk, std::size_t count);
     void came(std::uint64_t chunk, std::size_t count, const Shelf::Answer& answer);

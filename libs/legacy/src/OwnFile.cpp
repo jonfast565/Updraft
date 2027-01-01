@@ -261,6 +261,48 @@ Json OwnFile::inForce(const Config& c, const std::string& path)
             }
         },
         {
+            "files.enabled",
+            [](const Config& x)
+            {
+                return Json(x.files.enabled);
+            }
+        },
+        {
+            "files.change",
+            [](const Config& x)
+            {
+                return Json(x.files.change);
+            }
+        },
+        {
+            "files.folders",
+            [](const Config& x)
+            {
+                return list(x.files.folders);
+            }
+        },
+        {
+            "files.at_once",
+            [](const Config& x)
+            {
+                return Json(x.files.atOnce);
+            }
+        },
+        {
+            "files.max_minutes",
+            [](const Config& x)
+            {
+                return Json(x.files.maxMinutes);
+            }
+        },
+        {
+            "files.max_gib",
+            [](const Config& x)
+            {
+                return Json(x.files.maxGib);
+            }
+        },
+        {
             "desktop.enabled",
             [](const Config& x)
             {

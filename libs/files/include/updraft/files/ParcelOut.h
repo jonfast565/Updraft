@@ -31,6 +31,8 @@ public:
         std::string letter; // the key, for whoever is to open it; "" where they get it in another way
     };
 
+    static constexpr std::size_t kAtOnce = 16; // chunks
+
     struct To
     {
         std::shared_ptr<Latch> latch;
@@ -38,6 +40,7 @@ public:
         // The same list has to give the same key when it is to go on after a restart, and no other list may.
         std::function<Lock(const std::string& list)> lock;
         std::function<void()> wake;
+        std::size_t atOnce = kAtOnce; // chunks: fewer where there is little memory
     };
 
     explicit ParcelOut(To to);
@@ -53,8 +56,6 @@ public:
     std::uint64_t size() const { return m_parcel ? m_parcel->locked() : 0; }
 
 private:
-    static constexpr std::size_t kAtOnce = 16; // chunks
-
     Courier::Got state(std::string* why) const;
     void fill();
     bool full() const;

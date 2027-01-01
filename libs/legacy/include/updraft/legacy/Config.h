@@ -97,6 +97,18 @@ struct UPDRAFT_LEGACY_EXPORT Config
         int maxKib = 2048;
     } collect;
 
+    // a person elsewhere looks at these disks and moves files (legacy::FileWork)
+    struct Files
+    {
+        bool enabled = false;
+        bool change = false;
+        std::vector<std::string> folders; // full paths; none: everything
+        int atOnce = 4;                   // kept for the settings' sake: here they follow each other
+        int maxMinutes = 60;
+        int maxGib = 16;
+        static constexpr std::size_t kMostFolders = 64;
+    } files;
+
     // the agent's keys, but for macros: a person elsewhere sees this screen (legacy::Desk)
     struct Desktop
     {

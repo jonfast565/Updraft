@@ -55,7 +55,7 @@ Got ParcelIn::waiting(std::string* why)
 
         m_asked = true;
         chunk = m_chunk;
-        count = std::size_t(std::min<std::uint64_t>(kAtOnce, all - m_chunk));
+        count = std::size_t(std::min<std::uint64_t>(m_from.atOnce, all - m_chunk));
     }
 
     ask(chunk, count);
