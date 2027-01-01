@@ -109,6 +109,16 @@ PushAgain::Console ConsoleLinks::ofPushes(ConsoleCore* core)
         return core->privateScripts()->open(command);
     };
 
+    console.openFiles = [core](const fleet::Command& command)
+    {
+        return core->privateScripts()->openFiles(command);
+    };
+
+    console.files = [core](const files::Operation& op, const PushTarget& target)
+    {
+        core->openFiles(op, target);
+    };
+
     console.nameOf = [core](const QString& command)
     {
         return core->scriptNames().of(command);

@@ -3,7 +3,7 @@
 // | Description: Machines that join an in-process fleet server and sign what they send, as a real    |
 // |              agent does.                                                                         |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 // Machines for suites that run the fleet server in process: each one joins with a code and signs what it sends, as a
@@ -49,9 +49,18 @@ public:
         Fetch::sign = &authorization;
     }
 
-    // The Authorization header for one request; the machine joins first if it has to.
+    // The Authorization header for one request; the machine joins first if it has to. Which one it is stands in the
+    // body.
     static std::string authorization(const std::string& method, const std::string& url, const std::string& body,
                                      const std::string& given = {})
+    {
+        const bool own = !given.empty() && given != std::string("Bearer ") + TestAdmin::kToken;
+
+        return own ? std::string() : authorizationOf(named(body), method, url, body);
+    }
+
+    static std::string authorizationOf(const std::string& machine, const std::string& method, const std::string& url,
+                                       const std::string& body)
     {
         const std::lock_guard guard(lock());
         const auto parsedUrl = base::Url::parse(url);
@@ -62,12 +71,6 @@ public:
             return {};
         }
 
-        if (!given.empty() && given != std::string("Bearer ") + TestAdmin::kToken)
-        {
-            return {};
-        }
-
-        const std::string machine = named(body);
         One& one = machines()[{ it->second->m_register->realm(), machine }];
 
         if (one.key.empty() || gone(*it->second, machine))

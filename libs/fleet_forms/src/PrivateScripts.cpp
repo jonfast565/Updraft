@@ -242,6 +242,19 @@ std::optional<fleet::Script> PrivateScripts::open(const fleet::Command& command)
     return script;
 }
 
+std::optional<fleet::FileJob> PrivateScripts::openFiles(const fleet::Command& command)
+{
+    auto job = m_reader.fileJob(command);
+
+    QString why;
+    if (!job && !m_triedSaved && openWithSaved(&why))
+    {
+        job = m_reader.fileJob(command);
+    }
+
+    return job;
+}
+
 std::optional<std::string> PrivateScripts::letter(const std::string& about, const std::string& machine,
                                                   const std::string& base64, std::string* why)
 {

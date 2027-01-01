@@ -127,6 +127,7 @@ public:
     Q_INVOKABLE void askNewFolder();
     Q_INVOKABLE void askRename();
     Q_INVOKABLE void askDelete();
+    Q_INVOKABLE void onMore(); // what is ticked, as a command for more machines
 
 signals:
     void statsChanged();

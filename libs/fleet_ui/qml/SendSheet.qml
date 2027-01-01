@@ -13,7 +13,7 @@ USheet {
     title: qsTr("Send")
     width: Math.min(desk.form.wide ? 860 : 600, (T.Overlay.overlay?.width ?? 640) - 40)
     stays: true
-    backs: desk.step > SendDesk.What
+    backs: desk.step > SendDesk.What && !desk.sending
     verb: desk.verb
     ready: desk.whyNot === ""
     why: desk.whyNot
@@ -34,6 +34,7 @@ USheet {
         name: qsTr("Steps")
         options: [qsTr("What"), qsTr("For"), qsTr("Review")]
         current: sheet.desk.step
+        enabled: !sheet.desk.sending
         onPicked: index => sheet.desk.goTo(index)
     }
     Flickable {
@@ -85,7 +86,7 @@ USheet {
                 Loader {
                     id: fields
                     width: parent.width
-                    sourceComponent: sheet.desk.form instanceof PackagesForm ? packages : sheet.desk.form instanceof FetchForm ? fetch : sheet.desk.form instanceof CollectForm ? collect : sheet.desk.form instanceof MessageForm ? message : sheet.desk.form instanceof LocalAccountForm ? account : sheet.desk.form instanceof BootProfilesForm ? netboot : sheet.desk.form instanceof VmListForm ? vms : plain
+                    sourceComponent: sheet.desk.form instanceof PackagesForm ? packages : sheet.desk.form instanceof FileForm ? files : sheet.desk.form instanceof FetchForm ? fetch : sheet.desk.form instanceof CollectForm ? collect : sheet.desk.form instanceof MessageForm ? message : sheet.desk.form instanceof LocalAccountForm ? account : sheet.desk.form instanceof BootProfilesForm ? netboot : sheet.desk.form instanceof VmListForm ? vms : plain
                 }
                 Component {
                     id: plain
@@ -103,6 +104,12 @@ USheet {
                     id: fetch
                     SendFetch {
                         form: sheet.desk.form as FetchForm
+                    }
+                }
+                Component {
+                    id: files
+                    SendFiles {
+                        form: sheet.desk.form as FileForm
                     }
                 }
                 Component {
@@ -152,12 +159,52 @@ USheet {
                     width: parent.width
                     desk: sheet.desk
                 }
+                MissedNote {
+                    width: parent.width
+                    missed: sheet.desk.missed
+                    canLeaveOut: sheet.desk.canLeaveOut
+                    leaveOut: sheet.desk.leaveOut
+                    onToggled: sheet.desk.leaveOut = !sheet.desk.leaveOut
+                }
             }
             SendReview {
                 visible: sheet.desk.step === SendDesk.Review
+                enabled: !sheet.desk.sending
                 width: parent.width
                 desk: sheet.desk
             }
+        }
+    }
+    Item {
+        visible: sheet.desk.sending
+        width: parent.width
+        height: Theme.control
+        UText {
+            id: going
+            height: parent.height
+            verticalAlignment: Text.AlignVCenter
+            text: sheet.desk.sent < 0 ? qsTr("Counting") : qsTr("Sending the files, %1%").arg(Math.floor(sheet.desk.sent * 100))
+            wrapMode: Text.NoWrap
+        }
+        UBar {
+            objectName: "sendingBar"
+            anchors {
+                left: going.right
+                leftMargin: 12
+                right: halt.left
+                rightMargin: 12
+                verticalCenter: parent.verticalCenter
+            }
+            value: Math.max(0, sheet.desk.sent)
+            name: qsTr("Sending the files")
+        }
+        UButton {
+            id: halt
+            objectName: "stopSending"
+            anchors.right: parent.right
+            text: qsTr("Stop")
+            Accessible.name: qsTr("Stop sending the files")
+            onClicked: sheet.desk.stopSending()
         }
     }
 }

@@ -38,6 +38,7 @@ updraft_add_library(fleet_forms MOC
           include/updraft/fleet_forms/SelectorModel.h src/SelectorModel.cpp
           include/updraft/fleet_forms/SendForm.h
           include/updraft/fleet_forms/ActionForm.h include/updraft/fleet_forms/CollectForm.h include/updraft/fleet_forms/FetchForm.h include/updraft/fleet_forms/MessageForm.h include/updraft/fleet_forms/PackagesForm.h src/ActionForm.cpp src/CollectForm.cpp src/FetchForm.cpp src/MessageForm.cpp src/PackagesForm.cpp
+          include/updraft/fleet_forms/FileForm.h src/FileForm.cpp
           include/updraft/fleet_forms/TimesForm.h src/TimesForm.cpp
           include/updraft/fleet_forms/SentCommand.h src/SentCommand.cpp
           include/updraft/fleet_forms/ServerReason.h
@@ -49,5 +50,5 @@ updraft_add_library(fleet_forms MOC
           include/updraft/fleet_forms/TimeSample.h
           include/updraft/fleet_forms/VmFacts.h src/VmFacts.cpp
           include/updraft/fleet_forms/VmListForm.h src/VmListForm.cpp
-  PUBLIC_LIBS Updraft::base Updraft::model Updraft::secret_store Updraft::code_edit Updraft::keys Updraft::certs Updraft::bundle Updraft::sealed_script Updraft::results Updraft::fleet_client Updraft::fleet Updraft::rollout Updraft::qt_convert Updraft::io_qt Updraft::ui_style Updraft::quick_style Qt6::Widgets Qt6::Quick)
+  PUBLIC_LIBS Updraft::base Updraft::files Updraft::model Updraft::secret_store Updraft::code_edit Updraft::keys Updraft::certs Updraft::bundle Updraft::sealed_script Updraft::results Updraft::fleet_client Updraft::fleet Updraft::rollout Updraft::qt_convert Updraft::io_qt Updraft::ui_style Updraft::quick_style Qt6::Widgets Qt6::Quick)
 updraft_add_qml(fleet_forms URI Updraft.Fleet.Forms NEEDS quick_style code_edit USES Updraft.Style Updraft.Code)

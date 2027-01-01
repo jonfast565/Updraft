@@ -2,7 +2,7 @@
 // | File:        PushAgain.h                                                                         |
 // | Description: Sends an earlier push once more, to everyone it was for or only where it failed.    |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/console_core/Export.h"
@@ -28,7 +28,10 @@ public:
         std::function<void(const BuiltCommand& built, const QString& summary)> confirm;
         std::function<void(const ScriptRunRequest& r)> script; // scripts have a confirmation of their own
         std::function<std::optional<fleet::Script>(const fleet::Command& c)>
-            open;                                           // an encrypted one, with this person's key
+            open; // an encrypted one, with this person's key
+        std::function<std::optional<fleet::FileJob>(const fleet::Command& c)> openFiles; // the same
+        std::function<void(const files::Operation& op, const PushTarget& target)>
+            files;                                          // in the form, where the files are chosen again
         std::function<Trust()> trust;                       // whose signatures count here
         std::function<bool(fleet::CommandAction)> needsTwo; // the trust file asks for a second signature on these
         std::function<qint64()> lastSerial;

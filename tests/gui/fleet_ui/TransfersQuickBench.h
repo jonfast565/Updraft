@@ -31,6 +31,10 @@ struct TransfersQuickBench : test::ScriptWorld
 
     void sendFiles(const fleet::Command& job); // from here, as a person approves it
 
+    // A parcel with one file, as the machine leaves it for a command; not its queue.
+    void leaves(const std::string& command, const std::string& machine, const std::string& name,
+                const std::string& content) const;
+
     static QVariantMap row(const TransfersDesk* of, const QString& key);
 
     QVariantMap row(const QString& key) const { return row(d, key); }

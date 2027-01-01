@@ -482,7 +482,7 @@ bool CommandBuilder::repeatable(CommandAction a)
     static const std::vector<A> fine
     {
         A::Install, A::Rollback, A::CheckNow, A::Pause, A::Resume, A::RunScript, A::Fetch, A::Packages, A::Vm,
-        A::Restart, A::Uninstall, A::Message
+        A::Restart, A::Uninstall, A::Message, A::FileJob
     };
 
     return std::find(fine.begin(), fine.end(), a) != fine.end();

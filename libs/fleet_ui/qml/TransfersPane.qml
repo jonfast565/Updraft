@@ -15,6 +15,40 @@ Item {
         anchors.fill: parent
         board: pane.desk.board
         nothing: ""
+        Item {
+            visible: pane.desk.got.saving
+            width: 132
+            height: Theme.control
+            UBar {
+                objectName: "savingBar"
+                anchors.verticalCenter: parent.verticalCenter
+                width: 120
+                value: pane.desk.got.progress
+                name: qsTr("Saving")
+            }
+        }
+        UButton {
+            objectName: "stopSaving"
+            visible: pane.desk.got.saving
+            text: qsTr("Stop")
+            Accessible.name: qsTr("Stop saving")
+            onClicked: pane.desk.got.stop()
+        }
+        UButton {
+            objectName: "saveFiles"
+            visible: pane.desk.got.ready > 0 && !pane.desk.got.saving
+            text: pane.desk.got.ready === 1 ? qsTr("Save files…") : qsTr("Save files of %1 machines…").arg(pane.desk.got.ready)
+            onClicked: pane.desk.got.save()
+        }
+        UButton {
+            objectName: "addTransfer"
+            visible: pane.desk.mayAdd
+            text: qsTr("New…")
+            Accessible.name: qsTr("New file operation")
+            enabled: pane.desk.whyNot === ""
+            why: pane.desk.whyNot
+            onClicked: pane.desk.add()
+        }
     }
     UEmpty {
         objectName: "noTransfers"

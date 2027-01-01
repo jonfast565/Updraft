@@ -392,11 +392,36 @@ PushTarget ConsoleCore::targetOf(const QString& command) const
 void ConsoleCore::openPush(fleet::CommandAction action, const QString& product, const QStringList& machines,
                            const fleet::Packages* packages, const QString& version, const PushTarget* target)
 {
-    if (operatorOrSay() && m_askToSend)
+    if (!operatorOrSay() || !m_askToSend)
     {
-        m_askToSend(action, product, version, packages,
-                    target ? *target : PushTarget{ false, {}, QtText::toStd(machines) });
+        return;
     }
+
+    SendWish wish;
+
+    wish.action = action;
+    wish.product = product;
+    wish.version = version;
+    wish.packages = packages ? std::optional(*packages) : std::nullopt;
+    wish.target = target ? *target : PushTarget{ false, {}, QtText::toStd(machines) };
+
+    m_askToSend(wish);
+}
+
+void ConsoleCore::openFiles(const files::Operation& op, const PushTarget& target)
+{
+    if (!operatorOrSay() || !m_askToSend)
+    {
+        return;
+    }
+
+    SendWish wish;
+
+    wish.action = fleet::CommandAction::FileJob;
+    wish.files = op;
+    wish.target = target;
+
+    m_askToSend(wish);
 }
 
 void ConsoleCore::openSession(fleet::CommandAction kind, const QString& machine, const QString& name)

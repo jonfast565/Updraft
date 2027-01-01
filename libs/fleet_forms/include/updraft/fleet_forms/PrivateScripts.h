@@ -59,6 +59,7 @@ public:
     // the second person.
     BuiltCommand seal(const fleet::Command& command, const keys::KeyRef& which, const To& whom);
     std::optional<fleet::Script> open(const fleet::Command& command); // with the keys given so far and the saved ones
+    std::optional<fleet::FileJob> openFiles(const fleet::Command& command); // the same for a file operation
     // What a machine wrote for whoever may see its files (PageReader::letter); nothing, and why, when it stays closed.
     std::optional<std::string> letter(const std::string& about, const std::string& machine, const std::string& base64,
                                       std::string* why);

@@ -25,11 +25,9 @@ void PageQuestions::link()
 
     m_core->session()->setAsk(ask);
 
-    const auto askToSend = [this](fleet::CommandAction action, const QString& product, const QString& version,
-                                  const fleet::Packages* packages, const PushTarget& target)
+    const auto askToSend = [this](const SendWish& wish)
     {
-        m_desk.sending()->begin(
-            { action, product, version, packages ? std::optional(*packages) : std::nullopt, target });
+        m_desk.sending()->begin(wish);
     };
 
     m_core->setAskToSend(askToSend);

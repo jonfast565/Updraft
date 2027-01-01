@@ -1,5 +1,6 @@
 #include "TransfersQuickBench.h"
 
+#include "updraft/files/Parcel.h"
 #include "updraft/fleet/MachineLetter.h"
 #include "updraft/model/Signature.h"
 
@@ -17,6 +18,7 @@ FleetServer::Options TransfersQuickBench::withShelf()
 
     some.files.folder = place.path().toStdString();
     some.files.keepFree = 0;
+    some.http.maxRequest = 4 << 20;
 
     return some;
 }
@@ -86,6 +88,45 @@ void TransfersQuickBench::tells(const std::string& machine, const std::vector<fi
                .set("thousandths", open ? far / open : -1)
                .set("jobs", jobs)
                .set("sealed", base::Crypto::toBase64(letter)));
+}
+
+void TransfersQuickBench::leaves(const std::string& command, const std::string& machine, const std::string& name,
+                                 const std::string& content) const
+{
+    const std::string key = base::Crypto::randomBytes(files::Parcel::kKey);
+    const files::Parcel parcel = files::Parcel::pack({ { name, false, content.size(), 0 } });
+    const std::string plain = parcel.list() + content + files::Parcel::mark("");
+
+    REQUIRE(plain.size() == parcel.plain());
+
+    const std::string secret = test::TestMachines::secretOf(server, machine);
+
+    const auto sign = [&](std::string_view text)
+    {
+        return Signature::make(DocumentKind::Files, text, secret)->signature;
+    };
+
+    const std::string letter = fleet::MachineLetter::make(fleet::MachineLetter::aboutParcel(command, machine), key,
+                                                          { pair.publicKey }, sign, SealedLetter::random());
+
+    const auto post = [&](const std::string& what, const std::string& body)
+    {
+        io::HttpRequest request;
+        request.method = "POST";
+        request.url = base().toStdString() + "/v1/files/" + command + what;
+        request.body = body;
+
+        request.setHeader("Authorization",
+                          test::TestMachines::authorizationOf(machine, "POST", request.url, request.body));
+
+        return test::Fetch::run(std::move(request)).status;
+    };
+
+    UPDRAFT_COMPARE(
+        post("/begin",
+             Json().set("size", std::int64_t(parcel.locked())).set("letter", base::Crypto::toBase64(letter)).dump()),
+        200);
+    UPDRAFT_COMPARE(post("/put/0", files::Parcel::lock(plain, 0, parcel.locked(), key)), 200);
 }
 
 void TransfersQuickBench::sendFiles(const fleet::Command& job)

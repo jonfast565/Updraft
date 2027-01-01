@@ -27,7 +27,8 @@ using ui_style::Tone;
 TransfersDesk::TransfersDesk(ConsoleCore* core, QObject* parent)
     : QObject(parent),
       m_core(core),
-      m_timer(core->client())
+      m_timer(core->client()),
+      m_got(core)
 {
     m_timer.setInterval(kPollMs);
     m_timer.setTopics({ QStringLiteral("files"), QStringLiteral("commands") });
@@ -66,6 +67,7 @@ void TransfersDesk::setShown(bool on)
 
 void TransfersDesk::restart()
 {
+    m_got.of(m_limit == Limit::Command ? m_only : QString());
     ++m_round;
     m_queues.clear();
     m_results.clear();
@@ -136,6 +138,7 @@ void TransfersDesk::poll()
 
     if (m_limit == Limit::Command)
     {
+        m_got.look();
         m_core->client()->poll(QStringLiteral("/admin/commands/%1/machines").arg(m_only),
                                then(&TransfersDesk::takeResults));
     }
@@ -206,13 +209,6 @@ double TransfersDesk::far(const QJsonObject& said)
     const int thousandths = said.value(u"thousandths").toInt(-1);
 
     return thousandths < 0 ? -1 : thousandths / 1000.0;
-}
-
-QString TransfersDesk::closed(const std::string& why)
-{
-    return why == "no-key"     ? tr("No approval key on this computer may read what it does")
-           : why == "no-proof" ? tr("Nobody vouched for this machine's key yet")
-                               : tr("What the server says of it isn't from the machine");
 }
 
 TransferBoard::Machine TransfersDesk::machineOf(const QString& id) const
@@ -323,7 +319,7 @@ void TransfersDesk::takeQueue(const QString& machine, const QJsonObject& body)
 
     if (!told)
     {
-        m_closed.insert(machine, closed(why));
+        m_closed.insert(machine, DiskWords::closed(why));
         return rebuild();
     }
 
@@ -356,6 +352,11 @@ void TransfersDesk::onAsked(const QString& machine, const Listed& one, int what)
                                    : what == TransferBoard::Resume ? Op::Resume
                                                                    : Op::Stop,
                                    machine, one.number, DiskWords::title(one));
+}
+
+void TransfersDesk::add()
+{
+    m_core->openPush(fleet::CommandAction::FileJob, {});
 }
 
 int TransfersDesk::state() const

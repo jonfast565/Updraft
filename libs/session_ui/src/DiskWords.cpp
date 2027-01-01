@@ -41,6 +41,13 @@ QString DiskWords::reason(const QString& code)
     return words.empty() ? code : QString::fromStdString(words);
 }
 
+QString DiskWords::closed(const std::string& why)
+{
+    return why == "no-key"     ? tr("No approval key on this computer may read what it does")
+           : why == "no-proof" ? tr("Nobody vouched for this machine's key yet")
+                               : tr("What the server says of it isn't from the machine");
+}
+
 QString DiskWords::place(const std::string& place)
 {
     static const QHash<QString, QString> words

@@ -8,6 +8,7 @@
 #pragma once
 #include "updraft/fleet_forms/LiveTimer.h"
 #include "updraft/session_ui/Export.h"
+#include "updraft/session_ui/GotFiles.h"
 #include "updraft/session_ui/TransferBoard.h"
 
 #include <QHash>
@@ -33,6 +34,8 @@ class UPDRAFT_SESSION_UI_EXPORT TransfersDesk : public QObject
     Q_PROPERTY(int state READ state NOTIFY changed FINAL)
     Q_PROPERTY(QString emptyTitle READ emptyTitle NOTIFY changed FINAL) // in place of the rows
     Q_PROPERTY(QString emptyWords READ emptyWords NOTIFY changed FINAL)
+    Q_PROPERTY(bool mayAdd READ mayAdd NOTIFY changed FINAL)
+    Q_PROPERTY(updraft::fleet_ui::GotFiles* got READ got CONSTANT FINAL)
     Q_PROPERTY(QString whyNot READ whyNot NOTIFY changed FINAL) // the role doesn't allow changes
 public:
     enum State
@@ -60,6 +63,12 @@ public:
     void onlyMachine(const QString& machine);
     void onlyCommand(const QJsonObject& command); // as the server lists it
 
+    bool mayAdd() const { return m_limit == Limit::None; }
+
+    GotFiles* got() { return &m_got; }
+
+    Q_INVOKABLE void add(); // one more operation: the form
+
     Q_INVOKABLE void retry() { poll(); }
 
 signals:
@@ -85,11 +94,11 @@ private:
     void sayResult(TransferBoard::Machine* machine) const; // of the command, where the queue has nothing on it
     QStringList shown() const;
     static double far(const QJsonObject& said); // -1: not known
-    static QString closed(const std::string& why);
 
     ConsoleCore* m_core;
     LiveTimer m_timer;
     TransferBoard m_board;
+    GotFiles m_got;
     Limit m_limit = Limit::None;
     QString m_only; // the machine, or the command
     QJsonObject m_command;

@@ -11,7 +11,7 @@ Item {
     property bool page: false     // it is a page of its own
     property string nothing: qsTr("Nothing was asked for in the last day.")
     property string chosen
-    default property alias actions: upper.data
+    default property alias actions: upper.tools
     UHeader {
         id: upper
         visible: text !== ""
@@ -21,20 +21,24 @@ Item {
         lined: true
         UText {
             objectName: "queueSummary"
-            height: overall.height
+            height: Theme.control
             verticalAlignment: Text.AlignVCenter
             rightPadding: 8
             text: view.board.summary
             color: Theme.muted
             wrapMode: Text.NoWrap
         }
-        UBar {
-            id: overall
-            objectName: "queueBar"
+        Item {
             visible: view.board.progress >= 0
-            width: 180
-            value: Math.max(0, view.board.progress)
-            name: qsTr("All transfers")
+            width: 192
+            height: Theme.control
+            UBar {
+                objectName: "queueBar"
+                anchors.verticalCenter: parent.verticalCenter
+                width: 180
+                value: Math.max(0, view.board.progress)
+                name: qsTr("All transfers")
+            }
         }
     }
     UList {

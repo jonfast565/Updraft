@@ -21,6 +21,7 @@ class UPDRAFT_SESSION_UI_EXPORT DiskWords
     Q_DECLARE_TR_FUNCTIONS(DiskWords)
 public:
     static QString reason(const QString& code);           // a sentence, "" for "", the code itself when it is unknown
+    static QString closed(const std::string& why);        // of PrivateScripts::letter
     static QString place(const std::string& place);       // of files::Places: "Programs"
     static QString title(const files::Listed& operation); // "Copy report.pdf and 2 more to /srv"
     static QString line(const files::Listed& operation);  // "12 MiB of 40 MiB, 3 MiB a second, about 0:09 left"

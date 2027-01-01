@@ -813,6 +813,19 @@ void DiskDesk::onAsked(const Listed& one, int what)
     }
 }
 
+void DiskDesk::onMore()
+{
+    files::Operation op;
+
+    op.kind = Kind::Get;
+    op.paths = m_folder.pickedPaths();
+
+    if (!op.paths.empty())
+    {
+        m_core->openFiles(op, { false, {}, { machine().toStdString() } });
+    }
+}
+
 // Its folder with it marked. It came from another computer, so it is never opened from here.
 void DiskDesk::showPlace(std::uint64_t operation)
 {

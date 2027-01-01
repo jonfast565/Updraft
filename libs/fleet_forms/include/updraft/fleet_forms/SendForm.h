@@ -3,7 +3,7 @@
 // | Description: One kind of command while it is filled in: what is missing, what it will do, and    |
 // |              the command itself.                                                                 |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_forms/Export.h"
@@ -26,12 +26,22 @@ class UPDRAFT_FLEET_FORMS_EXPORT SendForm : public QObject
     Q_PROPERTY(QString problem READ problem NOTIFY changed FINAL)
     Q_PROPERTY(bool wide READ wide CONSTANT FINAL) // a list beside its fields
 public:
+    // What files of this computer became on the fleet server's shelf.
+    struct Parcel
+    {
+        std::string name;
+        std::string key;
+        std::uint64_t size = 0;
+        std::vector<std::string> files; // what they are called there
+    };
+
     struct Order
     {
         PushTarget target;
         QDateTime now;
         qint64 lastSerial = 0;
         int minutes = 24 * 60;
+        std::optional<Parcel> parcel = {};
     };
 
     using QObject::QObject;
@@ -62,6 +72,10 @@ public:
     virtual QString refusal(const QJsonObject&) const { return {}; } // why this machine is known not to do it
 
     virtual int validMinutes() const { return 24 * 60; } // "Valid for", until somebody chooses
+
+    virtual bool isPrivate() const { return false; } // encrypted for its machines: somebody has to vouch for each
+
+    virtual QStringList leaves() const { return {}; } // files of this computer that have to be on the server first
 
     virtual bool wide() const { return false; }
 

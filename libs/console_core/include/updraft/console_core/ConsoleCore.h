@@ -3,12 +3,13 @@
 // | Description: The console without its window: who is signed in, whose approval counts, what waits |
 // |              for a second one, and its notices.                                                  |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/console_core/Export.h"
 #include "updraft/console_core/FleetSnapshot.h"
 #include "updraft/console_core/ScriptNames.h"
+#include "updraft/console_core/SendWish.h"
 #include "updraft/fleet/CommandAction.h"
 #include "updraft/fleet_forms/PushPlanner.h"
 #include "updraft/rollout/Plan.h"
@@ -93,9 +94,10 @@ public:
     void openPush(fleet::CommandAction action, const QString& product, const QStringList& machines = {},
                   const fleet::Packages* packages = nullptr, const QString& version = {},
                   const PushTarget* target = nullptr);
+    void openFiles(const files::Operation& op, const PushTarget& target); // the same operation on other machines
+
     // How a window asks what to send, in its sheet. Without it nothing is sent.
-    using Ask = std::function<void(fleet::CommandAction action, const QString& product, const QString& version,
-                                   const fleet::Packages* packages, const PushTarget& target)>;
+    using Ask = std::function<void(const SendWish& wish)>;
 
     void setAskToSend(Ask ask) { m_askToSend = std::move(ask); }
 

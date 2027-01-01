@@ -452,6 +452,13 @@ Item {
                 why: view.desk.whyNotTake
                 onClicked: view.desk.askDelete()
             }
+            UButton {
+                objectName: "onMore"
+                text: qsTr("On more machines…")
+                enabled: view.desk.whyNotGet === ""
+                why: view.desk.whyNotGet
+                onClicked: view.desk.onMore()
+            }
         }
         UText {
             objectName: "folderWhy"

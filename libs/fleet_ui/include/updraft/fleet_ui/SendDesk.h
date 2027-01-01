@@ -3,11 +3,13 @@
 // | Description: Sending an approved command, in three steps: what it does, who it is for, and a     |
 // |              review.                                                                             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/console_core/CommandSender.h"
+#include "updraft/console_core/SendWish.h"
 #include "updraft/fleet/CommandAction.h"
+#include "updraft/fleet_forms/PrivateScripts.h"
 #include "updraft/fleet_forms/PushPlanner.h"
 #include "updraft/fleet_forms/SendForm.h"
 #include "updraft/fleet_forms/TargetModel.h"
@@ -18,10 +20,13 @@
 #include <QSettings>
 #include <QVariantList>
 
+#include <memory>
+
 namespace updraft::fleet_ui
 {
 
 class ConsoleCore;
+class ParcelPost;
 
 // Sending an approved command, in three steps: what it does, who it is for, and a review. It gathers and checks; the
 // core approves and sends. Nobody is chosen to start with, and a step that can't be left says why.
@@ -53,6 +58,11 @@ class UPDRAFT_FLEET_UI_EXPORT SendDesk : public QObject
     Q_PROPERTY(bool secondNeeded READ secondNeeded NOTIFY changed FINAL)     // the fleet asks for it: no choice
     Q_PROPERTY(bool showResults READ showResults WRITE setShowResults NOTIFY changed FINAL)
     Q_PROPERTY(QString verb READ verb NOTIFY changed FINAL)
+    Q_PROPERTY(QString missed READ missed NOTIFY changed FINAL) // machines that nothing can be encrypted for
+    Q_PROPERTY(bool canLeaveOut READ canLeaveOut NOTIFY changed FINAL)
+    Q_PROPERTY(bool leaveOut READ leaveOut WRITE setLeaveOut NOTIFY changed FINAL)
+    Q_PROPERTY(bool sending READ sending NOTIFY changed FINAL)    // files of this computer, before the command
+    Q_PROPERTY(double sent READ sent NOTIFY progressed FINAL)     // of them, -1: still counting
     Q_PROPERTY(QString problem READ problem NOTIFY changed FINAL) // why approving did not work
 public:
     enum Step
@@ -63,16 +73,10 @@ public:
     };
     Q_ENUM(Step)
 
-    struct Request
-    {
-        fleet::CommandAction action = fleet::CommandAction::Install;
-        QString product;
-        QString version;
-        std::optional<fleet::Packages> packages;
-        PushTarget target; // empty: it is asked for
-    };
+    using Request = SendWish;
 
     explicit SendDesk(ConsoleCore* core, QObject* parent = nullptr);
+    ~SendDesk() override;
 
     void begin(const Request& r);
 
@@ -140,6 +144,14 @@ public:
 
     void restoreView(const QSettings& from) { setShowResults(from.value("send/results").toBool()); }
 
+    QString missed() const;
+    bool canLeaveOut() const;
+
+    bool leaveOut() const { return m_leaveOut; }
+
+    void setLeaveOut(bool on);
+    bool sending() const;
+    double sent() const;
     QString verb() const;
 
     QString problem() const { return m_problem; }
@@ -148,9 +160,11 @@ public:
     Q_INVOKABLE void back();
     Q_INVOKABLE void goTo(int step); // an earlier one, or as far as nothing is missing
     Q_INVOKABLE void close();
+    Q_INVOKABLE void stopSending(); // and stay at the review
 
 signals:
     void changed();
+    void progressed();
     void asked();    // show it
     void finished(); // put it away
 
@@ -176,8 +190,13 @@ private:
     QJsonArray meant() const; // the machines it is for, empty = not chosen yet
     static QString impossible(fleet::CommandAction a,
                               const QJsonArray& machines); // why none of these can do it; "" = one may
-    BuiltCommand build() const;
+    PrivateScripts::Offer offer(bool leaveOut) const;
+    QString whyNotPrivate() const;
+    BuiltCommand build(const std::optional<SendForm::Parcel>& parcel = {}) const;
+    void refuse(const QString& why);
     void send();
+    void leaveFirst();
+    void sendIt(const BuiltCommand& built);
 
     ConsoleCore* m_core;
     QJsonArray m_machines; // as they were when it was opened
@@ -192,12 +211,14 @@ private:
     int m_period = -1;
     int m_periodFor = 0;
     bool m_open = false;
+    bool m_leaveOut = false;
     bool m_understood = false;
     bool m_second = false;
     bool m_showResults = false;
     QStringList m_lost; // what was acknowledged
     QString m_counted;
     QString m_problem;
+    std::unique_ptr<ParcelPost> m_post;
 };
 
 } // namespace updraft::fleet_ui

@@ -3,6 +3,7 @@
 #include "updraft/console_core/ConsoleCore.h"
 
 #include "Period.h"
+#include "send/ParcelPost.h"
 #include "updraft/console_core/CommandSender.h"
 #include "updraft/console_core/JoinDesk.h"
 #include "updraft/console_core/ResultsDesk.h"
@@ -13,6 +14,7 @@
 #include "updraft/fleet_forms/BootProfilesForm.h"
 #include "updraft/fleet_forms/CollectForm.h"
 #include "updraft/fleet_forms/FetchForm.h"
+#include "updraft/fleet_forms/FileForm.h"
 #include "updraft/fleet_forms/FleetTrust.h"
 #include "updraft/fleet_forms/MachinesModel.h"
 #include "updraft/fleet_forms/MessageForm.h"
@@ -23,6 +25,7 @@
 #include "updraft/fleet_ui/RunRules.h"
 #include "updraft/keys/ApprovalKey.h"
 #include "updraft/keys/KeyRef.h"
+#include "updraft/sealed_script/ScriptSealer.h"
 #include "updraft/session_ui/MachineLimits.h"
 
 #include <QCoreApplication>
@@ -59,7 +62,8 @@ const Period kPeriods[] =
 
 SendDesk::SendDesk(ConsoleCore* core, QObject* parent)
     : QObject(parent),
-      m_core(core)
+      m_core(core),
+      m_post(std::make_unique<ParcelPost>(core->client()))
 {
     auto* plain = new ActionForm(this);
     const char* updates = QT_TR_NOOP("Updates");
@@ -93,6 +97,10 @@ SendDesk::SendDesk(ConsoleCore* core, QObject* parent)
 
     addForm(collect, { { CommandAction::Collect, collect, machine, QT_TR_NOOP("Collect files") } });
 
+    auto* files = new FileForm(this);
+
+    addForm(files, { { CommandAction::FileJob, files, machine, QT_TR_NOOP("Files") } });
+
     auto* fetch = new FetchForm(this);
 
     addForm(fetch, { { CommandAction::Fetch, fetch, provisioning, QT_TR_NOOP("Download a file") } });
@@ -106,10 +114,14 @@ SendDesk::SendDesk(ConsoleCore* core, QObject* parent)
     addForm(vms, { { CommandAction::Vm, vms, provisioning, QT_TR_NOOP("Virtual machines") } });
     m_form = plain;
     connect(&m_target, &TargetModel::changed, this, &SendDesk::edited);
+    connect(m_post.get(), &ParcelPost::progressed, this, &SendDesk::progressed);
+    connect(m_core->privateScripts(), &PrivateScripts::changed, this, &SendDesk::changed);
     connect(&m_key, &packager_ui::KeyModel::changed, this, &SendDesk::edited);
     connect(m_core->fleetTrust(), &FleetTrust::changed, this, &SendDesk::changed);
     connect(m_core->joinDesk(), &JoinDesk::changed, this, &SendDesk::changed);
 }
+
+SendDesk::~SendDesk() = default;
 
 void SendDesk::addForm(SendForm* form, const QList<Kind>& kinds)
 {
@@ -157,14 +169,20 @@ void SendDesk::begin(const Request& r)
         form->use(*r.packages);
     }
 
+    if (auto* form = qobject_cast<FileForm*>(m_form); form && r.files)
+    {
+        form->use(*r.files);
+    }
+
     m_target.choose(r.target);
     m_key.begin();
     m_step = What;
     m_period = -1;
-    m_second = m_understood = false;
+    m_second = m_understood = m_leaveOut = false;
     m_counted.clear();
     m_problem.clear();
     m_open = true;
+    m_core->privateScripts()->refresh();
     emit changed();
     emit asked();
 
@@ -508,8 +526,63 @@ QString SendDesk::whyNotApprove() const
     return m_key.ready() ? QString() : tr("Choose the approval key.");
 }
 
+PrivateScripts::Offer SendDesk::offer(bool leaveOut) const
+{
+    return m_form->isPrivate() && !m_target.target().isEmpty()
+               ? m_core->privateScripts()->offer(m_target.target(), leaveOut)
+               : PrivateScripts::Offer();
+}
+
+QString SendDesk::missed() const
+{
+    return offer(false).problem;
+}
+
+bool SendDesk::canLeaveOut() const
+{
+    const PrivateScripts::Offer those = offer(true);
+
+    return those.ready > 0 && those.left > 0;
+}
+
+void SendDesk::setLeaveOut(bool on)
+{
+    m_leaveOut = on;
+    emit changed();
+}
+
+QString SendDesk::whyNotPrivate() const
+{
+    constexpr int most = int(sealed_script::ScriptSealer::kMaxMachines);
+    const PrivateScripts::Offer those = offer(m_leaveOut);
+
+    return those.ready > most ? tr("It can go to %1 machines at once, these are %2.").arg(most).arg(those.ready)
+                              : those.problem;
+}
+
+bool SendDesk::sending() const
+{
+    return m_post->busy();
+}
+
+double SendDesk::sent() const
+{
+    return m_post->progress();
+}
+
+void SendDesk::stopSending()
+{
+    m_post->stop();
+    emit changed();
+}
+
 QString SendDesk::whyNotLeave(int step) const
 {
+    if (sending())
+    {
+        return tr("The files are on their way to the server.");
+    }
+
     if (const QString why = impossible(m_form->action(), meant()); !why.isEmpty())
     {
         return why;
@@ -518,6 +591,11 @@ QString SendDesk::whyNotLeave(int step) const
     if (step == What)
     {
         return m_form->problem();
+    }
+
+    if (const QString why = m_target.target().isEmpty() ? QString() : whyNotPrivate(); !why.isEmpty())
+    {
+        return why;
     }
 
     if (step == Review)
@@ -542,7 +620,7 @@ QString SendDesk::whyNot() const
 
 void SendDesk::goTo(int step)
 {
-    if (step < What || step > Review)
+    if (step < What || step > Review || sending())
     {
         return;
     }
@@ -600,17 +678,19 @@ QStringList SendDesk::cautions() const
 
 void SendDesk::close()
 {
+    m_post->stop();
     m_open = false;
 }
 
-BuiltCommand SendDesk::build() const
+BuiltCommand SendDesk::build(const std::optional<SendForm::Parcel>& parcel) const
 {
     SendForm::Order order
     {
         m_target.target(),
         QDateTime::currentDateTimeUtc(),
         m_core->sender()->lastSerial(),
-        kPeriods[period()].minutes
+        kPeriods[period()].minutes,
+        parcel
     };
 
     const auto key = keys::ApprovalKey::load(m_key.key());
@@ -653,15 +733,47 @@ void SendDesk::send()
     if (!built.command)
     {
         m_key.offerOther();
-        m_problem = QString::fromStdString(built.error);
-        return emit changed();
+        return refuse(QString::fromStdString(built.error));
     }
 
+    return m_form->leaves().isEmpty() ? sendIt(built) : leaveFirst();
+}
+
+void SendDesk::refuse(const QString& why)
+{
+    m_problem = why;
+    emit changed();
+}
+
+// What is approved stays as it is until the files are there: nothing in the sheet can be changed meanwhile.
+void SendDesk::leaveFirst()
+{
+    const auto done = [this](const std::optional<SendForm::Parcel>& parcel, const QString& why)
+    {
+        const BuiltCommand built = parcel ? build(parcel) : BuiltCommand{ std::nullopt, why.toStdString() };
+
+        built.command ? sendIt(built) : refuse(tr("Not sent: %1").arg(QString::fromStdString(built.error)));
+    };
+
+    m_problem.clear();
+    m_post->leave(m_form->leaves(), done);
+    emit changed();
+}
+
+void SendDesk::sendIt(const BuiltCommand& built)
+{
     const keys::KeyRef key = m_key.key();
 
     if (const QString unsaved = m_key.accepted(); !unsaved.isEmpty())
     {
         m_core->showNotice(unsaved, ui_style::Tone::Warning);
+    }
+
+    PrivateScripts::To to;
+
+    if (m_form->isPrivate())
+    {
+        to = { m_leaveOut, offer(m_leaveOut).ids };
     }
 
     m_open = false;
@@ -677,7 +789,7 @@ void SendDesk::send()
         }
     };
 
-    m_core->sender()->sendCommand(*built.command, key, openResults);
+    m_core->sender()->sendCommand(*built.command, key, openResults, to);
 }
 
 bool SendDesk::secondNeeded() const

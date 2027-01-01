@@ -143,6 +143,14 @@ void PushAgain::draft(const fleet::Command& wanted, const QString& by)
 
 void PushAgain::offer(fleet::Command sent, const PushTarget& target, const QString& from)
 {
+    if (sent.action == CommandAction::FileJob)
+    {
+        const auto job = m_console.openFiles(sent);
+
+        return job ? m_console.files(job->op, target)
+                   : m_console.notice(QStringLiteral("Only whoever approved it can send it again."), Tone::Neutral);
+    }
+
     if (!sent.sealedScript.empty())
     {
         // it is encrypted anew for the machines it goes to now

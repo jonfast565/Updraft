@@ -15,6 +15,7 @@ updraft_add_library(console_core MOC
           include/updraft/console_core/Publishing.h src/Publishing.cpp
           include/updraft/console_core/PushAgain.h src/PushAgain.cpp
           include/updraft/console_core/PushController.h src/PushController.cpp
+          include/updraft/console_core/SendWish.h
           include/updraft/console_core/ResultsDesk.h src/ResultsDesk.cpp
  include/updraft/console_core/ResultsWatcher.h src/ResultsWatcher.cpp
           include/updraft/console_core/RolloutPlans.h src/RolloutPlans.cpp
@@ -27,5 +28,5 @@ updraft_add_library(console_core MOC
           include/updraft/console_core/ServerAccount.h src/ServerAccount.cpp
           include/updraft/console_core/ApprovalQuestion.h
           include/updraft/console_core/ApprovedScripts.h include/updraft/console_core/ScriptOrigin.h src/ApprovedScripts.cpp src/ScriptOrigin.cpp
-  PUBLIC_LIBS Updraft::base Updraft::model Updraft::fleet_forms Updraft::code_edit Updraft::keys Updraft::results Updraft::fleet Updraft::rollout Updraft::publish Updraft::qt_convert Updraft::ui_style Qt6::Widgets Qt6::Quick)
+  PUBLIC_LIBS Updraft::base Updraft::files Updraft::model Updraft::fleet_forms Updraft::code_edit Updraft::keys Updraft::results Updraft::fleet Updraft::rollout Updraft::publish Updraft::qt_convert Updraft::ui_style Qt6::Widgets Qt6::Quick)
 updraft_add_qml(console_core URI Updraft.Fleet.Core NEEDS fleet_forms USES Updraft.Style Updraft.Fleet.Forms)
