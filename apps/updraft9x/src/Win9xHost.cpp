@@ -83,8 +83,6 @@ ComputerDetails Win9xHost::details() const
 std::vector<Win9xHost::Volume> Win9xHost::volumes() const
 {
     constexpr double kGib = 1024.0 * 1024 * 1024;
-    using Newer = BOOL WINAPI(LPCSTR, PULARGE_INTEGER, PULARGE_INTEGER, PULARGE_INTEGER);
-    Newer* const newer = SystemDll::find<Newer>("kernel32.dll", "GetDiskFreeSpaceExA");
     char windows[MAX_PATH] = {};
     const char system = GetWindowsDirectoryA(windows, sizeof windows) > 0 ? windows[0] : 'C';
     std::vector<Volume> out;
@@ -99,30 +97,12 @@ std::vector<Win9xHost::Volume> Win9xHost::volumes() const
             continue;
         }
 
-        DWORD sectors = 0;
-        DWORD bytes = 0;
-        DWORD unused = 0;
-        DWORD clusters = 0;
-        ULARGE_INTEGER mine = {};
-        ULARGE_INTEGER total = {};
-        ULARGE_INTEGER left = {};
-        double all = 0;
-        double free = 0;
-
-        if (newer && newer(root, &mine, &total, &left))
-        {
-            all = double(total.HighPart) * 4294967296.0 + double(total.LowPart);
-            free = double(left.HighPart) * 4294967296.0 + double(left.LowPart);
-        }
-        else if (GetDiskFreeSpaceA(root, &sectors, &bytes, &unused, &clusters))
-        {
-            all = double(clusters) * sectors * bytes;
-            free = double(unused) * sectors * bytes;
-        }
-
+        const WinComputer::Room room = WinComputer::room(root);
+        const auto all = double(room.all);
         if (all > 0)
         {
-            out.push_back({ std::string(root, 2), root[0] == (system & ~0x20), all / kGib, (all - free) / kGib });
+            out.push_back(
+                { std::string(root, 2), root[0] == (system & ~0x20), all / kGib, (all - double(room.free)) / kGib });
         }
     }
 

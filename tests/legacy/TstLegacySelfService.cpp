@@ -5,6 +5,7 @@
 #include "updraft/legacy/CentralSettings.h"
 #include "updraft/legacy/Cli.h"
 #include "updraft/legacy/Contents.h"
+#include "updraft/legacy/FileLine.h"
 #include "updraft/legacy/HelpText.h"
 #include "updraft/model/HelpRequest.h"
 
@@ -336,8 +337,7 @@ public:
         Some some;
 
         contents.read(computer.ini);
-        UPDRAFT_COMPARE(contents.tabs(), 5);
-        UPDRAFT_COMPARE(Contents(false).tabs(), 4); // a system that can't tell has no such tab
+        UPDRAFT_COMPARE(Contents(false).detail(Tab::Programs).title, std::string("Not on this system"));
         UPDRAFT_COMPARE(contents.detail(Tab::Programs).title, std::string("Looking..."));
         contents.look(some);
         REQUIRE((contents.rows(Tab::Programs) ==
@@ -399,6 +399,74 @@ public:
         UPDRAFT_COMPARE(contents.mainButton(Tab::Programs).title, std::string("Force...")); // it has nothing to ask
     }
 
+    void filesPage()
+    {
+        using legacy::FileLine;
+
+        const auto line = [](std::uint64_t number, const char* text, const char* state, bool over)
+        {
+            FileLine out;
+            out.number = number;
+            out.text = text;
+            out.state = state;
+            out.over = over;
+            out.failed = over;
+
+            return out;
+        };
+
+        const std::vector<FileLine> all =
+        {
+            line(7, "Receiving a.txt from Anna", "Running, 45%", false), line(8, "Deleting b", "Waiting", false),
+            line(3, "Copying c", "Failed: the disk is full", true)
+        };
+
+        Contents contents;
+
+        UPDRAFT_COMPARE(contents.detail(Tab::Files).title, std::string("Turned off"));
+        UPDRAFT_COMPARE(contents.mainButton(Tab::Files).title, std::string());
+
+        REQUIRE(contents.files().read(FileLine::ini(all)));
+        REQUIRE(!contents.files().read(FileLine::ini(all))); // nothing new
+        UPDRAFT_COMPARE(contents.rows(Tab::Files).size(), std::size_t(3));
+        REQUIRE((!contents.can(Action::Stop) && contents.detail(Tab::Files).title == "Nothing is selected"));
+
+        contents.files().choose(2);
+        REQUIRE(!contents.can(Action::Stop)); // it is over
+        REQUIRE((contents.detail(Tab::Files).tone == legacy::View::Tone::Danger));
+
+        contents.files().choose(1);
+        contents.busy("Receiving a.txt"); // somebody may stop what the client does now
+        REQUIRE((contents.can(Action::Stop) && contents.mainButton(Tab::Files).title == "Stop"));
+        UPDRAFT_COMPARE(contents.files().stop().number, std::uint64_t(8));
+        REQUIRE((!contents.can(Action::Stop) && contents.detail(Tab::Files).title == "Stopping..."));
+
+        contents.files().read(FileLine::ini({ all[1], all[2] })); // the first is gone: the choice moves along
+        UPDRAFT_COMPARE(contents.files().row(), 0);
+        contents.files().read(FileLine::ini({ all[2] }));
+        REQUIRE(!contents.files().chosen());
+
+        contents.seek(Tab::Files, "DISK full");
+        UPDRAFT_COMPARE(contents.rows(Tab::Files).size(), std::size_t(1));
+        contents.seek(Tab::Files, "nowhere");
+        UPDRAFT_COMPARE(contents.detail(Tab::Files).title, std::string("Nothing matches"));
+    }
+
+    void stopsFilesFromOutside()
+    {
+        Computer computer;
+        int code = -1;
+
+        computer.run({ "check" }); // there is a folder now
+        REQUIRE(!legacy::Cli::stopsFiles(computer.m, computer.u.state(), { "stop-files", "x" }, &code));
+        REQUIRE(!legacy::Cli::stopsFiles(computer.m, computer.u.state(), { "check" }, &code));
+        REQUIRE((legacy::Cli::stopsFiles(computer.m, computer.u.state(), { "stop-files", "12" }, &code) && code == 0));
+
+        const auto wishes = legacy::FileLine::wishes(computer.m, computer.u.state());
+
+        REQUIRE((wishes.size() == 1 && wishes[0].number == 12 && wishes[0].wish == legacy::FileLine::Wish::Stop));
+    }
+
     void servicesAndWhatIsOff()
     {
         Computer computer;
@@ -458,7 +526,7 @@ public:
     {
         const auto topics = legacy::HelpText::topics();
 
-        REQUIRE(topics.size() == 6);
+        REQUIRE(topics.size() == 7);
         CHECK(topics[0].name == "updates");
         CHECK(topics[0].title == "Updates");
 
@@ -484,5 +552,7 @@ UPDRAFT_CASE(TstLegacySelfService, theQuestion)
 UPDRAFT_CASE(TstLegacySelfService, health)
 UPDRAFT_CASE(TstLegacySelfService, theRecords)
 UPDRAFT_CASE(TstLegacySelfService, programs)
+UPDRAFT_CASE(TstLegacySelfService, filesPage)
+UPDRAFT_CASE(TstLegacySelfService, stopsFilesFromOutside)
 UPDRAFT_CASE(TstLegacySelfService, servicesAndWhatIsOff)
 UPDRAFT_CASE(TstLegacySelfService, whatBelongsToWindows)

@@ -174,7 +174,81 @@ FILETIME Files::time(unsigned date, unsigned time)
     s.wSecond = WORD((time & 31) * 2);
 
     SystemTimeToFileTime(&s, &out);
+
+    const long long all =
+        (long long)((unsigned long long)(out.dwHighDateTime) << 32 | out.dwLowDateTime) + bias() * kMinute;
+
+    out.dwLowDateTime = DWORD(all);
+    out.dwHighDateTime = DWORD((unsigned long long)(all) >> 32);
     return out;
+}
+
+long Files::bias()
+{
+    TIME_ZONE_INFORMATION zone;
+
+    GetTimeZoneInformation(&zone);
+    return zone.Bias;
+}
+
+// The days of the years DOS knows are found by counting: there are 128 of them.
+bool Files::split(const FILETIME& moment, unsigned* date, unsigned* time)
+{
+    const SYSTEMTIME first = { 1980, 1, 0, 1, 0, 0, 0, 0 };
+    FILETIME began;
+
+    SystemTimeToFileTime(&first, &began);
+
+    const long long since = (long long)((unsigned long long)(moment.dwHighDateTime) << 32 | moment.dwLowDateTime) -
+                            bias() * kMinute -
+                            (long long)((unsigned long long)(began.dwHighDateTime) << 32 | began.dwLowDateTime);
+
+    if (since < 0)
+    {
+        return false;
+    }
+
+    const auto seconds = (unsigned long long)(since) / 10000000;
+    const unsigned left = unsigned(seconds % 86400);
+    unsigned days = unsigned(seconds / 86400);
+    unsigned year = 0;
+    unsigned month = 1;
+
+    const auto leap = [&]
+    {
+        return year % 4 == 0 && year != 120; // 2100 is none
+    };
+
+    const auto length = [&]
+    {
+        return month == 2 ? (leap() ? 29u : 28u) : month == 4 || month == 6 || month == 9 || month == 11 ? 30u : 31u;
+    };
+
+    for (; year < 128 && days >= (leap() ? 366u : 365u); ++year)
+    {
+        days -= leap() ? 366 : 365;
+    }
+
+    for (; days >= length(); ++month)
+    {
+        days -= length();
+    }
+
+    *date = year << 9 | month << 5 | (days + 1);
+    *time = left / 3600 << 11 | left / 60 % 60 << 5 | left % 60 / 2;
+
+    return year < 128;
+}
+
+bool Files::stamp(int file, unsigned date, unsigned time)
+{
+    Registers r = {};
+    r.ax = 0x5701;
+    r.bx = std::uint16_t(file);
+    r.cx = std::uint16_t(time);
+    r.dx = std::uint16_t(date);
+
+    return Near::dos(r);
 }
 
 // To DOS "*" is only what has no extension.

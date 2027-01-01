@@ -33,6 +33,7 @@ constexpr UINT kHour = 60 * 60 * 1000;
 constexpr UINT kLook = 3;
 constexpr UINT kLookAgain = 3000;
 constexpr UINT kLookSoon = 500;
+constexpr UINT kFilesAgain = 1000;
 constexpr UINT kTrayMessage = WM_APP + 1;
 
 constexpr struct
@@ -288,7 +289,7 @@ void MainWindow::setUp()
         AppendMenuA(m_subjects, MF_STRING, number++, (s + "...").c_str());
     }
 
-    addColumns();
+    m_rows.columns(item(IDC_LIST), m_tab);
     showFilter(Contents::Filter::Everything);
     reload();
     SetFocus(item(IDC_LIST));
@@ -453,7 +454,7 @@ bool MainWindow::actionCommand(int id)
 {
     if (id == IDC_ACT)
     {
-        m_tab == Tab::Programs ? endProgram() : subjects();
+        m_tab == Tab::Programs ? endProgram() : m_tab == Tab::Files ? stopFiles() : subjects();
         return true;
     }
 
@@ -551,7 +552,7 @@ bool MainWindow::notified(const NMHDR& what)
         ListLook::notified(what);
     }
 
-    if (what.idFrom != IDC_LIST || m_filling || (m_tab != Tab::Updates && m_tab != Tab::Programs))
+    if (what.idFrom != IDC_LIST || m_filling || (m_tab != Tab::Updates && !isLive()))
     {
         return false;
     }
@@ -559,7 +560,9 @@ bool MainWindow::notified(const NMHDR& what)
     const auto& row = reinterpret_cast<const NMLISTVIEW&>(what);
     if (what.code == LVN_ITEMCHANGED && (row.uNewState & LVIS_SELECTED))
     {
-        m_tab == Tab::Programs ? m_contents.running().choose(row.iItem) : m_contents.select(row.iItem);
+        m_tab == Tab::Programs ? m_contents.running().choose(row.iItem)
+        : m_tab == Tab::Files  ? m_contents.files().choose(row.iItem)
+                               : m_contents.select(row.iItem);
         showDetail();
         showState();
     }
@@ -619,7 +622,7 @@ void MainWindow::openTab(int tab)
 
     m_filling = true;
     arrange();
-    addColumns();
+    m_rows.columns(item(IDC_LIST), m_tab);
     SetDlgItemTextA(m_window, IDC_SEEK, m_contents.sought(m_tab).c_str());
     m_filling = false;
     addRows();
@@ -636,7 +639,7 @@ void MainWindow::openTab(int tab)
     showState();
     KillTimer(m_window, kLook);
 
-    if (m_tab == Tab::Programs)
+    if (isLive())
     {
         look();
     }
@@ -668,7 +671,7 @@ void MainWindow::arrange()
     const Contents::Detail said = m_contents.detail(m_tab == Tab::Software ? Tab::Updates : m_tab);
     const bool plain = said.tone == View::Tone::Neutral;
     const bool updates = m_tab == Tab::Updates;
-    const bool box = updates || m_tab == Tab::Programs || (m_tab == Tab::Computer && (!plain || !said.text.empty()));
+    const bool box = updates || isLive() || (m_tab == Tab::Computer && (!plain || !said.text.empty()));
     const bool picture = box && (updates || !plain);
 
     show(IDC_DETAIL, box);
@@ -753,16 +756,23 @@ bool MainWindow::put(int id, const RECT& at) const
 
 void MainWindow::look()
 {
-    m_contents.look(m_programs);
+    const bool files = m_tab == Tab::Files;
+    const bool news = !files || m_contents.files().read(m_client.file(legacy::FileLine::kList));
 
-    if (m_tab == Tab::Programs)
+    if (!files)
+    {
+        m_contents.look(m_programs);
+    }
+
+    if (isLive() && news)
     {
         addRows();
         showDetail();
         showState();
     }
 
-    m_tab == Tab::Programs ? SetTimer(m_window, kLook, kLookAgain, nullptr) : UINT_PTR(KillTimer(m_window, kLook));
+    isLive() ? SetTimer(m_window, kLook, files ? kFilesAgain : kLookAgain, nullptr)
+             : UINT_PTR(KillTimer(m_window, kLook));
 }
 
 void MainWindow::endProgram()
@@ -782,6 +792,23 @@ void MainWindow::endProgram()
     showDetail();
     showState();
     SetTimer(m_window, kLook, kLookSoon, nullptr);
+}
+
+void MainWindow::stopFiles()
+{
+    if (!m_contents.can(Action::Stop))
+    {
+        return;
+    }
+
+    if (!m_client.append(legacy::FileLine::kWishes, legacy::FileLine::line(m_contents.files().stop())))
+    {
+        say(legacy::Cli::explain(legacy::Cli::NoAccess), MB_ICONWARNING);
+    }
+
+    addRows();
+    showDetail();
+    showState();
 }
 
 void MainWindow::subjects()
@@ -811,27 +838,6 @@ void MainWindow::text(int id, const std::string& text) const
     }
 }
 
-void MainWindow::addColumns()
-{
-    m_rows.clear();
-    send(IDC_LIST, LVM_DELETEALLITEMS);
-
-    while (send(IDC_LIST, LVM_DELETECOLUMN))
-    {
-    }
-
-    int n = 0;
-    for (const Contents::Column& c : Contents::columns(m_tab))
-    {
-        LVCOLUMNA column = {};
-        column.mask = LVCF_TEXT | LVCF_SUBITEM;
-        column.pszText = const_cast<char*>(c.title);
-        column.iSubItem = n;
-
-        send(IDC_LIST, LVM_INSERTCOLUMNA, WPARAM(n++), reinterpret_cast<LPARAM>(&column));
-    }
-}
-
 void MainWindow::addRows()
 {
     if (m_tab == Tab::Software)
@@ -839,105 +845,14 @@ void MainWindow::addRows()
         return; // on its own list
     }
 
-    std::vector<Contents::Row> rows = m_contents.rows(m_tab);
+    const int row = m_tab == Tab::Updates    ? m_contents.row()
+                    : m_tab == Tab::Programs ? m_contents.running().row()
+                    : m_tab == Tab::Files    ? m_contents.files().row()
+                                             : 0;
 
     m_filling = true;
-
-    if (m_tab == Tab::Programs && changeRows(rows))
-    {
-        m_rows = std::move(rows);
-        m_filling = false;
-        return;
-    }
-
-    std::vector<int> percents;
-
-    for (const Contents::Column& c : Contents::columns(m_tab))
-    {
-        percents.push_back(c.percent);
-    }
-
-    ListLook::columns(item(IDC_LIST), percents);
-    send(IDC_LIST, WM_SETREDRAW, FALSE);
-    send(IDC_LIST, LVM_DELETEALLITEMS);
-
-    int n = 0;
-
-    for (const Contents::Row& row : rows)
-    {
-        LVITEMA cell = {};
-        cell.iItem = n++;
-
-        for (const std::string& text : row)
-        {
-            cell.mask = LVIF_TEXT;
-            cell.pszText = const_cast<char*>(text.c_str());
-            send(IDC_LIST, cell.iSubItem == 0 ? LVM_INSERTITEMA : LVM_SETITEMA, 0, reinterpret_cast<LPARAM>(&cell));
-            ++cell.iSubItem;
-        }
-    }
-
-    LVITEMA chosen = {};
-    chosen.state = chosen.stateMask = LVIS_SELECTED | LVIS_FOCUSED;
-    const int row = m_tab == Tab::Updates ? m_contents.row() : m_tab == Tab::Programs ? m_contents.running().row() : 0;
-
-    if (row < n && row >= 0)
-    {
-        send(IDC_LIST, LVM_SETITEMSTATE, WPARAM(row), reinterpret_cast<LPARAM>(&chosen));
-    }
-
-    if (row < n && row >= 0)
-    {
-        send(IDC_LIST, LVM_ENSUREVISIBLE, WPARAM(row), FALSE);
-    }
-
-    send(IDC_LIST, WM_SETREDRAW, TRUE);
-    ListLook::stretch(item(IDC_LIST), int(percents.size()));
-    InvalidateRect(item(IDC_LIST), nullptr, TRUE);
-    m_rows = std::move(rows);
+    m_rows.show(m_contents.rows(m_tab), row, isLive());
     m_filling = false;
-}
-
-bool MainWindow::changeRows(const std::vector<Contents::Row>& rows)
-{
-    const auto names = [](const std::vector<Contents::Row>& all)
-    {
-        std::vector<std::string> out;
-
-        for (const auto& row : all)
-        {
-            out.push_back(row[0]);
-        }
-
-        return out;
-    };
-
-    if (rows.empty() || names(rows) != names(m_rows))
-    {
-        return false; // others came or went
-    }
-
-    for (std::size_t i = 0; i < rows.size(); ++i)
-    {
-        changeRow(i, rows[i]);
-    }
-
-    return true;
-}
-
-void MainWindow::changeRow(std::size_t number, const Contents::Row& row)
-{
-    for (std::size_t n = 1; n < row.size(); ++n)
-    {
-        LVITEMA cell = {};
-        cell.iSubItem = int(n);
-        cell.pszText = const_cast<char*>(row[n].c_str());
-
-        if (row[n] != m_rows[number][n])
-        {
-            send(IDC_LIST, LVM_SETITEMTEXTA, WPARAM(number), reinterpret_cast<LPARAM>(&cell));
-        }
-    }
 }
 
 void MainWindow::showDetail()

@@ -66,6 +66,14 @@ void ClientProcess::close()
     m_process = nullptr;
 }
 
+bool ClientProcess::append(const char* name, const std::string& text) const
+{
+    std::FILE* file = std::fopen((m_folder + "\\" + name).c_str(), "ab");
+    const bool written = file && std::fwrite(text.data(), 1, text.size(), file) == text.size();
+
+    return file && std::fclose(file) == 0 && written;
+}
+
 std::string ClientProcess::file(const char* name) const
 {
     return read(m_folder + "\\" + name);

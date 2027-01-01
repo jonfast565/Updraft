@@ -3,10 +3,11 @@
 // | Description: Mac OS X on PowerPC and Intel: packages through installer, applications from        |
 // |              StuffIt archives and disk images, shell scripts and AppleScripts.                   |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "MacOSXComputer.h"
+#include "MacOSXDisks.h"
 #include "MacSystem.h"
 #include "SystemWeb.h"
 #include "Tls.h"
@@ -46,6 +47,8 @@ public:
     void progress(int percent) override { m_progress.progress(percent); }
 
     legacy::Computer* computer() override { return &m_computer; }
+
+    legacy::DiskCalls* disks() override { return &m_disks; }
 
     const legacy::SystemAccess* system() const override { return &m_system; }
 
@@ -137,6 +140,7 @@ private:
     legacy::ProgressFile m_progress{ *this, programFolder() + "/progress.ini" };
     legacy::Tls m_tls{ *this, programFolder() };
     MacOSXComputer m_computer;
+    MacOSXDisks m_disks;
     MacSystem m_system;
 };
 

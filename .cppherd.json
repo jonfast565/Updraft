@@ -131,7 +131,6 @@
     "libs/ide_ui/include/updraft/ide_ui/IdeDesk.h:IdeDesk": { "classMethods": 81, "why": "what the IDE's window binds to" },
     "libs/keys/include/updraft/keys/KeyRing.h:KeyRing": { "classLines": 1020, "why": "the only place that finds a signing key" },
     "libs/model/include/updraft/model/SettingsSchema.h:SettingsSchema": { "classLines": 1050, "why": "a table: one line for each setting the fleet may give" },
-    "libs/legacy/include/updraft/legacy/Contents.h:Contents": { "classLines": 1020, "why": "what the windows of all old clients show, once for all of them" },
     "libs/legacy/include/updraft/legacy/SettingsBook.h:SettingsBook": { "classLines": 1220, "why": "the settings window of all old clients, once for all of them" },
     "libs/machine_care/src/AccountSystem.cpp": { "fileConditions": 5, "why": "only chooses: includes and makes the class for this system" },
     "libs/machine_facts/src/system/FactSource.cpp": { "fileConditions": 6, "why": "only chooses: includes and makes the class for this system" },

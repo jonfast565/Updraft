@@ -2,7 +2,7 @@
 // | File:        RiscFile.h                                                                          |
 // | Description: Files as FileSwitch has them: with a type beside the bytes.                         |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/legacy/Computer.h"
@@ -27,9 +27,15 @@ public:
         bool folder = false;
         std::int64_t size = 0;
         std::int64_t changed = 0; // hundredths of a second, only to compare
+        std::int64_t moment = 0;  // milliseconds since 1970, 0 = it has no date
+        bool locked = false;
+        int type = -1; // -1: it has none
     };
 
     static Kind kind(const std::string& path);
+    static std::optional<Entry> about(const std::string& path);          // without its name
+    static bool setMoment(const std::string& path, std::int64_t moment); // keeps its type
+    static bool unlock(const std::string& path);
     static bool make(const std::string& path, int type); // an empty file
     static bool setType(const std::string& path, int type);
     static bool makeFolder(const std::string& path); // and those it is in
@@ -49,6 +55,7 @@ public:
 
 private:
     static std::int64_t stamp(unsigned load, unsigned exec);
+    static std::int64_t moment(unsigned load, unsigned exec);
 };
 
 } // namespace updraft::riscos

@@ -3,10 +3,11 @@
 // | Description: RISC OS 5 for the engine: Updraft packages, its own https, and a window that goes   |
 // |              on being drawn meanwhile.                                                           |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "RiscComputer.h"
+#include "RiscDisks.h"
 #include "RiscFile.h"
 #include "RiscSystem.h"
 #include "Tls.h"
@@ -34,6 +35,8 @@ public:
     std::string platform() const override { return UPDRAFT_PLATFORM; }
 
     legacy::Computer* computer() override { return &m_computer; }
+
+    legacy::DiskCalls* disks() override { return &m_disks; }
 
     std::string program() const override { return programFolder() + "." + kProgram; }
 
@@ -103,6 +106,7 @@ private:
 
     legacy::Tls m_tls{ *this, programFolder() };
     RiscComputer m_computer;
+    RiscDisks m_disks;
 };
 
 } // namespace updraft::riscos

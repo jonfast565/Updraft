@@ -2,7 +2,7 @@
 // | File:        Controller.h                                                                        |
 // | Description: The one window, and updraft-client doing the work.                                  |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-29                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "ClientTask.h"
@@ -19,6 +19,7 @@
 {
     updraft::legacy::Contents* m_contents;
     updraft::macosx::ClientTask* m_client;
+    updraft::macosx::ClientTask* m_stopper; // beside the one that works
     std::string* m_folder;
     NSWindow* m_window;
     MainView* m_view;
@@ -45,6 +46,7 @@
 - (void)get:(id)sender;           // the chosen software, or asks for it
 - (void)look;                     // at what runs now
 - (void)end:(id)sender;           // the chosen program
+- (void)stopFiles:(id)sender;     // the chosen operation
 - (void)chooseSubject:(id)sender; // of a request for help: a menu at the button
 - (void)askForHelp:(id)sender;    // about the subject in the menu item's tag
 + (void)addSubjects:(NSMenu*)menu to:(id)target;

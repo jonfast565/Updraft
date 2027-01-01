@@ -3,7 +3,7 @@
 // | Description: What the small clients' windows show, worded like the Qt agent's (libs/ui): a       |
 // |              status, and the tabs Updates, History and This computer.                            |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/legacy/Engine.h"
@@ -110,6 +110,7 @@ struct UPDRAFT_LEGACY_EXPORT View
     std::vector<std::pair<std::string, std::string>> facts; // the tab This computer
     Badge health;                                           // of this computer...
     std::string healthText;                                 // ...and what to do about it
+    bool files = false;                                     // people of the fleet may see this computer's
     bool programs = false;                                  // people here may see and end their own
     bool help = false;                                      // and ask for help
     std::vector<std::string> services;                      // and restart these

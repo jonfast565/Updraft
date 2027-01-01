@@ -7,6 +7,7 @@
 #include "Startup.h"
 #include "updraft/base/BuildVersion.h"
 #include "updraft/base/Text.h"
+#include "updraft/legacy/FileLine.h"
 #include "updraft/legacy/Files.h"
 #include "updraft/legacy/HelpText.h"
 #include "updraft/model/SoftwareIcon.h"
@@ -56,6 +57,7 @@ constexpr Box kWells[2] =
     }
 };
 constexpr std::uint32_t kLookAgain = 300; // hundredths of a second
+constexpr std::uint32_t kFilesAgain = 100;
 constexpr std::uint32_t kHour = 60 * 60 * 100;
 constexpr const char* kViewFile = "view.txt";
 
@@ -100,7 +102,7 @@ MainWindow::MainWindow(legacy::Cli& cli, RiscHost& host)
 
 void MainWindow::addIcons()
 {
-    const int count = m_contents.tabs();
+    const int count = Contents::kTabs;
     const int wide = (kInside - (count - 1) * 8) / count;
     for (int i = 0; i < count; ++i)
     {
@@ -243,7 +245,7 @@ void MainWindow::openTab(int tab)
         select(m_tabs[i], int(i) == tab);
     }
 
-    if (m_tab == Tab::Programs)
+    if (isLive())
     {
         look();
     }
@@ -311,6 +313,7 @@ void MainWindow::showList()
     const int chosen = m_tab == Tab::Updates    ? m_contents.row()
                        : m_tab == Tab::Software ? m_contents.shelf().row()
                        : m_tab == Tab::Programs ? m_contents.running().row()
+                       : m_tab == Tab::Files    ? m_contents.files().row()
                        : m_tab == Tab::History  ? std::clamp(m_event, 0, std::max(0, int(rows.size()) - 1))
                        : m_tab == Tab::Computer ? m_fact
                                                 : -1;
@@ -458,6 +461,10 @@ void MainWindow::selected(int row)
     {
         m_contents.running().choose(row);
     }
+    else if (m_tab == Tab::Files)
+    {
+        m_contents.files().choose(row);
+    }
     else if (m_tab == Tab::History)
     {
         m_event = row;
@@ -485,6 +492,11 @@ void MainWindow::act(Action action)
     if (action == Action::End)
     {
         return endProgram();
+    }
+
+    if (action == Action::Stop)
+    {
+        return stopFiles();
     }
 
     std::string answer;
@@ -548,27 +560,47 @@ void MainWindow::check(bool quietly)
 
 void MainWindow::look()
 {
+    if (m_tab == Tab::Files)
+    {
+        std::string why;
+
+        m_contents.files().read(
+            legacy::Files::read(m_host, m_host.paths().join(m_folder, legacy::FileLine::kList), 64 * 1024, &why)
+                .value_or(""));
+        m_nextLook = RiscSystem::ticks() + kFilesAgain;
+        return;
+    }
+
     m_contents.look(m_tasks);
     m_nextLook = RiscSystem::ticks() + kLookAgain;
 }
 
-void MainWindow::idle()
+// Also while the client works: this is about what it does.
+void MainWindow::lookAgain()
 {
-    if (m_contents.isBusy())
-    {
-        return;
-    }
-
-    if (std::int32_t(RiscSystem::ticks() - m_nextCheck) >= 0)
-    {
-        return check(true);
-    }
-
-    if (isOpen() && m_tab == Tab::Programs && std::int32_t(RiscSystem::ticks() - m_nextLook) >= 0)
+    if (isOpen() && isLive() && std::int32_t(RiscSystem::ticks() - m_nextLook) >= 0)
     {
         look();
         showAll();
     }
+}
+
+void MainWindow::stopFiles()
+{
+    std::string why;
+
+    legacy::FileLine::ask(m_host, m_folder, m_contents.files().stop(), &why);
+    showAll();
+}
+
+void MainWindow::idle()
+{
+    if (!m_contents.isBusy() && std::int32_t(RiscSystem::ticks() - m_nextCheck) >= 0)
+    {
+        return check(true);
+    }
+
+    lookAgain();
 }
 
 void MainWindow::endProgram()
@@ -740,7 +772,7 @@ bool MainWindow::key(int code)
     constexpr int kF4 = 0x184;
     constexpr int kF5 = 0x185;
     constexpr int kCopy = 3; // Ctrl C
-    const int tabs = m_contents.tabs();
+    const int tabs = Contents::kTabs;
     switch (code)
     {
     case kF1:
@@ -783,7 +815,13 @@ Menu::Item MainWindow::item(const char* text, Action action, bool line)
         act(action);
     };
 
-    return { text, run, m_contents.can(action) && (action != Action::End || m_tab == Tab::Programs), false, line };
+    return
+    {
+        text, run,
+        m_contents.can(action) && (action != Action::End || m_tab == Tab::Programs) &&
+            (action != Action::Stop || m_tab == Tab::Files),
+        false, line
+    };
 }
 
 std::shared_ptr<Menu> MainWindow::productMenu()
@@ -891,6 +929,7 @@ std::shared_ptr<Menu> MainWindow::menu()
         { "Software", {}, true, false, false, softwareMenu() },
         { "History", {}, true, false, false, historyMenu() },
         item("End Program...", Action::End, true),
+        item("Stop Files", Action::Stop),
         { "Settings...", open, !m_contents.isBusy() },
         { "Ask for Help", {}, true, false, false, subjectMenu() },
         { "Help...  F1", read }

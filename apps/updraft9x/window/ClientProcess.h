@@ -2,7 +2,7 @@
 // | File:        ClientProcess.h                                                                     |
 // | Description: The client (updraft9x.exe or updraftnt.exe), started without a window of its own.   |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include <string>
@@ -29,8 +29,9 @@ public:
 
     bool running() const { return m_process != nullptr; }
 
-    bool ended(unsigned long* code);          // true once, when it has ended
-    bool mayWork() const;                     // this person can change its folder, or it can keep nothing
+    bool ended(unsigned long* code); // true once, when it has ended
+    bool mayWork() const;            // this person can change its folder, or it can keep nothing
+    bool append(const char* name, const std::string& text) const;
     std::string file(const char* name) const; // a small file of its folder; "" = not there
     static std::string read(const std::string& path);
 

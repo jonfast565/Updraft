@@ -3,7 +3,7 @@
 // | Description: The one window, filled from legacy::Contents: the pages in the same order as in     |
 // |              every other client.                                                                 |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "HelpWindow.h"
@@ -73,6 +73,11 @@ private:
     void showProgress();
     void look();
     void endProgram();
+    void stopFiles();
+    void lookAgain();
+
+    bool isLive() const { return m_tab == Tab::Programs || m_tab == Tab::Files; } // what it shows changes by itself
+
     void shelfAsIcons(bool icons);
     void perform(const legacy::Contents::Task& task);
     void ended();

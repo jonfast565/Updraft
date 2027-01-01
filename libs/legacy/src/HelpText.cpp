@@ -26,7 +26,7 @@ int HelpText::of(Contents::Tab tab)
 {
     static constexpr std::string_view kNames[Contents::kTabs] =
     {
-        "updates", "get-software", "history", "this-computer", "this-computer"
+        "updates", "get-software", "history", "this-computer", "this-computer", "files"
     };
 
     for (int i = 0; s_articles[i].name; ++i)

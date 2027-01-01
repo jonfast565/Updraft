@@ -3,7 +3,7 @@
 // | Description: The main screen of this Mac for a desktop session: read with CopyBits, a strip at a |
 // |              time, as deep as it is.                                                             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "MacInput.h"
@@ -32,6 +32,8 @@ public:
     bool tell(const legacy::Host::Notice& notice);
     void show(const Banner& banner) override;
     void hide() override;
+
+    bool shows() const { return m_banner.there(); } // a session goes on
 
     bool ended() override { return m_banner.ended() || MacInput::pressed() || (quits && quits()); }
 

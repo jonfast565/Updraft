@@ -3,7 +3,7 @@
 // | Description: Check, verify, copy, run, remember: one step after the other, on the caller's       |
 // |              thread.                                                                             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Time.h"
@@ -99,6 +99,7 @@ public:
     virtual bool asksForHelp() const = 0;
 
     virtual bool showsPrograms() const = 0;
+    virtual bool opensFiles() const = 0; // for people of the fleet
 
     virtual std::vector<std::string> services() const = 0;
 

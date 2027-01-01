@@ -126,6 +126,11 @@ const void* exported(const char* dll, const char* name)
 using namespace updraft::win16;
 extern "C"
 {
+    void WINAPI SetLastError(DWORD error)
+    {
+        setError(error);
+    }
+
     DWORD WINAPI GetLastError()
     {
         return s_error;
@@ -436,6 +441,61 @@ extern "C"
 
         Files::remove(h);
         return TRUE;
+    }
+
+    BOOL WINAPI ReadFile(HANDLE h, LPVOID to, DWORD count, LPDWORD done, LPOVERLAPPED)
+    {
+        const Object* o = Files::of(h, Object::File);
+        const int n = o ? Files::read(o->number, to, count) : -1;
+
+        *done = DWORD(n > 0 ? n : 0);
+
+        return n >= 0;
+    }
+
+    BOOL WINAPI WriteFile(HANDLE h, LPCVOID from, DWORD count, LPDWORD done, LPOVERLAPPED)
+    {
+        const Object* o = Files::of(h, Object::File);
+        const int n = o ? Files::write(o->number, from, count) : -1;
+
+        *done = DWORD(n > 0 ? n : 0);
+
+        if (n >= 0 && DWORD(n) < count)
+        {
+            setError(ERROR_DISK_FULL); // DOS only writes less
+        }
+
+        return n >= 0 && DWORD(n) == count;
+    }
+
+    // DOS has no files beyond 2 GB.
+    DWORD WINAPI SetFilePointer(HANDLE h, LONG to, PLONG high, DWORD from)
+    {
+        const Object* o = Files::of(h, Object::File);
+
+        if (!o || (high && *high != 0))
+        {
+            setError(ERROR_INVALID_PARAMETER);
+            return INVALID_SET_FILE_POINTER;
+        }
+
+        return DWORD(Files::seek(o->number, to, int(from)));
+    }
+
+    BOOL WINAPI FlushFileBuffers(HANDLE h)
+    {
+        const Object* o = Files::of(h, Object::File);
+
+        return o && Files::commit(o->number);
+    }
+
+    BOOL WINAPI SetFileTime(HANDLE h, const FILETIME*, const FILETIME*, const FILETIME* changed)
+    {
+        const Object* o = Files::of(h, Object::File);
+        unsigned date = 0;
+        unsigned time = 0;
+
+        return o && changed && Files::split(*changed, &date, &time) && Files::stamp(o->number, date, time);
     }
 
     DWORD WINAPI GetFileType(HANDLE h)
@@ -1168,20 +1228,21 @@ static const Export s_kernel[] =
 {
     OF(CloseHandle), OF(CompareFileTime), OF(CopyFileA), OF(CreateDirectoryA), OF(CreateEventA), OF(CreateFileA),
     OF(CreateMutexA), OF(CreateProcessA), OF(DeleteCriticalSection), OF(DeleteFileA), OF(EnterCriticalSection),
-    OF(FindClose), OF(FindFirstFileA), OF(FindNextFileA), OF(FormatMessageA), OF(FreeLibrary), OF(GetComputerNameA),
-    OF(GetCurrentProcess), OF(GetCurrentProcessId), OF(GetCurrentThreadId), OF(GetDiskFreeSpaceA), OF(GetDriveTypeA),
-    OF(GetEnvironmentVariableA), OF(GetExitCodeProcess), OF(GetFileAttributesA), OF(GetFileInformationByHandle),
-    OF(GetFileType), OF(GetLastError), OF(GetLogicalDrives), OF(GetModuleFileNameA), OF(GetModuleHandleA),
-    OF(GetPrivateProfileStringA), OF(GetProcAddress), OF(GetProcessTimes), OF(GetProfileStringA), OF(GetStartupInfoA),
-    OF(GetSystemDirectoryA), OF(GetSystemInfo), OF(GetSystemTime), OF(GetTempPathA), OF(GetTickCount),
-    OF(GetTimeZoneInformation), OF(GetVersion), OF(GetVolumeInformationA), OF(GetWindowsDirectoryA), OF(GlobalAlloc),
-    OF(GlobalFree), OF(GlobalLock), OF(GlobalMemoryStatus), OF(GlobalUnlock), OF(InitializeCriticalSection),
-    OF(IsDBCSLeadByte), OF(LeaveCriticalSection), OF(LoadLibraryA), OF(LocalFree), OF(MoveFileA),
-    OF(MultiByteToWideChar), OF(OpenProcess), OF(QueryPerformanceCounter), OF(RemoveDirectoryA), OF(ResumeThread),
-    OF(SetErrorMode), OF(SetEvent), OF(SetFileAttributesA), OF(SetUnhandledExceptionFilter), OF(Sleep),
-    OF(SystemTimeToFileTime), OF(TerminateProcess), OF(TlsGetValue), OF(VirtualAlloc), OF(VirtualFree), OF(VirtualLock),
-    OF(VirtualProtect), OF(VirtualQuery), OF(VirtualUnlock), OF(WaitForSingleObject), OF(WideCharToMultiByte),
-    OF(WinExec), OF(WritePrivateProfileStringA), OF(WriteProfileStringA), OF(lstrcmpiA), OF(lstrcpynA)
+    OF(FindClose), OF(FindFirstFileA), OF(FindNextFileA), OF(FlushFileBuffers), OF(FormatMessageA), OF(FreeLibrary),
+    OF(GetComputerNameA), OF(GetCurrentProcess), OF(GetCurrentProcessId), OF(GetCurrentThreadId), OF(GetDiskFreeSpaceA),
+    OF(GetDriveTypeA), OF(GetEnvironmentVariableA), OF(GetExitCodeProcess), OF(GetFileAttributesA),
+    OF(GetFileInformationByHandle), OF(GetFileType), OF(GetLastError), OF(GetLogicalDrives), OF(GetModuleFileNameA),
+    OF(GetModuleHandleA), OF(GetPrivateProfileStringA), OF(GetProcAddress), OF(GetProcessTimes), OF(GetProfileStringA),
+    OF(GetStartupInfoA), OF(GetSystemDirectoryA), OF(GetSystemInfo), OF(GetSystemTime), OF(GetTempPathA),
+    OF(GetTickCount), OF(GetTimeZoneInformation), OF(GetVersion), OF(GetVolumeInformationA), OF(GetWindowsDirectoryA),
+    OF(GlobalAlloc), OF(GlobalFree), OF(GlobalLock), OF(GlobalMemoryStatus), OF(GlobalUnlock),
+    OF(InitializeCriticalSection), OF(IsDBCSLeadByte), OF(LeaveCriticalSection), OF(LoadLibraryA), OF(LocalFree),
+    OF(MoveFileA), OF(MultiByteToWideChar), OF(OpenProcess), OF(QueryPerformanceCounter), OF(ReadFile),
+    OF(RemoveDirectoryA), OF(ResumeThread), OF(SetErrorMode), OF(SetEvent), OF(SetFileAttributesA), OF(SetFilePointer),
+    OF(SetFileTime), OF(SetLastError), OF(SetUnhandledExceptionFilter), OF(Sleep), OF(SystemTimeToFileTime),
+    OF(TerminateProcess), OF(TlsGetValue), OF(VirtualAlloc), OF(VirtualFree), OF(VirtualLock), OF(VirtualProtect),
+    OF(VirtualQuery), OF(VirtualUnlock), OF(WaitForSingleObject), OF(WideCharToMultiByte), OF(WinExec), OF(WriteFile),
+    OF(WritePrivateProfileStringA), OF(WriteProfileStringA), OF(lstrcmpiA), OF(lstrcpynA)
 };
 
 const Exports kKernel =

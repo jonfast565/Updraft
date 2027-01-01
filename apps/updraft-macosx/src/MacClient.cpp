@@ -29,6 +29,12 @@ int MacClient::run(const Words& words)
         return legacy::Cli::Failed;
     }
 
+    macosx::MacOSXHost host;
+    if (int code = 0; legacy::Cli::stopsFiles(host, folder, words, &code))
+    {
+        return code;
+    }
+
     if (const int code = lock(folder); code != 0)
     {
         return code;

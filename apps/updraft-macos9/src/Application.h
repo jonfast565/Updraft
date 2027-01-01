@@ -2,7 +2,7 @@
 // | File:        Application.h                                                                       |
 // | Description: The Mac OS 9 client's application: its menus, events and the main window's actions. |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-29                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Mac9Host.h"
@@ -103,6 +103,8 @@ private:
     // on this Mac used.
     void meanwhile(EventRecord& e);
 
+    void breathe();
+
     static void placeHelp(); // the item that opens our help
     static bool asksForHelp(short menu, short item);
     void menuMeanwhile(long choice);
@@ -144,6 +146,7 @@ private:
 
     macos9::MainWindow m_window;
     macos9::Mac9Host& m_host;
+    unsigned long m_nextBreath = 0; // in ticks
     static inline bool s_quit = false;
     static inline short s_helpItem = 0; // in the system's Help menu; 0: there is none
 };

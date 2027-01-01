@@ -29,7 +29,7 @@ std::string FilesDesk::refusal(const fleet::Command& c) const
 {
     if (const std::string why = c.files.change ? m_orders.changeRefusal(c.needsTwo) : std::string(); !why.empty())
     {
-        return why == "cosign" || !c.files.change ? why : "files-change-off";
+        return why == "cosign" ? why : "files-change-off";
     }
 
     if (!m_state.member.joined())
@@ -258,7 +258,8 @@ Desk::End FilesDesk::run(const fleet::Command& c, const fleet::ApprovedBy& by, c
         return
         {
             "refused", "view-unsupported",
-            "this computer is too slow: it needs " + std::to_string(m_signing) + " seconds for a signature"
+            "this computer is too slow: it needs " + std::to_string(m_signing) +
+                " seconds to prove which one it is"
         };
     }
 

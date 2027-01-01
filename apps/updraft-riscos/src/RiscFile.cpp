@@ -18,6 +18,9 @@ constexpr int kCreateFolder = 8;
 constexpr int kDelete = 6;
 constexpr int kRename = 25; // of OS_FSControl
 constexpr int kCopy = 26;
+constexpr int kSetAll = 1; // of OS_File: both addresses and the attributes
+constexpr int kLocked = 8;
+constexpr std::int64_t k1970 = 220898880000; // hundredths of a second since 1900
 constexpr int kCanonical = 37;
 constexpr int kRoom = 55;
 constexpr int kOldRoom = 49;
@@ -35,6 +38,69 @@ RiscFile::Kind RiscFile::kind(const std::string& path)
     }
 
     return found == 2 ? Kind::Folder : Kind::File; // 3 is a file that a filing system can look into, like an archive
+}
+
+// Where a file has a type it has a date; else these are addresses in memory.
+std::int64_t RiscFile::moment(unsigned load, unsigned exec)
+{
+    const std::int64_t at = stamp(load, exec);
+
+    return load >> 20 == 0xfff && at > k1970 ? (at - k1970) * 10 : 0;
+}
+
+std::optional<RiscFile::Entry> RiscFile::about(const std::string& path)
+{
+    int found = 0;
+    unsigned load = 0;
+    unsigned exec = 0;
+    unsigned length = 0;
+    unsigned how = 0;
+
+    if (path.empty() ||
+        _swix(OS_File, _INR(0, 1) | _OUT(0) | _OUTR(2, 5), kReadNoPath, path.c_str(), &found, &load, &exec, &length,
+              &how) ||
+        found == 0)
+    {
+        return std::nullopt;
+    }
+
+    Entry out;
+
+    out.folder = found == 2;
+    out.size = std::int64_t(length);
+    out.changed = stamp(load, exec);
+    out.moment = moment(load, exec);
+    out.locked = (how & kLocked) != 0;
+    out.type = load >> 20 == 0xfff ? int(load >> 8 & 0xfff) : -1;
+
+    return out;
+}
+
+bool RiscFile::setMoment(const std::string& path, std::int64_t moment)
+{
+    int found = 0;
+    unsigned load = 0;
+    unsigned how = 0;
+
+    if (_swix(OS_File, _INR(0, 1) | _OUT(0) | _OUT(2) | _OUT(5), kReadNoPath, path.c_str(), &found, &load, &how) ||
+        found == 0 || load >> 20 != 0xfff)
+    {
+        return false;
+    }
+
+    const std::int64_t at = moment / 10 + k1970;
+
+    return !_swix(OS_File, _INR(0, 3) | _IN(5), kSetAll, path.c_str(), (load & 0xffffff00) | unsigned(at >> 32 & 0xff),
+                  unsigned(at), how);
+}
+
+bool RiscFile::unlock(const std::string& path)
+{
+    constexpr int kSetAttributes = 4;
+    unsigned how = 0;
+
+    return !_swix(OS_File, _INR(0, 1) | _OUT(5), kReadNoPath, path.c_str(), &how) &&
+           !_swix(OS_File, _INR(0, 1) | _IN(5), kSetAttributes, path.c_str(), how & ~unsigned(kLocked));
 }
 
 bool RiscFile::make(const std::string& path, int type)
@@ -120,7 +186,11 @@ std::optional<std::vector<RiscFile::Entry>> RiscFile::list(const std::string& fo
         const auto& head = *reinterpret_cast<const Head*>(block);
         if (count > 0)
         {
-            out.push_back({ head.name, head.type == 2, std::int64_t(head.length), stamp(head.load, head.exec) });
+            out.push_back(
+            {
+                head.name, head.type == 2, std::int64_t(head.length), stamp(head.load, head.exec),
+                moment(head.load, head.exec), (head.attributes & kLocked) != 0
+            });
         }
     }
 

@@ -124,6 +124,7 @@ constexpr CGFloat kAbout = 76;
     [search setAction:@selector(seek:)];
     [[search cell] accessibilitySetOverrideValue:tab == int(Tab::Updates)    ? @"Find updates"
                                                  : tab == int(Tab::Programs) ? @"Find programs"
+                                                 : tab == int(Tab::Files)    ? @"Find files"
                                                                              : @"Find in the history"
                                     forAttribute:NSAccessibilityDescriptionAttribute];
     [view addSubview:search];
@@ -201,12 +202,11 @@ constexpr CGFloat kAbout = 76;
     m_marks[tab] = [self image:NSMakeRect(8, size.height - 40, 32, 32) in:inside];
     m_saids[tab] = [self label:NSMakeRect(50, size.height - 48, size.width - 200, 42) small:YES in:inside];
 
-    const BOOL programs = tab == int(Tab::Programs);
+    const SEL does = tab == int(Tab::Programs) ? @selector(end:)
+                     : tab == int(Tab::Files)  ? @selector(stopFiles:)
+                                               : @selector(chooseSubject:);
 
-    m_acts[tab] = [self button:@""
-                        action:programs ? @selector(end:) : @selector(chooseSubject:)
-                         frame:NSMakeRect(size.width - 142, size.height - 38, 138, 32)
-                            in:inside];
+    m_acts[tab] = [self button:@"" action:does frame:NSMakeRect(size.width - 142, size.height - 38, 138, 32) in:inside];
 }
 
 - (void)addTabs
@@ -235,7 +235,7 @@ constexpr CGFloat kAbout = 76;
         [item setLabel:[MainView string:Contents::name(Tab(i))]];
         [item setView:view];
 
-        const bool acts = i == int(Tab::Computer) || i == int(Tab::Programs);
+        const bool acts = i >= int(Tab::Computer);
         const CGFloat bottom = i == int(Tab::Updates) ? detail + 2 * gap : acts ? about + 2 * gap : gap;
         const bool seeks = !software && Contents::canSeek(Tab(i));
         const CGFloat top = all.size.height - gap - (seeks ? 24 : 0);
@@ -381,10 +381,10 @@ constexpr CGFloat kAbout = 76;
     [m_acts[tab] setEnabled:contents->can(act.action)];
 }
 
-- (void)showPrograms
+- (void)showLive:(Contents::Tab)tab
 {
-    [self fill:int(Tab::Programs)];
-    [self showAbout:int(Tab::Programs)];
+    [self fill:int(tab)];
+    [self showAbout:int(tab)];
 }
 
 - (void)showDetail
@@ -427,7 +427,7 @@ constexpr CGFloat kAbout = 76;
     [m_check setEnabled:contents->can(Action::Check)];
     [m_update setEnabled:contents->can(Action::UpdateAll)];
 
-    for (const Tab tab : { Tab::Computer, Tab::Programs })
+    for (const Tab tab : { Tab::Computer, Tab::Programs, Tab::Files })
     {
         [self showAbout:int(tab)];
     }
@@ -449,9 +449,9 @@ constexpr CGFloat kAbout = 76;
 
 - (void)fill:(int)tab
 {
-    if (tab == int(Tab::Programs))
+    if (tab >= int(Tab::Programs))
     {
-        return [self fillPrograms];
+        return [self fillLive:Tab(tab)];
     }
 
     Contents* contents = [m_controller contents];
@@ -469,12 +469,14 @@ constexpr CGFloat kAbout = 76;
     contents->select(row); // the table may have chosen another meanwhile
 }
 
-- (void)fillPrograms
+// What changes by itself: only what is new is drawn, and the choice stays.
+- (void)fillLive:(Tab)tab
 {
-    NSTableView* table = m_tables[int(Tab::Programs)];
-    std::vector<Contents::Row>& shown = m_rows[int(Tab::Programs)];
-    std::vector<Contents::Row> rows = [m_controller contents]->rows(Tab::Programs);
-    const int row = [m_controller contents]->running().row();
+    const Contents* contents = [m_controller contents];
+    NSTableView* table = m_tables[int(tab)];
+    std::vector<Contents::Row>& shown = m_rows[int(tab)];
+    std::vector<Contents::Row> rows = contents->rows(tab);
+    const int row = tab == Tab::Files ? contents->files().row() : contents->running().row();
 
     if (rows != shown)
     {
@@ -555,6 +557,12 @@ constexpr CGFloat kAbout = 76;
     {
         [m_controller contents]->running().choose(int([table selectedRow]));
         return [self showAbout:int(Tab::Programs)];
+    }
+
+    if (table == m_tables[int(Tab::Files)] && [table selectedRow] >= 0)
+    {
+        [m_controller contents]->files().choose(int([table selectedRow]));
+        return [self showAbout:int(Tab::Files)];
     }
 
     if (table != m_tables[int(Tab::Updates)] || [table selectedRow] < 0)

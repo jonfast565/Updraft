@@ -3,13 +3,14 @@
 // | Description: The one window: a dialog of Windows' own controls (window.rc), filled from          |
 // |              legacy::Contents, and the client doing the work.                                    |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-29                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "ClientProcess.h"
 #include "HelpViewer.h"
 #include "ShelfView.h"
 #include "Tray.h"
+#include "RowList.h"
 #include "WinPrograms.h"
 #include "resource.h"
 #include "updraft/legacy/Contents.h"
@@ -70,21 +71,20 @@ private:
 
     void setEnter();   // what the key does
     HWND list() const; // of this tab
-    void addColumns();
     void addRows();
-    bool changeRows(
-        const std::vector<legacy::Contents::Row>& rows); // the same number: only what is new, so that nothing flickers
-    void changeRow(std::size_t number, const legacy::Contents::Row& row);
     bool put(int id, const RECT& at) const;
     int needed(const std::string& text, long width) const;
     void fitList(); // to its new size, with the chosen row in view
     void arrange(); // the list, and below it what is said
-    void look();    // at the programs that run now
+    void look();    // at the programs that run now, or at what is done with files
+    void stopFiles();
     void endProgram();
     void askForHelp(int subject);
     void subjects(); // the menu of them, at the button
 
-    bool hasButton() const { return m_tab == Tab::Computer || m_tab == Tab::Programs; }
+    bool hasButton() const { return m_tab == Tab::Computer || isLive(); }
+
+    bool isLive() const { return m_tab == Tab::Programs || m_tab == Tab::Files; } // what it shows changes by itself
 
     void text(int id, const std::string& text) const; // when it is another
     void showDetail();                                // about the selected product or package
@@ -124,8 +124,8 @@ private:
     ShelfView m_shelf;
     WinPrograms m_programs;
     HMENU m_subjects = nullptr;
-    std::map<int, RECT> m_home;                // where the controls of the detail are on the first tab
-    std::vector<legacy::Contents::Row> m_rows; // that the list shows
+    std::map<int, RECT> m_home; // where the controls of the detail are on the first tab
+    RowList m_rows;
     Tab m_tab = Tab::Updates;
     bool m_filling = false; // the list changes because the program fills it
     bool m_quiet = false;   // nobody asked for this check

@@ -3,5 +3,6 @@ updates
 get-software
 history
 this-computer
+files
 settings
 join-a-fleet

@@ -1450,7 +1450,7 @@ public:
             }
 
             UPDRAFT_COMPARE(all, 100);
-            REQUIRE(contents.rows(Tab(i)).empty() == (Tab(i) == Tab::Programs)); // those the window reads itself
+            REQUIRE(contents.rows(Tab(i)).empty() == (Tab(i) >= Tab::Programs)); // those the window reads itself
 
             for (const Contents::Row& row : contents.rows(Tab(i)))
             {
@@ -1617,6 +1617,13 @@ public:
         REQUIRE(binary->hasIcons);
         UPDRAFT_COMPARE(binary->dataAt, std::uint32_t(128));
         UPDRAFT_COMPARE(binary->resourceAt, std::uint32_t(384));
+
+        const std::string again = binary->header("A name", 1, 2);
+        const auto read = legacy::MacBinary::parse(again, 128 + 256 + 128, &why);
+
+        REQUIRE_MESSAGE((again.size() == 128 && read), why);
+        REQUIRE((read->type == binary->type && read->creator == binary->creator && read->hasIcons));
+        REQUIRE((read->dataSize == 200 && read->resourceSize == 10 && read->resourceAt == binary->resourceAt));
         REQUIRE(legacy::MacBinary::parse(good, 394, &why)); // without the last padding
         REQUIRE(!legacy::MacBinary::parse(good, 393, &why));
         REQUIRE(!legacy::MacBinary::parse(good.substr(0, 127), 512, &why));

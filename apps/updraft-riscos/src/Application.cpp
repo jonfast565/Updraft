@@ -20,7 +20,16 @@ Application::Application(RiscHost& host, legacy::Cli& cli)
 {
     host.onWorking = [this](const std::string& what)
     {
+        constexpr std::uint32_t kBetween = 10;
+
         m_window.working(what);
+
+        if (std::int32_t(RiscSystem::ticks() - m_nextBreath) >= 0) // work without the network has no pauses
+        {
+            m_nextBreath = RiscSystem::ticks() + kBetween;
+            Desktop::poll(0);
+            m_window.idle();
+        }
     };
 
     host.onProgress = [this](int percent)

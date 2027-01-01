@@ -2,7 +2,7 @@
 // | File:        MainWindow.h                                                                        |
 // | Description: The one window: Mac OS 9's own controls, filled from legacy::Contents.              |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-29                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "ListPane.h"
@@ -39,7 +39,8 @@ public:
 
     bool can(Action action) const
     {
-        return m_contents.can(action) && (action != Action::End || m_tab == Tab::Programs);
+        return m_contents.can(action) && (action != Action::End || m_tab == Tab::Programs) &&
+               (action != Action::Stop || m_tab == Tab::Files);
     }
 
     void askForHelp(int subject);
@@ -77,12 +78,16 @@ private:
 
     bool isBrief() const
     {
-        return m_tab == Tab::Computer || m_tab == Tab::Programs || (m_tab == Tab::Updates && !m_contents.hasNotes());
+        return m_tab == Tab::Computer || isLive() || (m_tab == Tab::Updates && !m_contents.hasNotes());
     } // a text and a button below the list, no notes
 
     void arrange();
     void look();
     void endProgram();
+    void stopFiles();
+
+    bool isLive() const { return m_tab == Tab::Programs || m_tab == Tab::Files; } // what it shows changes by itself
+
     void subjects(); // the menu of them, at the button
     void showList();
     void showDetail();

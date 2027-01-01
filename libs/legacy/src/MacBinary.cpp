@@ -15,6 +15,39 @@ std::uint32_t MacBinary::big(std::string_view s, std::size_t at, int bytes)
     return v;
 }
 
+void MacBinary::put(std::string& s, std::size_t at, std::uint32_t value, int bytes)
+{
+    for (int i = bytes - 1; i >= 0; --i)
+    {
+        s[at + std::size_t(i)] = char(value & 0xff);
+        value >>= 8;
+    }
+}
+
+std::string MacBinary::header(std::string_view name, std::uint32_t created, std::uint32_t changed) const
+{
+    constexpr std::size_t kLongest = 63;
+    constexpr std::uint32_t kVersion = 129; // MacBinary II
+    constexpr std::uint32_t kHasIcons = 0x20;
+    const std::string_view text = name.substr(0, kLongest);
+    std::string out(kHeader, '\0');
+
+    out[1] = char(text.size());
+
+    out.replace(2, text.size(), text);
+    put(out, 65, type, 4);
+    put(out, 69, creator, 4);
+    put(out, 73, hasIcons ? kHasIcons : 0, 1);
+    put(out, 83, dataSize, 4);
+    put(out, 87, resourceSize, 4);
+    put(out, 91, created, 4);
+    put(out, 95, changed, 4);
+    put(out, 122, kVersion, 1);
+    put(out, 123, kVersion, 1);
+    put(out, 124, crc(std::string_view(out).substr(0, 124)), 2);
+    return out;
+}
+
 std::int64_t MacBinary::padded(std::int64_t size)
 {
     return (size + 127) / 128 * 128;

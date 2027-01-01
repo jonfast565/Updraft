@@ -100,6 +100,7 @@ using Action = updraft::legacy::Contents::Action;
     [[file addItemWithTitle:@"Pause Updates" action:@selector(pause:) keyEquivalent:@""] setTarget:target];
     [file addItem:[NSMenuItem separatorItem]];
     [self item:@"End Program..." in:file does:@selector(end:) tag:0 key:@"e" for:target];
+    [self item:@"Stop Files" in:file does:@selector(stopFiles:) tag:0 key:@"." for:target];
     [file addItem:[NSMenuItem separatorItem]];
     [file addItemWithTitle:@"Close" action:@selector(performClose:) keyEquivalent:@"w"];
     [edit addItemWithTitle:@"Copy" action:@selector(copy:) keyEquivalent:@"c"]; // from the release notes

@@ -6,6 +6,8 @@
 #include "MacSystem.h"
 #include "SettingsWindow.h"
 #include "updraft/base/Text.h"
+#include "updraft/legacy/FileLine.h"
+#include "updraft/legacy/Files.h"
 
 #include <Icons.h>
 #include <Menus.h>
@@ -41,6 +43,7 @@ constexpr Rect kSaidAt = { 300, 88, 341, 446 };
 constexpr Rect kActAt = { 308, 452, 328, 558 };
 // ticks
 constexpr unsigned long kLookAgain = 3 * 60;
+constexpr unsigned long kFilesAgain = 60;
 constexpr unsigned long kLookSoon = 40;
 constexpr Rect kStatusAt = { 364, 14, 378, 366 };
 constexpr Rect kPlaceAt = { 380, 14, 394, 366 };
@@ -78,7 +81,7 @@ MainWindow::MainWindow(legacy::Cli& cli, legacy::Host& host, const std::string& 
           }),
       m_contents(host.listsPrograms()),
       m_window(newWindow(&m_root)),
-      m_tabs(Controls::add(m_window, { kLargeTabs, 0, short(m_contents.tabs()) }, kTabsAt, "", nullptr)),
+      m_tabs(Controls::add(m_window, { kLargeTabs, 0, short(Contents::kTabs) }, kTabsAt, "", nullptr)),
       m_what(Controls::add(m_window, { kStaticText, 0, 1, true }, kWhatAt, "", m_tabs)),
       m_find(Controls::add(m_window, { kPushButton }, kFindAt, "Find\xC9", m_tabs)),
       m_group(Controls::add(m_window, { kTitledGroupBox }, kGroupAt, "", m_tabs)),
@@ -120,7 +123,7 @@ MainWindow::MainWindow(legacy::Cli& cli, legacy::Host& host, const std::string& 
 
 void MainWindow::addTabs()
 {
-    for (short i = 0; i < m_contents.tabs(); ++i)
+    for (short i = 0; i < Contents::kTabs; ++i)
     {
         TabInfo tab = {};
 
@@ -137,7 +140,7 @@ void MainWindow::openTab(int tab)
     m_tab = Tab(tab);
     SetControlValue(m_tabs, short(tab + 1));
 
-    if (m_tab == Tab::Programs)
+    if (isLive())
     {
         look();
     }
@@ -195,6 +198,12 @@ void MainWindow::showList()
     {
         m_running = rows;
         return m_list.fill(Contents::columns(m_tab), rows, m_contents.running().row(), !rows.empty());
+    }
+
+    if (m_tab == Tab::Files)
+    {
+        m_running = rows;
+        return m_list.fill(Contents::columns(m_tab), rows, m_contents.files().row(), !rows.empty());
     }
 
     const bool choose = m_tab == Tab::Updates ? !m_contents.selected().empty() : m_tab == Tab::History && !rows.empty();
@@ -374,6 +383,8 @@ void MainWindow::find()
 
     const char* where =
         m_tab == Tab::Programs ? "Find these words in the name of a program. Nothing: show all."
+        : m_tab == Tab::Files
+            ? "Find these words in the name of a file, in who asked, or in the state. Nothing: show all."
         : m_tab == Tab::Updates
             ? "Find these words in the name, the versions, the channel or the state. Nothing: show all."
             : "Find these words in the date, the product, the version, the result or the note. Nothing: show all.";
@@ -381,6 +392,7 @@ void MainWindow::find()
     if (Question::ask(Action::Get,
                       {
                           m_tab == Tab::Programs  ? "Find Programs"
+                          : m_tab == Tab::Files   ? "Find Files"
                           : m_tab == Tab::Updates ? "Find Updates"
                                                   : "Find in the History",
                           where, "Find", m_contents.sought(m_tab), true
@@ -421,6 +433,11 @@ void MainWindow::act(Action action)
         return endProgram();
     }
 
+    if (action == Action::Stop)
+    {
+        return stopFiles();
+    }
+
     std::string answer;
 
     if (const auto question = m_contents.question(action, m_now());
@@ -448,13 +465,24 @@ void MainWindow::act(Action action)
 
 void MainWindow::look()
 {
+    if (m_tab == Tab::Files)
+    {
+        std::string why;
+
+        m_contents.files().read(
+            legacy::Files::read(m_host, m_host.paths().join(m_folder, legacy::FileLine::kList), 64 * 1024, &why)
+                .value_or(""));
+        m_nextLook = TickCount() + kFilesAgain;
+        return;
+    }
+
     m_contents.look(m_programs);
     m_nextLook = TickCount() + kLookAgain;
 }
 
 void MainWindow::idle()
 {
-    if (m_tab != Tab::Programs || TickCount() < m_nextLook)
+    if (!isLive() || TickCount() < m_nextLook)
     {
         return;
     }
@@ -491,6 +519,17 @@ void MainWindow::endProgram()
 
     m_contents.endProgram(m_programs);
     m_nextLook = TickCount() + kLookSoon; // it needs the processor to quit
+    showDetail();
+    showState();
+    redraw();
+}
+
+void MainWindow::stopFiles()
+{
+    std::string why;
+
+    legacy::FileLine::ask(m_host, m_folder, m_contents.files().stop(), &why);
+    showList();
     showDetail();
     showState();
     redraw();
@@ -576,17 +615,19 @@ ShelfPane& MainWindow::shelf()
 
 void MainWindow::selected(int row)
 {
-    const bool programs = m_tab == Tab::Programs;
-
-    if ((m_tab != Tab::Updates && !programs) || row < 0 ||
-        row == (programs ? m_contents.running().row() : m_contents.row()))
+    const int before = m_tab == Tab::Programs ? m_contents.running().row()
+                       : m_tab == Tab::Files  ? m_contents.files().row()
+                                              : m_contents.row();
+    if ((m_tab != Tab::Updates && !isLive()) || row < 0 || row == before)
     {
         return;
     }
 
     const bool brief = isBrief();
 
-    programs ? m_contents.running().choose(row) : m_contents.select(row);
+    m_tab == Tab::Programs ? m_contents.running().choose(row)
+    : m_tab == Tab::Files  ? m_contents.files().choose(row)
+                           : m_contents.select(row);
 
     if (isBrief() != brief)
     {
@@ -655,7 +696,10 @@ void MainWindow::click(const EventRecord& event)
 
     if (control == m_act && pressed == kButtonPart)
     {
-        return m_tab == Tab::Updates ? act(Action::Install) : m_tab == Tab::Programs ? endProgram() : subjects();
+        return m_tab == Tab::Updates    ? act(Action::Install)
+               : m_tab == Tab::Programs ? endProgram()
+               : m_tab == Tab::Files    ? act(Action::Stop)
+                                        : subjects();
     }
 
     for (const Button& b : m_buttons)
@@ -682,7 +726,7 @@ void MainWindow::key(char c)
     constexpr char kTab = 0x09;
     if (c == kTab)
     {
-        return openTab((int(m_tab) + 1) % m_contents.tabs());
+        return openTab((int(m_tab) + 1) % Contents::kTabs);
     }
 
     if (m_tab == Tab::Software)
@@ -706,9 +750,9 @@ void MainWindow::key(char c)
     case 0x0c:
         return move(m_list.page());
     case 0x1c:
-        return openTab((int(m_tab) + m_contents.tabs() - 1) % m_contents.tabs());
+        return openTab((int(m_tab) + Contents::kTabs - 1) % Contents::kTabs);
     case 0x1d:
-        return openTab((int(m_tab) + 1) % m_contents.tabs());
+        return openTab((int(m_tab) + 1) % Contents::kTabs);
     case 0x0d:
     case 0x03:
         break;

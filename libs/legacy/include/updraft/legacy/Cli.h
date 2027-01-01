@@ -2,7 +2,7 @@
 // | File:        Cli.h                                                                               |
 // | Description: What a person can ask for (kUsage in Cli.cpp).                                      |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/legacy/Engine.h"
@@ -50,6 +50,10 @@ public:
     // "is-version 1.2.0": the client before asks this one whether it runs. Answered first of all, as that client is
     // still at work.
     static bool answersVersion(const std::vector<std::string>& args, int* code);
+
+    // "stop-files 12": an operation with files, or 0 for whoever has them open. Answered like that, too: the client at
+    // work hears of it.
+    static bool stopsFiles(Host& host, const std::string& folder, const std::vector<std::string>& args, int* code);
 
     static std::string
     commandLine(const std::vector<std::string>& words); // for Windows, which starts programs with one line of text

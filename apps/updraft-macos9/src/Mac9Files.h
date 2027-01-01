@@ -3,7 +3,7 @@
 // | Description: What the client and its installer both need of System 6 to Mac OS 9: files, the     |
 // |              clock and the letters.                                                              |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/legacy/Host.h"
@@ -34,10 +34,10 @@ public:
 
     static const std::string& programPath(); // where the application was when it was first asked
     static std::string programFolder();      // where the application is
+    static long secondsFromGmt();            // this Mac's clock minus GMT
     static void useLocalTime();              // makes localtime() this Mac's; call it once, first
 
 private:
-    static long secondsFromGmt(); // this Mac's clock minus GMT
     static std::string findProgram();
 };
 

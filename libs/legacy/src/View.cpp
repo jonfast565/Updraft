@@ -423,6 +423,7 @@ void View::about(const Engine& engine)
     const auto all = engine.attention();
 
     programs = engine.showsPrograms();
+    files = engine.opensFiles();
     help = engine.asksForHelp();
     services = engine.services();
 
@@ -450,6 +451,7 @@ std::string View::ini() const // View::fromIni reads it
     out.badge("Health", health);
     out.value("HealthText", oneLine(healthText));
     out.value("Programs", programs);
+    out.value("Files", files);
     out.value("Help", help);
     addSoftware(&out);
     addPackages(&out);
@@ -546,6 +548,7 @@ View View::fromIni(std::string_view text)
     view.health = in.badge("Updraft", "Health");
     view.healthText = in.text("Updraft", "HealthText");
     view.programs = in.flag("Updraft", "Programs");
+    view.files = in.flag("Updraft", "Files");
     view.help = in.flag("Updraft", "Help");
 
     const auto section = [&in](const char* kind, std::size_t n)

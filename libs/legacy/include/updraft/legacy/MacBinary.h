@@ -3,7 +3,7 @@
 // | Description: A classic Mac file as one plain file (MacBinary II or III): a 128-byte header, the  |
 // |              data fork, the resource fork.                                                       |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/legacy/Export.h"
@@ -34,10 +34,15 @@ struct UPDRAFT_LEGACY_EXPORT MacBinary
 
     // From the first 128 bytes; every part must lie inside the file.
     static std::optional<MacBinary> parse(std::string_view header, std::int64_t fileSize, std::string* why);
+    // The first 128 bytes of a file with this name that is published so: as MacBinary II. Dates are the Mac's own.
+    std::string header(std::string_view name, std::uint32_t created, std::uint32_t changed) const;
     static std::uint16_t crc(std::string_view bytes);
 
     static std::uint32_t big(std::string_view s, std::size_t at, int bytes);
     static std::int64_t padded(std::int64_t size);
+
+private:
+    static void put(std::string& s, std::size_t at, std::uint32_t value, int bytes);
 };
 
 } // namespace updraft::legacy

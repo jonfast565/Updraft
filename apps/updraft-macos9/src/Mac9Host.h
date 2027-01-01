@@ -3,11 +3,12 @@
 // | Description: Mac OS 9 on PowerPC: applications in StuffIt archives, installers published as      |
 // |              MacBinary, and AppleScripts published as text.                                      |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "InternetSettings.h"
 #include "Mac9Computer.h"
+#include "Mac9Disks.h"
 #include "Mac9Files.h"
 #include "Mac9Screen.h"
 #include "MacSystem.h"
@@ -33,6 +34,8 @@ public:
     std::string platform() const override { return UPDRAFT_PLATFORM; }
 
     legacy::Computer* computer() override { return &m_computer; }
+
+    legacy::DiskCalls* disks() override { return &m_disks; }
 
     Mac9Screen* screen() override { return &m_screen; }
 
@@ -112,6 +115,7 @@ private:
 
     legacy::Tls m_tls{ *this, programFolder() };
     Mac9Computer m_computer;
+    Mac9Disks m_disks{ m_computer };
     Mac9Screen m_screen;
 };
 

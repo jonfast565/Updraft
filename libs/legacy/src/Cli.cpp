@@ -1,6 +1,8 @@
 #include "updraft/legacy/Cli.h"
 
+#include "updraft/base/Text.h"
 #include "updraft/legacy/CentralSettings.h"
+#include "updraft/legacy/FileLine.h"
 #include "updraft/legacy/JoinByCode.h"
 #include "updraft/legacy/OwnFile.h"
 
@@ -13,7 +15,7 @@ namespace
 constexpr const char* kUsage =
     "Usage: check | status | install PRODUCT | install-all | pause | resume | skip PRODUCT | unskip PRODUCT | "
     "later PRODUCT window|2026-12-20T02:00 | channel PRODUCT NAME | rollback PRODUCT | reinstall PRODUCT | software | get PACKAGE | remove PACKAGE | ask PACKAGE [NOTE] | "
-    "ask-help slow|program|device|network|account|other [NOTE] | settings FILE SHA256 | join FILE SHA256 | join-code CODE";
+    "ask-help slow|program|device|network|account|other [NOTE] | stop-files NUMBER | settings FILE SHA256 | join FILE SHA256 | join-code CODE";
 
 }
 
@@ -406,6 +408,22 @@ std::string Cli::quoted(const std::string& word)
 
     out.append(slashes, '\\');
     return out + '"';
+}
+
+bool Cli::stopsFiles(Host& host, const std::string& folder, const std::vector<std::string>& args, int* code)
+{
+    FileLine::Wished wished;
+
+    if (args.size() != 2 || args[0] != "stop-files" || !base::Text::toUInt64(args[1], &wished.number))
+    {
+        return false;
+    }
+
+    std::string why;
+
+    *code = FileLine::ask(host, folder, wished, &why) ? int(Ok) : int(NoAccess);
+
+    return true;
 }
 
 bool Cli::answersVersion(const std::vector<std::string>& args, int* code)

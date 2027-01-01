@@ -1,5 +1,7 @@
 #include "updraft/legacy/Contents.h"
 
+#include "Questions.h"
+
 #include "updraft/base/Text.h"
 #include "updraft/legacy/CentralSettings.h"
 #include "updraft/model/HelpRequest.h"
@@ -13,7 +15,10 @@ namespace updraft::legacy
 
 const char* Contents::name(Tab tab)
 {
-    static constexpr const char* kNames[kTabs] = { "Updates", "Get Software", "History", "This Computer", "Programs" };
+    static constexpr const char* kNames[kTabs] =
+    {
+        "Updates", "Get Software", "History", "This Computer", "Programs", "Files"
+    };
 
     return kNames[int(tab)];
 }
@@ -51,6 +56,10 @@ const std::vector<Contents::Column>& Contents::columns(Tab tab)
             { "Program", 34 },
             { "Details", 48 },
             { "Memory", 18 }
+        },
+        {
+            { "What", 66 },
+            { "State", 34 }
         },
     };
 
@@ -94,6 +103,11 @@ void Contents::seek(Tab tab, const std::string& text)
         return m_running.seek(text);
     }
 
+    if (tab == Tab::Files)
+    {
+        return m_files.seek(text);
+    }
+
     const std::string before = selected();
 
     if (canSeek(tab))
@@ -109,7 +123,10 @@ void Contents::seek(Tab tab, const std::string& text)
 
 const std::string& Contents::sought(Tab tab) const
 {
-    return tab == Tab::Software ? m_shelf.sought() : tab == Tab::Programs ? m_running.sought() : m_sought[int(tab)];
+    return tab == Tab::Software   ? m_shelf.sought()
+           : tab == Tab::Programs ? m_running.sought()
+           : tab == Tab::Files    ? m_files.sought()
+                                  : m_sought[int(tab)];
 }
 
 std::string Contents::narrowed(Tab tab) const
@@ -121,7 +138,10 @@ std::string Contents::narrowed(Tab tab) const
         return m_shelf.narrowed();
     }
 
-    return tab == Tab::History ? kFilters[int(m_filter)] : tab == Tab::Programs ? "All programs" : "All products";
+    return tab == Tab::History    ? kFilters[int(m_filter)]
+           : tab == Tab::Programs ? "All programs"
+           : tab == Tab::Files    ? "Everything"
+                                  : "All products";
 }
 
 std::string Contents::words(const View::Software& s)
@@ -215,6 +235,14 @@ std::vector<Contents::Row> Contents::rows(Tab tab) const
         }
     }
 
+    if (tab == Tab::Files)
+    {
+        for (const FileLine* line : m_files.shown())
+        {
+            out.push_back({ line->text, m_files.state(*line) });
+        }
+    }
+
     return out;
 }
 
@@ -278,6 +306,11 @@ Contents::Button Contents::mainButton(Tab tab) const
         return { Action::End, m_view.programs || !m_view.services.empty() ? endButton() : "" };
     }
 
+    if (tab == Tab::Files)
+    {
+        return { Action::Stop, m_view.files || m_files.any() ? "Stop" : "" };
+    }
+
     if (tab == Tab::Updates)
     {
         return { Action::Install, "Install Now" };
@@ -296,6 +329,11 @@ Contents::Detail Contents::detail(Tab tab) const
     if (tab == Tab::Programs)
     {
         return aboutProgram();
+    }
+
+    if (tab == Tab::Files)
+    {
+        return aboutFiles();
     }
 
     const bool shelf = tab == Tab::Software;
@@ -351,6 +389,11 @@ Contents::Detail Contents::aboutProgram() const
 {
     using Tone = View::Tone;
 
+    if (!m_programs)
+    {
+        return { Tone::Neutral, "Not on this system", "It can't tell which programs are running.", {} };
+    }
+
     if (!m_view.programs && m_view.services.empty())
     {
         return { Tone::Neutral, "Turned off", "The fleet or this computer's settings turned this list off.", {} };
@@ -386,6 +429,32 @@ Contents::Detail Contents::aboutProgram() const
     }
 
     return { Tone::Neutral, program->name, program->window, {} };
+}
+
+Contents::Detail Contents::aboutFiles() const
+{
+    using Tone = View::Tone;
+
+    const FileLine* line = m_files.chosen();
+    if (line)
+    {
+        return { line->failed ? Tone::Danger : Tone::Neutral, m_files.state(*line), line->text, {} };
+    }
+
+    if (!m_view.files && !m_files.any())
+    {
+        return { Tone::Neutral, "Turned off", "The fleet can't see or change this computer's files.", {} };
+    }
+
+    return
+    {
+        Tone::Neutral,
+        !m_files.any()            ? "Nobody is working with this computer's files"
+        : m_files.shown().empty() ? "Nothing matches"
+                                  : "Nothing is selected",
+        {},
+        {}
+    };
 }
 
 Contents::Detail Contents::aboutComputer() const
@@ -485,6 +554,11 @@ bool Contents::can(Action action) const
     if (action == Action::End)
     {
         return m_running.canEnd(); // the client has no part in it
+    }
+
+    if (action == Action::Stop)
+    {
+        return m_files.canStop() && m_onlyLooks.empty(); // also while the client works on it
     }
 
     if (isBusy())
@@ -589,6 +663,7 @@ Contents::Task Contents::task(Action action, const std::string& answer) const
     case Action::Help:
         return helpTask(answer);
     case Action::End:
+    case Action::Stop:
         return {};
     case Action::Install:
         break;
@@ -601,185 +676,28 @@ std::optional<Contents::Question> Contents::question(Action action, base::TimePo
 {
     if (action == Action::End && m_running.canEnd())
     {
-        return endQuestion();
+        return Questions::end(m_running);
     }
 
     if (action == Action::Help)
     {
-        return helpQuestion();
+        return Questions::help(m_subject);
     }
 
     const View::Package* package = m_shelf.chosen();
     if (package && (action == Action::Remove || action == Action::Ask))
     {
-        return packageQuestion(action, *package);
+        return Questions::package(action, *package);
     }
 
     const View::Software* software = product();
 
-    return software && action < Action::Get ? productQuestion(action, *software, now) : std::nullopt;
-}
-
-Contents::Question Contents::endQuestion() const
-{
-    const Program& program = *m_running.chosen();
-
-    if (program.service)
-    {
-        return Question
-        {
-            "Restart a Service",
-            "Restart " + program.name + "? What uses it stops for a moment.",
-            "Restart",
-            {},
-            false
-        };
-    }
-
-    if (m_running.forces())
-    {
-        return Question
-        {
-            "Force a Program to End",
-            "Force " + program.name + " to end? What it has not saved is lost.",
-            "End",
-            {},
-            false
-        };
-    }
-
-    return Question
-    {
-        "End a Program",
-        "End " + program.name + "? It may ask what to save first.",
-        "End",
-        {},
-        false
-    };
-}
-
-Contents::Question Contents::helpQuestion() const
-{
-    const HelpRequest::Subject& about = HelpRequest::subjects().at(std::size_t(m_subject));
-    const bool other = std::string_view(about.code) == "other";
-    return Question
-    {
-        "Ask for Help",
-        std::string(about.text) +
-            ". An administrator sees your note and this computer's ID; everyone here sees the answer. Note" +
-            (other ? ":" : " (optional):"),
-        "Ask",
-        {},
-        true,
-        true,
-        other
-    };
-}
-
-Contents::Question Contents::packageQuestion(Action action, const View::Package& package)
-{
-    if (action == Action::Remove)
-    {
-        return Question
-        {
-            "Remove",
-            "Remove " + package.name + "? It is removed for everyone who uses this computer.",
-            "Remove",
-            {},
-            false
-        };
-    }
-
-    return Question
-    {
-        "Ask for Software",
-        "Ask for " + package.name + ". An administrator sees this computer's ID and your note (optional):",
-        "Ask",
-        {},
-        true,
-        true
-    };
-}
-
-std::optional<Contents::Question> Contents::productQuestion(Action action, const View::Software& software,
-                                                            base::TimePoint now)
-{
-    if (action == Action::AtTime)
-    {
-        return Question
-        {
-            "Install Later",
-            "Install " + software.name + " " + software.target + " at (year-month-day hour:minute):",
-            "Save",
-            Engine::when(now + std::chrono::hours(12)),
-            true
-        };
-    }
-
-    if (action == Action::Channel)
-    {
-        return Question
-        {
-            "Channel",
-            "Get " + software.name + " from the channel:",
-            "Change",
-            software.channel,
-            true
-        };
-    }
-
-    if (action == Action::RollBack)
-    {
-        return Question
-        {
-            "Roll Back",
-            "Go back from " + software.name + " " + software.installed + " to " + software.previous +
-                "? " + software.installed + " is then skipped.",
-            "Roll Back",
-            {},
-            false
-        };
-    }
-
-    return std::nullopt;
+    return software && action < Action::Get ? Questions::product(action, *software, now) : std::nullopt;
 }
 
 std::string Contents::problem(Action action, const std::string& answer, base::TimePoint now, bool needed)
 {
-    std::string why;
-
-    if (needed && base::Text::trimmed(answer).empty())
-    {
-        return "Say in a few words what it is about";
-    }
-
-    if (action == Action::AtTime && !Engine::laterTime(answer, now, &why))
-    {
-        return why;
-    }
-
-    if (action == Action::Ask || action == Action::Help)
-    {
-        return answer.size() <= kMaxNote &&
-                       SoftwareOffer::validNote(Charset::toUtf8(answer, Charset::Name::Windows1252))
-                   ? std::string()
-                   : SoftwareOffer::text("note");
-    }
-
-    if (action != Action::Channel)
-    {
-        return {};
-    }
-
-    const auto plain = [](unsigned char c)
-    {
-        return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '-' || c == '_' ||
-               c == '.';
-    };
-
-    return !answer.empty() && answer.size() <= 80 && std::all_of(answer.begin(), answer.end(), plain)
-               ? std::string()
-               : "Letters, digits, - _ and . only";
+    return Questions::problem(action, answer, now, needed);
 }
 
 int Contents::ready() const

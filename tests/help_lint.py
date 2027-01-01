@@ -31,7 +31,7 @@ def shown(root):
     return found
 
 
-OLD = ("apps/updraft9x/window/window.rc", "apps/updraft-macosx/window/MainMenu.mm", "apps/updraft-macos9/src/updraft.r", "apps/updraft-riscos/src/MainWindow.cpp", "libs/legacy/src/Contents.cpp", "libs/legacy/src/SettingsBook.cpp")
+OLD = ("apps/updraft9x/window/window.rc", "apps/updraft-macosx/window/MainMenu.mm", "apps/updraft-macos9/src/updraft.r", "apps/updraft-riscos/src/MainWindow.cpp", "libs/legacy/src/Contents.cpp", "libs/legacy/src/Questions.cpp", "libs/legacy/src/SettingsBook.cpp")
 
 
 def shown_on_old(root):

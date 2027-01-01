@@ -3,7 +3,7 @@
 // | Description: What is in the window: Mac OS X's own controls, filled from the controller's        |
 // |              legacy::Contents.                                                                   |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/legacy/Contents.h"
@@ -52,8 +52,8 @@ typedef float CGFloat;
 + (NSString*)string:(const std::string&)text; // MacRoman, as updraft-client writes it
 + (std::string)bytes:(NSString*)text;         // and back; what MacRoman does not have becomes something like it
 - (id)initWithController:(Controller*)controller;
-- (void)showAll;      // after the controller has read what the client found
-- (void)showPrograms; // the list and what is said about the chosen one
+- (void)showAll;                                      // after the controller has read what the client found
+- (void)showLive:(updraft::legacy::Contents::Tab)tab; // the list and what is said about the chosen one
 - (void)showProgress;
 - (BOOL)isOpen:(updraft::legacy::Contents::Tab)tab;
 - (void)showState; // the status, the progress bar and which buttons rest

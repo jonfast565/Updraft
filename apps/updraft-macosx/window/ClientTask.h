@@ -2,7 +2,7 @@
 // | File:        ClientTask.h                                                                        |
 // | Description: updraft-client, started for the window.                                             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include <string>
@@ -43,6 +43,7 @@ public:
 
     int code() const { return m_code; } // then: legacy::Cli::Exit
 
+    bool append(const char* name, const std::string& text) const; // false: this person may not
     std::string file(const char* name) const; // of the client's folder: status.ini, progress.ini; "" = not there
 
 private:

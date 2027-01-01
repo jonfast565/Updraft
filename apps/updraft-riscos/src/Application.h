@@ -3,7 +3,7 @@
 // | Description: Updraft on the icon bar: it checks when it starts and every hour, and shows its     |
 // |              window when somebody clicks.                                                        |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "MainWindow.h"
@@ -39,6 +39,7 @@ private:
     RiscHost& m_host;
     MainWindow m_window;
     bool m_shown = false;
+    std::uint32_t m_nextBreath = 0; // in ticks: when work lets others have a turn
 };
 
 } // namespace updraft::riscos

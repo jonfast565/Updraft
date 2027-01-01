@@ -16,7 +16,7 @@
 - (void)endNow
 {
     m_contents->endProgram(*m_programs);
-    [m_view showPrograms];
+    [m_view showLive:updraft::legacy::Contents::Tab::Programs];
 }
 
 @end

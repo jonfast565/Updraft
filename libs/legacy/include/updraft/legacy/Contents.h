@@ -2,11 +2,12 @@
 // | File:        Contents.h                                                                          |
 // | Description: What the small clients' windows show and what can be done in them now.              |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/legacy/Bars.h"
 #include "updraft/legacy/Export.h"
+#include "updraft/legacy/FileRows.h"
 #include "updraft/legacy/Programs.h"
 #include "updraft/legacy/Running.h"
 #include "updraft/legacy/Shelf.h"
@@ -31,10 +32,12 @@ public:
         Software,
         History,
         Computer,
-        Programs
-    }; // Programs last: not every system has it
+        Programs,
+        Files
+    };
     // From Install on: about the selected product; from Get on: about the selected package of the shelf; End: the
-    // chosen program, by the window itself (endProgram); Help: about the subject that was chosen.
+    // chosen program, by the window itself (endProgram); Stop: the chosen file operation (stopFiles); Help: about the
+    // subject that was chosen.
     enum class Action
     {
         Check,
@@ -53,6 +56,7 @@ public:
         Remove,
         Ask,
         End,
+        Stop,
         Help
     };
     enum class Filter
@@ -61,7 +65,7 @@ public:
         Installs,
         Problems
     }; // of the history
-    static constexpr int kTabs = 5;
+    static constexpr int kTabs = 6;
 
     struct Column
     {
@@ -88,8 +92,6 @@ public:
     explicit Contents(bool programs = true)
         : m_programs(programs)
     {} // whether this system can tell what runs
-
-    int tabs() const { return m_programs ? kTabs : kTabs - 1; }
 
     static const char* name(Tab tab);
     static const std::vector<Column>& columns(Tab tab);
@@ -136,6 +138,10 @@ public:
     void look(Programs& programs); // at what runs now; also after it was ended
 
     bool endProgram(Programs& programs) { return m_running.end(programs); }
+
+    FileRows& files() { return m_files; }
+
+    const FileRows& files() const { return m_files; }
 
     static std::vector<std::string> subjects(); // of a request for help
 
@@ -198,13 +204,10 @@ public:
 private:
     const View::Software* product() const;
     Detail aboutProgram() const;
+    Detail aboutFiles() const;
     Detail aboutComputer() const;
     std::string endButton() const;
     void addHistory(std::vector<Row>* out) const;
-    Question endQuestion() const;
-    Question helpQuestion() const;
-    static Question packageQuestion(Action action, const View::Package& package); // Remove or Ask
-    static std::optional<Question> productQuestion(Action action, const View::Software& software, base::TimePoint now);
     bool canWithPackage(Action action) const;
     bool canWithProduct(Action action) const;
     Task packageTask(Action action, const std::string& answer) const;
@@ -218,6 +221,7 @@ private:
     View m_view;                                         // without its packages: they are on the shelf
     Shelf m_shelf;
     Running m_running;
+    FileRows m_files;
     bool m_programs = true;
     int m_subject = 0;
     std::string m_onlyLooks;

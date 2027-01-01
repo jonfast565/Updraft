@@ -3,7 +3,7 @@
 // | Description: Windows 3.1 to Me (updraft9x.exe) and NT 3.1 to 8.1 (updraftnt.exe): programs       |
 // |              through CreateProcess, scripts through COMMAND.COM or, from NT on, cmd.exe.         |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "NtFeatures.h"
@@ -18,6 +18,7 @@
 #include "updraft/legacy/WebAccess.h"
 #include "updraft/stuffit/Stream.h"
 #include "WinComputer.h"
+#include "WinDisks.h"
 #include "WinScreen.h"
 #include "WinSystem.h"
 
@@ -52,6 +53,8 @@ public:
     }
 
     legacy::Computer* computer() override { return &m_computer; }
+
+    legacy::DiskCalls* disks() override { return &m_disks; }
 
     const legacy::SystemAccess* system() const override { return NtSystem::win31() ? nullptr : &m_system; }
 
@@ -147,6 +150,7 @@ private:
     legacy::ProgressFile m_progress{ *this, programFolder() + "\\progress.ini" };
     legacy::Tls m_tls{ *this, programFolder() };
     WinComputer m_computer;
+    WinDisks m_disks{ m_computer };
     WinSystem m_system;
     WinScreen m_screen;
 };

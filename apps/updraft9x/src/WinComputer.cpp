@@ -117,7 +117,7 @@ std::optional<std::vector<std::string>> WinComputer::list(const std::string& fol
     return whole ? std::optional(out) : std::nullopt;
 }
 
-std::int64_t WinComputer::freeBytes(const std::string& path) const
+WinComputer::Room WinComputer::room(const std::string& path)
 {
     const std::string disk = path.substr(0, 2) + "\\";
 
@@ -128,7 +128,7 @@ std::int64_t WinComputer::freeBytes(const std::string& path) const
     ULARGE_INTEGER free = {};
     if (large && large(disk.c_str(), &mine, &all, &free))
     {
-        return std::int64_t(mine.QuadPart);
+        return { std::int64_t(mine.QuadPart), std::int64_t(free.QuadPart), std::int64_t(all.QuadPart) };
     }
 
     // the first Windows 95: disks of at most 2 GB
@@ -137,9 +137,14 @@ std::int64_t WinComputer::freeBytes(const std::string& path) const
     DWORD clusters = 0;
     DWORD total = 0;
 
-    return GetDiskFreeSpaceA(disk.c_str(), &sectors, &bytes, &clusters, &total)
-               ? std::int64_t(sectors) * bytes * clusters
-               : -1;
+    if (!GetDiskFreeSpaceA(disk.c_str(), &sectors, &bytes, &clusters, &total))
+    {
+        return {};
+    }
+
+    const std::int64_t unit = std::int64_t(sectors) * bytes;
+
+    return { unit * clusters, unit * clusters, unit * total };
 }
 
 std::string WinComputer::folder(UINT(WINAPI* get)(LPSTR, UINT))

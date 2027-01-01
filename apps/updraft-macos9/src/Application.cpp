@@ -72,6 +72,7 @@ Application::Application(macos9::Mac9Host& host, legacy::Cli& cli)
     host.onWorking = [this](const std::string& what)
     {
         m_window.working(what);
+        breathe();
     };
 
     host.onProgress = [this](int percent)
@@ -146,6 +147,32 @@ void Application::pump(EventRecord& e, long sleep)
     handle(e);
 }
 
+// The pages stay alive while the client works: somebody may want to stop it. During a session its banner has the
+// events.
+void Application::breathe()
+{
+    constexpr unsigned long kBetween = 10;
+
+    if (TickCount() < m_nextBreath || m_host.screen()->shows())
+    {
+        return;
+    }
+
+    EventRecord e;
+    GrafPtr before = nullptr;
+
+    m_nextBreath = TickCount() + kBetween;
+    GetPort(&before);
+
+    if (WaitNextEvent(everyEvent, &e, 0, nullptr))
+    {
+        meanwhile(e);
+    }
+
+    m_window.idle();
+    SetPort(before);
+}
+
 void Application::meanwhile(EventRecord& e)
 {
     m_host.happened(&e, sizeof e);
@@ -161,6 +188,11 @@ void Application::meanwhile(EventRecord& e)
     if (e.what == keyDown && e.modifiers & cmdKey)
     {
         return menuMeanwhile(MenuKey(char(e.message & charCodeMask)));
+    }
+
+    if (part == inContent && at == m_window.window())
+    {
+        return m_window.click(e); // what can't be done now rests
     }
 
     if (part == inSysWindow || part == inDrag || (e.what != mouseDown && e.what != keyDown && e.what != autoKey))

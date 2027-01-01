@@ -124,6 +124,8 @@ public:
         return m_common.config.selfService.programs && m_common.host.listsPrograms();
     }
 
+    bool opensFiles() const override { return m_common.files != nullptr; }
+
     std::vector<std::string> services() const override;
 
     std::vector<FleetAdvice::Item> attention() const override { return m_helpDesk.attention(); }

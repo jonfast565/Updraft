@@ -30,6 +30,15 @@ bool Snap::step(const std::string& step)
     {
         return program(with);
     }
+    else if (what == "file") // chooses one of the operations
+    {
+        [m_controller contents]->files().choose(number);
+        [m_view showLive:updraft::legacy::Contents::Tab::Files];
+    }
+    else if (what == "stop")
+    {
+        [m_controller stopFiles:nil];
+    }
     else if (what == "end")
     {
         [m_controller endNow];
@@ -246,7 +255,7 @@ bool Snap::program(const std::string& name)
         }
     }
 
-    [m_view showPrograms];
+    [m_view showLive:updraft::legacy::Contents::Tab::Programs];
     return all.chosen() && all.chosen()->name == name;
 }
 

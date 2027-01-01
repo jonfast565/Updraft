@@ -7,6 +7,7 @@
 #include "ShelfView.h"
 #include "updraft/base/BuildVersion.h"
 #include "updraft/base/Time.h"
+#include "updraft/legacy/FileLine.h"
 
 using updraft::legacy::Contents;
 using updraft::macosx::ClientTask;
@@ -21,6 +22,7 @@ using Action = updraft::legacy::Contents::Action;
     m_programs = new updraft::macosx::MacPrograms;
     m_folder = new std::string([folder fileSystemRepresentation]);
     m_client = new ClientTask(*m_folder);
+    m_stopper = new ClientTask(*m_folder);
     m_view = [[MainView alloc] initWithController:self];
     m_window =
         [[NSWindow alloc] initWithContentRect:[m_view frame]
@@ -46,6 +48,7 @@ using Action = updraft::legacy::Contents::Action;
     [m_window release];
     [m_view release];
     delete m_client;
+    delete m_stopper;
     delete m_folder;
     delete m_programs;
     delete m_contents;
@@ -74,18 +77,21 @@ using Action = updraft::legacy::Contents::Action;
     (void)tabs, (void)item;
 
     constexpr double kLookAgain = 3;
+    constexpr double kFilesAgain = 1;
 
     [m_window setDefaultButtonCell:[[m_view defaultButton] cell]];
     [m_looks invalidate];
     m_looks = nil;
 
-    if (![m_view isOpen:Contents::Tab::Programs])
+    const BOOL files = [m_view isOpen:Contents::Tab::Files];
+
+    if (!files && ![m_view isOpen:Contents::Tab::Programs])
     {
         return;
     }
 
     [self look];
-    m_looks = [NSTimer scheduledTimerWithTimeInterval:kLookAgain
+    m_looks = [NSTimer scheduledTimerWithTimeInterval:files ? kFilesAgain : kLookAgain
                                                target:self
                                              selector:@selector(lookAgain:)
                                              userInfo:nil
@@ -94,8 +100,16 @@ using Action = updraft::legacy::Contents::Action;
 
 - (void)look
 {
-    m_contents->look(*m_programs);
-    [m_view showPrograms];
+    if (![m_view isOpen:Contents::Tab::Files])
+    {
+        m_contents->look(*m_programs);
+        return [m_view showLive:Contents::Tab::Programs];
+    }
+
+    if (m_contents->files().read(m_client->file(updraft::legacy::FileLine::kList)))
+    {
+        [m_view showLive:Contents::Tab::Files];
+    }
 }
 
 - (void)lookAgain:(NSTimer*)timer
@@ -117,8 +131,30 @@ using Action = updraft::legacy::Contents::Action;
     }
 
     m_contents->endProgram(*m_programs);
-    [m_view showPrograms];
+    [m_view showLive:Contents::Tab::Programs];
     [self performSelector:@selector(look) withObject:nil afterDelay:kUntilItIsGone];
+}
+
+// The client may be at work: what it is to stop is written down for it. Where its folder is an administrator's, a
+// client of its own writes it, after the question for the password.
+- (void)stopFiles:(id)sender
+{
+    (void)sender;
+
+    using updraft::legacy::FileLine;
+
+    if (!m_contents->can(Action::Stop) || m_stopper->running())
+    {
+        return;
+    }
+
+    const FileLine::Wished wished = m_contents->files().stop();
+    if (!m_client->append(FileLine::kWishes, FileLine::line(wished)))
+    {
+        m_stopper->start({ "stop-files", std::to_string(wished.number) });
+    }
+
+    [m_view showLive:Contents::Tab::Files];
 }
 
 + (void)addSubjects:(NSMenu*)menu to:(id)target
@@ -406,6 +442,11 @@ using Action = updraft::legacy::Contents::Action;
     if ([item action] == @selector(end:))
     {
         return [m_view isOpen:Contents::Tab::Programs] && m_contents->can(Action::End);
+    }
+
+    if ([item action] == @selector(stopFiles:))
+    {
+        return [m_view isOpen:Contents::Tab::Files] && m_contents->can(Action::Stop);
     }
 
     if ([item action] == @selector(perform:))

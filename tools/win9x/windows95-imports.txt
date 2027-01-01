@@ -197,6 +197,8 @@ KERNEL32.DLL SetEvent
 KERNEL32.DLL SetFileAttributesA
 KERNEL32.DLL SetFileAttributesW
 KERNEL32.DLL SetFilePointer
+KERNEL32.DLL SetFileTime
+KERNEL32.DLL SetLastError
 KERNEL32.DLL SetUnhandledExceptionFilter
 KERNEL32.DLL Sleep
 KERNEL32.DLL SystemTimeToFileTime

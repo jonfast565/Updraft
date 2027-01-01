@@ -56,6 +56,7 @@ struct UPDRAFT_LEGACY_EXPORT FileLine
     static std::string ini(const std::vector<FileLine>& all);
     static std::vector<FileLine> read(std::string_view ini);
 
+    static std::string line(Wished wished);                                                  // of kWishes
     static bool ask(Host& host, const std::string& folder, Wished wished, std::string* why); // the window
     static std::vector<Wished> wishes(Host& host, const std::string& folder); // the client, which takes them
     static const char* name(Wish wish);

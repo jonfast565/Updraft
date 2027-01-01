@@ -197,13 +197,18 @@ std::vector<FileLine> FileLine::read(std::string_view ini)
     return out;
 }
 
+std::string FileLine::line(Wished wished)
+{
+    return std::string(name(wished.wish)) + " " + std::to_string(wished.number) + "\n";
+}
+
 bool FileLine::ask(Host& host, const std::string& folder, Wished wished, std::string* why)
 {
     const std::string path = host.paths().join(folder, kWishes);
     std::string ignored;
     const std::string before = Files::read(host, path, kMostWishes, &ignored).value_or("");
 
-    return Files::write(host, path, before + name(wished.wish) + " " + std::to_string(wished.number) + "\n", why);
+    return Files::write(host, path, before + line(wished), why);
 }
 
 std::vector<FileLine::Wished> FileLine::wishes(Host& host, const std::string& folder)

@@ -1,5 +1,6 @@
 #include "ClientTask.h"
 
+#include <cstdio>
 #include <cstdlib>
 #include <unistd.h>
 
@@ -86,6 +87,14 @@ ClientTask::End ClientTask::finish(std::string* error)
 
     m_code = code;
     return code == kBusy ? End::Busy : End::Done;
+}
+
+bool ClientTask::append(const char* name, const std::string& text) const
+{
+    std::FILE* file = std::fopen((m_folder + "/" + name).c_str(), "ab");
+    const bool written = file && std::fwrite(text.data(), 1, text.size(), file) == text.size();
+
+    return file && std::fclose(file) == 0 && written;
 }
 
 std::string ClientTask::file(const char* name) const
