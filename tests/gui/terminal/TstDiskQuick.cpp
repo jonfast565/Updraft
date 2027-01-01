@@ -13,6 +13,12 @@ using test::QuickLook;
 
 class TstDiskQuick
 {
+#ifdef __linux__
+    static constexpr const char* kTaken = "report.pdf"; // there REPORT.pdf is another file
+#else
+    static constexpr const char* kTaken = "REPORT.pdf";
+#endif
+
 public:
     void cleanup() { keys::KeyRing::use(nullptr); }
 
@@ -157,7 +163,7 @@ public:
 
         // a new folder, another name
         REQUIRE(rig.c->click("newFolder"));
-        rig.c->write("newName", "REPORT.pdf");
+        rig.c->write("newName", kTaken);
         UPDRAFT_TRY(!desk->naming()->problem().isEmpty(), 5000); // the machine knows
         QuickLook::snapBoth(window, "files-5-name");
         rig.c->write("newName", "May");

@@ -3,7 +3,7 @@
 // | Description: Checks a Qt Quick window as a person sees it: screenshots, named controls,          |
 // |              contrast, and clicks on items.                                                      |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 // How a Qt Quick window looks and whether everyone can use it: pictures in light and dark, a name on every control,
@@ -18,6 +18,8 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QTest>
+
+#include <algorithm>
 
 namespace updraft::test
 {
@@ -84,7 +86,10 @@ public:
             return false;
         }
 
-        const QPoint middle = quickItem->mapToScene(QPointF(quickItem->width() / 2, quickItem->height() / 2)).toPoint();
+        // a box's words, and not the button behind them that explains it: where that is depends on the letters
+        const bool explained = !quickItem->property("info").toString().isEmpty();
+        const qreal x = explained ? std::min(quickItem->width() / 2, 30.0) : quickItem->width() / 2;
+        const QPoint middle = quickItem->mapToScene(QPointF(x, quickItem->height() / 2)).toPoint();
 
         if (!QRect({}, w->size()).contains(middle))
         {
