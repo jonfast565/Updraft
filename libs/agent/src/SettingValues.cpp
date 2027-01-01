@@ -410,6 +410,20 @@ const std::map<std::string, Read>& table()
             }
         },
         {
+            "desktop.sound",
+            [](const C& c) -> Json
+            {
+                return c.desktop.sound;
+            }
+        },
+        {
+            "desktop.microphone",
+            [](const C& c) -> Json
+            {
+                return c.desktop.microphone;
+            }
+        },
+        {
             "desktop.ask",
             [](const C& c) -> Json
             {

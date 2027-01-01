@@ -291,9 +291,9 @@ void DeskController::onSharing(client::DeskClient* from, const Json& sharing)
     const QString who = QString::fromStdString(sharing["who"].asString());
     const bool live = sharing["live"].asBool(false);
     const bool control = sharing["control"].asBool(true);
-    QString text = !live     ? tr("%1 is connecting…").arg(who)
-                   : control ? tr("%1 sees and controls this screen").arg(who)
-                             : tr("%1 sees this screen").arg(who);
+    QString text =
+        !live ? tr("%1 is connecting…").arg(who)
+              : doingText(who, { control, sharing["hears"].asBool(false), false, sharing["speaks"].asBool(false) });
 
     if (live && control && sharing["hold"].asBool(false))
     {
@@ -344,6 +344,7 @@ void DeskController::ask()
     ask.verified = m_offer->sure();
     ask.control = m_offer->control();
     ask.holds = ask.control && m_offer->hold;
+    ask.sound = m_offer->sound();
     ask.minutes = m_offer->minutes;
     ask.desktopAsksToo = m_desktop->backend() == "wayland";
     ask.pausesForYou = m_desktop->permissions().localInput;
@@ -403,7 +404,7 @@ void DeskController::allow(bool onlySeeing)
 {
     if (onlySeeing)
     {
-        m_offer->whyNotControl = "only-see";
+        m_offer->narrow();
     }
 
     const bool macro = m_offer->macro();
@@ -460,6 +461,16 @@ void DeskController::showBanner(const QString& text)
     };
 
     connect(m_banners.get(), &DeskBanners::continueRequested, this, onContinueRequested);
+
+    const auto onMicrophoneOff = [this]
+    {
+        if (m_session)
+        {
+            m_session->endMicrophone();
+        }
+    };
+
+    connect(m_banners.get(), &DeskBanners::microphoneOffRequested, this, onMicrophoneOff);
     m_banners->present();
 }
 
@@ -471,19 +482,112 @@ QString DeskController::wayOut()
 // The mouse can't press End while it is held, so the banner says what can.
 QString DeskController::shownText() const
 {
-    if (m_held)
+    const QString all = doingText(who(), m_doing);
+
+    return m_held ? tr("%1. Your mouse and keyboard are locked. %2").arg(all, wayOut()) : all;
+}
+
+// All that goes on, in one sentence.
+QString DeskController::doingText(const QString& who, const client::DeskClient::Doing& doing)
+{
+    QStringList does{ doing.controls ? tr("sees and controls this screen") : tr("sees this screen") };
+
+    if (doing.hears)
     {
-        return tr("%1 controls this screen. Your mouse and keyboard are locked. %2").arg(who(), wayOut());
+        does << tr("hears what it plays");
     }
 
-    return m_controlled ? tr("%1 sees and controls this screen").arg(who()) : tr("%1 sees this screen").arg(who());
+    if (doing.listens)
+    {
+        does << tr("listens to your microphone");
+    }
+
+    if (doing.speaks)
+    {
+        does << tr("can talk to you");
+    }
+
+    return who + QLatin1Char(' ') + does.join(QStringLiteral(", "));
+}
+
+void DeskController::onDoing()
+{
+    m_banners->say(shownText());
+    m_banners->setMicrophone(m_doing.listens);
+    m_from->now(id(), m_doing);
+}
+
+void DeskController::addSoundEvents(desk::HostSession::Events* events)
+{
+    events->sounds = [this, turn = m_turn](desk::SoundLine line, bool on)
+    {
+        auto when = [this, line, on]
+        {
+            desk_helper::OfferedSession::note(&m_doing, line, on);
+            onDoing();
+        };
+
+        later(turn, std::move(when));
+    };
+
+    events->microphone = [this, turn = m_turn](bool asking)
+    {
+        auto when = [this, asking]
+        {
+            askMicrophone(asking);
+        };
+
+        later(turn, std::move(when));
+    };
+}
+
+// Each time anew, whatever was allowed at the start.
+void DeskController::askMicrophone(bool asking)
+{
+    if (m_hears)
+    {
+        m_hears->disconnect(this);
+        m_hears->deny();
+        m_hears->deleteLater();
+        m_hears = nullptr;
+    }
+
+    if (!asking || !m_session)
+    {
+        return;
+    }
+
+    DeskConsent::Ask ask;
+    ask.name = QString::fromStdString(m_offer->signer);
+    ask.verified = m_offer->sure();
+    ask.microphone = true;
+
+    m_hears = new DeskConsent(ask, m_opt.answerSeconds);
+
+    const auto onFinished = [this, dialog = m_hears.data()](bool allowed)
+    {
+        dialog->deleteLater();
+        m_hears = nullptr;
+
+        if (m_session)
+        {
+            m_session->answerMicrophone(allowed);
+        }
+    };
+
+    connect(m_hears, &DeskConsent::finished, this, onFinished);
+    m_hears->show();
+    m_hears->window()->requestActivate();
 }
 
 void DeskController::runSession()
 {
-    m_held = m_controlled = false;
+    m_held = false;
+    m_doing = {};
 
-    const desk::HostSession::Options options = desk_helper::OfferedSession::options(*m_offer);
+    desk::HostSession::Options options = desk_helper::OfferedSession::options(*m_offer);
+    options.sound = m_opt.sound;
+
     desk::HostSession::Events events;
 
     events.live = [this, turn = m_turn]
@@ -502,13 +606,14 @@ void DeskController::runSession()
     {
         auto when = [this, on]
         {
-            m_controlled = on;
-            m_banners->say(shownText());
-            m_from->controls(id(), on);
+            m_doing.controls = on;
+            onDoing();
         };
 
         later(turn, std::move(when));
     };
+
+    addSoundEvents(&events);
 
     events.held = [this, turn = m_turn](desk::LocalInput s)
     {
@@ -675,6 +780,7 @@ void DeskController::endAll()
 void DeskController::reset()
 {
     ++m_turn;
+    askMicrophone(false);
     m_session.reset(); // both let go of the keyboard and mouse before they are gone
     m_macro.reset();
 

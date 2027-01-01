@@ -5,6 +5,7 @@
 // | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "InputCount.h"
 #include "TurnHost.h"
 #include "updraft/desk/Desktop.h"
 
@@ -49,7 +50,8 @@ public:
 
     bool taken() const { return m_taken; }
 
-    int seconds() const; // how long in all
+    int seconds() const;      // how long in all
+    InputCount count() const; // of what reached the desktop
 
     // On the link's thread.
     void take(bool on);
@@ -75,7 +77,8 @@ private:
     std::set<std::uint16_t> m_down;        // which keys are held, for attends()
     LocalInput m_holds = LocalInput::Free; // the session's thread, as the next
     bool m_holding = false;
-    mutable std::mutex m_lock; // the next two
+    mutable std::mutex m_lock; // the rest
+    InputCount m_count;
     Clock::time_point m_since{};
     std::chrono::milliseconds m_before{ 0 }; // earlier turns
 };

@@ -16,6 +16,8 @@ desk::HostSession::Options OfferedSession::options(const client::DeskOffer& offe
     options.viewerKey = grant.viewerKey;
     options.scope = offer.control() ? desk::Scope::Control : desk::Scope::View;
     options.whyNotControl = offer.whyNotControl;
+    options.whyNotSound = offer.whyNotSound;
+    options.whyNotMicrophone = offer.whyNotMicrophone;
     options.macros = offer.macros;
     options.maxFps = offer.fps;
     options.hold = offer.hold;
@@ -42,6 +44,13 @@ void OfferedSession::start(desk::HostSession* session, const fleet::DesktopGrant
     session->start(std::move(me), std::make_unique<desk_net::RelayLink>(std::move(options)));
 }
 
+void OfferedSession::note(client::DeskClient::Doing* doing, desk::SoundLine line, bool on)
+{
+    bool* const what[] = { &doing->hears, &doing->listens, &doing->speaks };
+
+    *what[std::size_t(line)] = on;
+}
+
 Json OfferedSession::summary(const desk::HostSession::Summary& s)
 {
     return Json()
@@ -50,7 +59,10 @@ Json OfferedSession::summary(const desk::HostSession::Summary& s)
         .set("keys", s.keys)
         .set("clicks", s.clicks)
         .set("characters", s.characters)
-        .set("controlled", s.controlled);
+        .set("controlled", s.controlled)
+        .set("heard", s.sound[std::size_t(desk::SoundLine::Machine)])
+        .set("listened", s.sound[std::size_t(desk::SoundLine::Room)])
+        .set("spoke", s.sound[std::size_t(desk::SoundLine::Voice)]);
 }
 
 } // namespace updraft::desk_helper

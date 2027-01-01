@@ -13,9 +13,13 @@
 #include "updraft/session_ui/DeskPane.h"
 #include "updraft/session_ui/Export.h"
 #include "updraft/session_ui/SessionDesk.h"
+#include "updraft/session_ui/SoundLineModel.h"
 
 #include <QTimer>
 
+#include <array>
+#include <functional>
+#include <memory>
 #include <mutex>
 #include <optional>
 
@@ -40,6 +44,9 @@ class UPDRAFT_SESSION_UI_EXPORT DesktopDesk : public SessionDesk
     Q_PROPERTY(bool attends READ attends NOTIFY changed FINAL)                // Ctrl+Alt+Del can be pressed there
     Q_PROPERTY(QString holdAct READ holdAct NOTIFY changed FINAL) // a button's; "" = there is nothing to say yet
     Q_PROPERTY(QString whyNotHold READ whyNotHold NOTIFY changed FINAL)
+    Q_PROPERTY(updraft::fleet_ui::SoundLineModel* machineSound READ machineSound CONSTANT FINAL)
+    Q_PROPERTY(updraft::fleet_ui::SoundLineModel* roomSound READ roomSound CONSTANT FINAL)
+    Q_PROPERTY(updraft::fleet_ui::SoundLineModel* voice READ voice CONSTANT FINAL)
     Q_PROPERTY(bool watched READ watched WRITE setWatched FINAL) // the window is there to be seen
     Q_PROPERTY(bool recording READ recording NOTIFY changed FINAL)
     Q_PROPERTY(bool playing READ playing NOTIFY changed FINAL)
@@ -57,6 +64,18 @@ public:
     DeskPane* pane() { return &m_pane; }
 
     MacroForm* macro() { return &m_macro; }
+
+    SoundLineModel* machineSound() { return &m_machineSound; }
+
+    SoundLineModel* roomSound() { return &m_roomSound; }
+
+    SoundLineModel* voice() { return &m_voice; }
+
+    // Tests: devices that are made up, instead of this computer's.
+    void setSoundDevices(std::function<std::shared_ptr<sound::SoundDevices>()> devices)
+    {
+        m_soundDevices = std::move(devices);
+    }
 
     QString code() const { return m_code; }
 
@@ -134,6 +153,11 @@ private:
     void onMacro(const desk::Messages::MacroState& m);
     void showLive(bool live);
     void showStats();
+    void connectSound();
+    void attachSound(desk::ViewerSound* sound);
+
+    std::array<SoundLineModel*, desk::kSoundLines> soundLines() { return { &m_machineSound, &m_roomSound, &m_voice }; }
+
     void input(const desk::InputEvent& e);
     void startRecording();
     void stopRecording();
@@ -142,6 +166,11 @@ private:
 
     DeskPane m_pane;
     MacroForm m_macro;
+    SoundLineModel m_machineSound;
+    SoundLineModel m_roomSound;
+    SoundLineModel m_voice;
+    QTimer m_meter; // how loud it is, while there is sound
+    std::function<std::shared_ptr<sound::SoundDevices>()> m_soundDevices;
     QTimer m_tick;
     QString m_code;
     QString m_stats;

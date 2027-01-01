@@ -321,6 +321,16 @@ const std::vector<SettingsSchema::Entry>& SettingsSchema::entries()
             T::Flag
         },
         {
+            "desktop.sound",
+            everyday,
+            T::Flag
+        },
+        {
+            "desktop.microphone",
+            P,
+            T::Flag
+        }, // it hears the room, not the computer: a person signs that
+        {
             "desktop.ask",
             everyday,
             T::Flag

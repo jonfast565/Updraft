@@ -75,6 +75,12 @@ Rig::Rig(const std::string& desktopSettings, bool relay, bool system, bool vouch
 
     ui::DeskController::Options otherOptions;
     otherOptions.helloMs = 200;
+
+    otherOptions.sound = [this]
+    {
+        return soundThere;
+    };
+
     otherOptions.lookAgainMs = 100;
 
     otherOptions.serverLookup = [system](std::intptr_t h)
@@ -114,6 +120,13 @@ Rig::Rig(const std::string& desktopSettings, bool relay, bool system, bool vouch
         fleet::CommandAction::Desktop, url, QString::fromStdString(dir.filePath("console.ini")),
         QString::fromStdString(agent->engine().machineId()), QStringLiteral("Studio Mac"));
     c->open();
+
+    const auto devicesHere = [this]
+    {
+        return soundHere;
+    };
+
+    desk()->setSoundDevices(devicesHere);
 
     // a report every now and then, as the agent's own timer would
     const auto onTimeout = [this]

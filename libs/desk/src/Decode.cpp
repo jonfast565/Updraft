@@ -3,8 +3,10 @@
 #include "Encode.h"
 #include "Kind.h"
 #include "Reader.h"
+#include "sound/DeviceNames.h"
 #include "updraft/desk/Codecs.h"
 #include "updraft/desk/Wire.h"
+#include "updraft/sound/SoundPacker.h"
 
 #include <cmath>
 
@@ -203,6 +205,68 @@ Decode::M::MacroState Decode::macroState(Reader& r)
     return state;
 }
 
+SoundLine Decode::line(Reader& r)
+{
+    return SoundLine(r.u8(kSoundLines - 1));
+}
+
+Decode::M::SoundWish Decode::soundWish(Reader& r)
+{
+    M::SoundWish wish;
+    wish.line = line(r);
+    wish.on = r.flag();
+    wish.device = r.text(DeviceNames::kId);
+
+    return wish;
+}
+
+Decode::M::SoundOffer Decode::soundOffer(Reader& r)
+{
+    M::SoundOffer offer;
+
+    for (std::string& why : offer.whyNot)
+    {
+        why = r.text(40);
+    }
+
+    for (auto* list : { &offer.speakers, &offer.microphones })
+    {
+        for (int n = r.u8(int(DeviceNames::kMost)); n > 0; --n)
+        {
+            sound::SoundDevice device;
+            device.id = r.text(DeviceNames::kId);
+            device.name = r.text(DeviceNames::kLongest);
+            device.primary = r.flag();
+
+            list->push_back(std::move(device));
+        }
+    }
+
+    offer.there = true;
+    return offer;
+}
+
+Decode::M::SoundState Decode::soundState(Reader& r)
+{
+    M::SoundState state;
+    state.line = line(r);
+    state.step = SoundStep(r.u8(int(SoundStep::On)));
+    state.why = r.text(40);
+
+    return state;
+}
+
+Decode::M::Sound Decode::sound(Reader& r)
+{
+    M::Sound sound;
+    sound.line = line(r);
+    sound.number = r.num<std::uint32_t>();
+    sound.data = r.rest();
+
+    r.check(!sound.data.empty() && sound.data.size() <= sound::SoundPacker::kLargest);
+    return sound;
+}
+
 std::optional<Wire::Any> Decode::fromViewer(int kind, Reader& r)
 {
     switch (kind)
@@ -249,6 +313,10 @@ std::optional<Wire::Any> Decode::fromViewer(int kind, Reader& r)
         {
             r.flag()
         };
+    case kSoundWish:
+        return soundWish(r);
+    case kSound:
+        return sound(r); // from either
     default:
         return std::nullopt;
     }
@@ -293,6 +361,10 @@ std::optional<Wire::Any> Decode::fromMachine(int kind, Reader& r)
         {
             r.flag()
         };
+    case kSoundOffer:
+        return soundOffer(r);
+    case kSoundState:
+        return soundState(r);
     default:
         return std::nullopt;
     }

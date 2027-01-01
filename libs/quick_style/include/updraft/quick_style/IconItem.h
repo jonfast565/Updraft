@@ -2,7 +2,7 @@
 // | File:        IconItem.h                                                                          |
 // | Description: A line icon in a colour.                                                            |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/quick_style/Export.h"
@@ -71,7 +71,11 @@ public:
         Stop = int(G::Stop),
         Resume = int(G::Resume),
         Camera = int(G::Camera),
-        Picture = int(G::Picture)
+        Picture = int(G::Picture),
+        Speaker = int(G::Speaker),
+        SpeakerOff = int(G::SpeakerOff),
+        Microphone = int(G::Microphone),
+        MicrophoneOff = int(G::MicrophoneOff)
     };
     Q_ENUM(Name)
     explicit IconItem(QQuickItem* parent = nullptr);

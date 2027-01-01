@@ -220,6 +220,60 @@ public:
         }
     }
 
+    // What the viewer may hear is the owner's to say, and of "only see" nothing is left.
+    void soundIsNarrowedAndWrittenDown()
+    {
+        DesktopConfig both;
+        both.enabled = both.sound = both.microphone = true;
+
+        for (const bool onlySeeing : { false, true })
+        {
+            DeskBrokerRig rig(both);
+
+            rig.hello();
+            UPDRAFT_COMPARE(rig.broker->start(rig.session()), std::string());
+
+            const Json offer = rig.hello()["offer"];
+
+            REQUIRE((offer["sound"].asBool(false) && offer["microphone"].asBool(false)));
+            REQUIRE(!rig.call("deskAnswer", Json().set("allow", true).set("control", !onlySeeing)).failed());
+            REQUIRE(!rig.call("deskSign", Json().set("key", base::Crypto::toBase64(std::string(32, 'h')))).failed());
+            REQUIRE(!rig.call("deskStarted", Json::Object()).failed());
+
+            for (const char* const what : { "hears", "listens", "speaks" })
+            {
+                REQUIRE(rig.call("deskNow", Json().set(what, true)).failed() == onlySeeing);
+            }
+
+            rig.call("deskEnded", Json().set("reason", "done").set("heard", 61).set("listened", 1).set("spoke", 5));
+
+            const std::string all = rig.all();
+
+            REQUIRE_MESSAGE((all.find(": listens to the microphone") == std::string::npos) == onlySeeing, all);
+            REQUIRE_MESSAGE(all.find("heard its sound for 61 seconds, listened to its microphone for 1 second, spoke "
+                                     "for 5 seconds") != std::string::npos,
+                            all);
+        }
+
+        DeskBrokerRig off; // neither switch is on
+
+        off.hello();
+        UPDRAFT_COMPARE(off.broker->start(off.session()), std::string());
+
+        const Json offer = off.hello()["offer"];
+
+        REQUIRE((!offer["sound"].asBool(true) && !offer["microphone"].asBool(true)));
+
+        both.unattended = true;
+
+        DeskBrokerRig nobody(both);
+
+        nobody.unattended("no-user");
+        REQUIRE(!nobody.helper("deskNow", Json().set("hears", true)).failed());
+        REQUIRE(nobody.hello()["sharing"]["hears"].asBool(false));
+        REQUIRE(nobody.helper("deskNow", Json().set("listens", true)).failed()); // there is nobody to ask
+    }
+
     void noAnswerRefusalAndExpiry()
     {
         {
@@ -628,6 +682,7 @@ UPDRAFT_CASE(TstDeskBroker, opensTheAppWhenItIsNotRunning)
 UPDRAFT_CASE(TstDeskBroker, trayAppMustBeThereAndAble)
 UPDRAFT_CASE(TstDeskBroker, aSessionFromOfferToEnd)
 UPDRAFT_CASE(TstDeskBroker, controlIsNarrowedAndWrittenDown)
+UPDRAFT_CASE(TstDeskBroker, soundIsNarrowedAndWrittenDown)
 UPDRAFT_CASE(TstDeskBroker, noAnswerRefusalAndExpiry)
 UPDRAFT_CASE(TstDeskBroker, aSessionNobodyHasIsOver)
 UPDRAFT_CASE(TstDeskBroker, macroHistoryNeverHoldsItsText)

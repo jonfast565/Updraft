@@ -435,6 +435,8 @@ Json DeskBroker::offerJson() const
         .set("macros", m_opt.config.macros)
         .set("control", offer.control)
         .set("why_not_control", offer.whyNotControl)
+        .set("sound", m_opt.config.sound)
+        .set("microphone", m_opt.config.microphone && !offer.helper())
         .set("hold", m_opt.config.holdInput);
 }
 
@@ -446,6 +448,8 @@ Json DeskBroker::sharingJson() const
     return Json()
         .set("who", offer.who())
         .set("control", offer.controls)
+        .set("hears", offer.sound.hears)
+        .set("speaks", offer.sound.speaks)
         .set("live", offer.started)
         .set("code", offer.code)
         .set("hold", m_opt.config.holdInput);
@@ -574,10 +578,15 @@ Reply DeskBroker::answer(const Json& p)
         return Reply::fail("the request has expired");
     }
 
-    if (m_offer->control && !p["control"].asBool(true))
+    if (!p["control"].asBool(true)) // the person there said so
     {
-        m_offer->control = false;
-        m_offer->whyNotControl = "only-see"; // the person there said so
+        m_offer->onlySeeing = true;
+
+        if (m_offer->control)
+        {
+            m_offer->control = false;
+            m_offer->whyNotControl = "only-see";
+        }
     }
 
     m_offer->stage = Stage::Allowed;
@@ -648,9 +657,29 @@ Reply DeskBroker::now(const Json& p)
 {
     const bool controls = p["controls"].asBool(false);
 
-    if (!current(p) || !m_offer->started || (controls && !m_offer->control))
+    const Offer::Sound sound
+    {
+        p["hears"].asBool(false),
+        p["listens"].asBool(false),
+        p["speaks"].asBool(false)
+    };
+
+    if (!current(p) || !m_offer->started || (controls && !m_offer->control) || !maySound(sound))
     {
         return Reply::fail("refused");
+    }
+
+    // The microphone is the one that whoever was there may want to know of later; the rest is in the summary.
+    if (m_offer->sound.listens != sound.listens)
+    {
+        m_host.log("info",
+                   "desktop: " + m_offer->who() +
+                       (sound.listens ? ": listens to the microphone" : ": stopped listening to the microphone"));
+    }
+
+    if (std::exchange(m_offer->sound, sound) != sound)
+    {
+        m_host.changed();
     }
 
     if (std::exchange(m_offer->controls, controls) != controls)
@@ -660,6 +689,15 @@ Reply DeskBroker::now(const Json& p)
     }
 
     return Reply::ok();
+}
+
+bool DeskBroker::maySound(const Offer::Sound& sound) const
+{
+    const Offer& offer = *m_offer;
+    const bool any = sound.hears || sound.speaks;
+
+    return (!any || (m_opt.config.sound && !offer.onlySeeing)) &&
+           (!sound.listens || (m_opt.config.microphone && !offer.helper() && !offer.onlySeeing));
 }
 
 // The End button of the banner, when a helper has the session.
@@ -727,7 +765,8 @@ Reply DeskBroker::ended(const Json& p)
 
     detail += fleet::DeskEnding::Counts
     {
-        count(p, "seconds"), count(p, "characters"), count(p, "keys"), count(p, "clicks"), count(p, "controlled")
+        count(p, "seconds"), count(p, "characters"), count(p, "keys"), count(p, "clicks"), count(p, "controlled"),
+        count(p, "heard"), count(p, "listened"), count(p, "spoke")
     }
                   .text();
     finish(one.outcome, one.code(), detail);

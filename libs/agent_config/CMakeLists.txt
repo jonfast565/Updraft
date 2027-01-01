@@ -1,6 +1,6 @@
 updraft_add_library(agent_config
   SOURCES include/updraft/agent_config/AgentConfig.h include/updraft/agent_config/ProductConfig.h
-          src/AgentConfig.cpp src/ConfigReader.cpp src/Value.cpp
+          src/AgentConfig.cpp src/ConfigReader.cpp src/Value.cpp src/DesktopConfig.cpp
  src/ProxySpec.cpp src/NetbootConfig.cpp src/NetbootReader.cpp src/WindowsSource.cpp include/updraft/agent_config/NetbootConfig.h include/updraft/agent_config/WindowsSource.h include/updraft/agent_config/ProxySpec.h
 
 

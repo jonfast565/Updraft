@@ -3,7 +3,9 @@
 #include "ControlTurn.h"
 #include "PictureSender.h"
 #include "PointerFeed.h"
+#include "ScreenWatch.h"
 #include "SessionMacro.h"
+#include "sound/HostSound.h"
 #include "updraft/desk/Codecs.h"
 #include "updraft/desk/PointerPack.h"
 #include "updraft/fleet/SessionProof.h"
@@ -26,7 +28,7 @@ constexpr std::size_t kMaxQueued =
 }
 
 // The session as its pictures and its input know it.
-class HostSession::Showing final : public PictureHost, public TurnHost
+class HostSession::Showing final : public PictureHost, public TurnHost, public SoundHost
 {
 public:
     explicit Showing(HostSession& session)
@@ -36,6 +38,29 @@ public:
     bool live() const override { return m_session.m_state == State::Live; }
 
     bool linkFull() const override { return m_session.linkFull(); }
+
+    std::size_t piece() const override { return m_session.piece(); }
+
+    bool waitForRoom() override { return m_session.waitForRoom(); }
+
+    // What a moment of everything takes, at most: behind more than that it would come too late.
+    bool soundFits() const override { return m_session.m_link->queued() <= 5 * M::kSoundChunk; }
+
+    void asksMicrophone(bool asking) override
+    {
+        if (m_session.m_events.microphone)
+        {
+            m_session.m_events.microphone(asking);
+        }
+    }
+
+    void sounds(SoundLine line, bool on) override
+    {
+        if (m_session.m_events.sounds)
+        {
+            m_session.m_events.sounds(line, on);
+        }
+    }
 
     bool usable() override { return m_session.usable(); }
 
@@ -57,8 +82,6 @@ public:
 
         m_session.m_pointer->steered(x, y);
     }
-
-    void done(const InputEvent& e) override { m_session.count(e); }
 
     void held(LocalInput state) override
     {
@@ -113,7 +136,64 @@ HostSession::HostSession(Desktop& desktop, Options options, Events events)
             m_opt.hold,
             m_opt.attention
         });
+    m_screen = std::make_unique<ScreenWatch>(m_desktop, m_opt.unattended);
     makeMacro();
+    makeSound();
+}
+
+// A microphone needs somebody there who says yes.
+void HostSession::makeSound()
+{
+    const bool nobody = m_opt.unattended || !m_events.microphone;
+
+    m_sound = std::make_unique<HostSound>(
+        *m_showing,
+        HostSound::Options
+        {
+            m_opt.whyNotSound,
+            m_opt.whyNotMicrophone.empty() && nobody ? "unattended" : m_opt.whyNotMicrophone,
+            m_opt.sound
+        });
+}
+
+std::size_t HostSession::piece() const
+{
+    return m_sound->any() ? M::kSoundChunk : M::kChunk;
+}
+
+// Without sound a picture goes out whole. With it, its pieces wait for each other, so that sound gets in between.
+bool HostSession::waitForRoom()
+{
+    const auto since = Clock::now();
+    while (m_sound->any() && linkFull())
+    {
+        {
+            std::unique_lock lock(m_lock);
+
+            const auto over = [this]
+            {
+                return !m_reason.empty();
+            };
+
+            if (m_wake.wait_for(lock, milliseconds(3), over))
+            {
+                return false;
+            }
+        }
+
+        if (!tick(Clock::now()))
+        {
+            return false;
+        }
+
+        if (Clock::now() - since > m_opt.quietEnd)
+        {
+            end("timeout");
+            return false;
+        }
+    }
+
+    return true;
 }
 
 void HostSession::makeMacro()
@@ -257,7 +337,8 @@ bool HostSession::prepare()
         }
 
         m_state = State::Waiting;
-        m_began = m_knownAt = Clock::now();
+        m_began = Clock::now();
+        m_screen->begin(m_began);
     }
 
     Link::Events events;
@@ -367,7 +448,11 @@ bool HostSession::tick(Clock::time_point now)
     {
         end("timeout");
     }
-    else if (stillThere(m_desktop.sessionState(), letGo, now))
+    else if (const std::string over = m_screen->look(letGo, now); !over.empty())
+    {
+        end(over);
+    }
+    else
     {
         bool there = false;
 
@@ -385,51 +470,6 @@ bool HostSession::tick(Clock::time_point now)
     return m_reason.empty();
 }
 
-bool HostSession::stillThere(SessionState s, bool letGo, Clock::time_point now)
-{
-    if (m_opt.unattended)
-    {
-        // unknown for a moment while somebody signs in or out
-        if (letGo)
-        {
-            m_desktop.releaseAll();
-        }
-
-        if (s != SessionState::Unknown)
-        {
-            m_knownAt = now;
-        }
-
-        if (now - m_knownAt < std::chrono::seconds(5))
-        {
-            return true;
-        }
-
-        end("session-moved");
-        return false;
-    }
-
-    const bool back = s == SessionState::Active && std::exchange(m_owesRelease, false);
-
-    if (s == SessionState::Secure)
-    {
-        m_owesRelease = true; // the system's own prompt: what was held is released behind it
-    }
-
-    if (letGo || back || s == SessionState::Secure)
-    {
-        m_desktop.releaseAll();
-    }
-
-    if (s == SessionState::Active || s == SessionState::Secure)
-    {
-        return true;
-    }
-
-    end("locked");
-    return false;
-}
-
 void HostSession::finish()
 {
     m_desktop.holdLocal(false); // first of all
@@ -442,6 +482,7 @@ void HostSession::finish()
     }
 
     m_desktop.releaseAll();
+    m_sound->stop();
     m_desktop.onEnded({});
 
     Summary summary;
@@ -461,6 +502,15 @@ void HostSession::finish()
 
         m_summary.frames = m_pictures->sent();
         m_summary.controlled = m_turn->seconds();
+        m_summary.characters += m_turn->count().characters;
+        m_summary.keys += m_turn->count().keys;
+        m_summary.clicks += m_turn->count().clicks;
+
+        for (int i = 0; i < kSoundLines; ++i)
+        {
+            m_summary.sound[std::size_t(i)] = m_sound->seconds(SoundLine(i));
+        }
+
         summary = m_summary;
         m_pictures->drop();
     }
@@ -586,33 +636,8 @@ void HostSession::on(const M::Ready& m)
     {
         m_events.live();
     }
-}
 
-void HostSession::count(const InputEvent& e)
-{
-    const std::lock_guard lock(m_lock);
-
-    if (e.kind == InputEvent::Kind::Key && e.down)
-    {
-        ++m_summary.keys;
-    }
-
-    if (e.kind == InputEvent::Kind::Button && e.down)
-    {
-        ++m_summary.clicks;
-    }
-
-    if (e.kind != InputEvent::Kind::Text)
-    {
-        return;
-    }
-
-    const auto matches = [](char c)
-    {
-        return (c & 0xC0) != 0x80;
-    };
-
-    m_summary.characters += int(std::count_if(e.text.begin(), e.text.end(), matches));
+    m_sound->begin();
 }
 
 void HostSession::on(const InputEvent& e)
@@ -624,6 +649,31 @@ void HostSession::on(const M::Control& m)
 {
     m_turn->take(m.on);
     m_wake.notify_all();
+}
+
+void HostSession::on(const M::SoundWish& m)
+{
+    m_sound->wish(m);
+}
+
+void HostSession::on(const M::Sound& m)
+{
+    if (m.line != SoundLine::Voice)
+    {
+        return end("protocol"); // the others are the machine's
+    }
+
+    m_sound->play(m);
+}
+
+void HostSession::answerMicrophone(bool yes)
+{
+    m_sound->answerMicrophone(yes);
+}
+
+void HostSession::endMicrophone()
+{
+    m_sound->endMicrophone();
 }
 
 void HostSession::on(const M::Hold& m)

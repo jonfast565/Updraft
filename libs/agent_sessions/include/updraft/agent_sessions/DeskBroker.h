@@ -133,6 +133,18 @@ private:
         bool control = false;
         std::string whyNotControl;
         bool controls = false;
+        bool onlySeeing = false; // all that the person there allowed
+
+        // Which of it is on now.
+        struct Sound
+        {
+            bool hears = false;
+            bool listens = false; // to the microphone
+            bool speaks = false;
+            bool operator==(const Sound&) const = default;
+        };
+
+        Sound sound;
         std::string pass; // the helper's; empty: the tray app does it
         std::string code; // for the banner
                           // shut: locked, or nobody signed in
@@ -182,6 +194,7 @@ private:
     ipc::Reply answer(const base::Json& p);
     ipc::Reply sign(const base::Json& p);
     ipc::Reply started(const base::Json& p);
+    bool maySound(const Offer::Sound& sound) const;
     ipc::Reply now(const base::Json& p);
     ipc::Reply end(const base::Json& p);
     ipc::Reply attention(const base::Json& p);

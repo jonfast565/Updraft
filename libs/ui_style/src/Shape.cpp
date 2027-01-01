@@ -272,6 +272,36 @@ Shape Shape::shapeFor(Glyph g)
         poly(path, { { 4, 17 }, { 9, 11.5 }, { 13, 15.5 }, { 15.5, 13 }, { 20, 17 } });
         dot(shape.fill, 15.5, 9, 1.4);
         break;
+    case Glyph::Speaker:
+    case Glyph::SpeakerOff:
+        poly(path, { { 3.5, 9.5 }, { 7, 9.5 }, { 11.5, 5.5 }, { 11.5, 18.5 }, { 7, 14.5 }, { 3.5, 14.5 } }, true);
+
+        if (g == Glyph::SpeakerOff)
+        {
+            poly(path, { { 15, 9.5 }, { 20, 14.5 } });
+            poly(path, { { 20, 9.5 }, { 15, 14.5 } });
+            break;
+        }
+
+        path.moveTo(14.5, 9);
+        path.cubicTo(16.2, 10.6, 16.2, 13.4, 14.5, 15);
+        path.moveTo(17, 6.5);
+        path.cubicTo(20.6, 9.4, 20.6, 14.6, 17, 17.5);
+        break;
+    case Glyph::Microphone:
+    case Glyph::MicrophoneOff:
+        path.addRoundedRect(QRectF(9, 3.5, 6, 10.5), 3, 3);
+        path.moveTo(5.5, 11.5);
+        path.cubicTo(5.5, 19.5, 18.5, 19.5, 18.5, 11.5);
+        poly(path, { { 12, 17.5 }, { 12, 20.5 } });
+        poly(path, { { 8.5, 20.5 }, { 15.5, 20.5 } });
+
+        if (g == Glyph::MicrophoneOff)
+        {
+            poly(path, { { 4, 4 }, { 20, 20 } });
+        }
+
+        break;
     case Glyph::Search:
         circle(path, 10.5, 10.5, 6);
         poly(path, { { 15, 15 }, { 20, 20 } });

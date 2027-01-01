@@ -96,6 +96,8 @@ An install or rollback that somebody asks for never waits for the window, a paus
 | Setting | Default | |
 |---|---|---|
 | `desktop.enabled`, `desktop.control`, `desktop.macros` | off | [screen sharing](desktop.md): see, control, play macros |
+| `desktop.sound` | off | [sound](desktop.md#sound): hear what the machine plays, and speak from its speakers |
+| `desktop.microphone` **P** | off | listen to its microphone. The person there is asked every time, whatever `desktop.ask` says |
 | `desktop.ask` | on | the person there has to allow it |
 | `desktop.hold_input` | on | their mouse and keyboard wait meanwhile |
 | `desktop.unattended` **P** | off | also with nobody there, and at the sign-in screen |

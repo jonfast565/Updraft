@@ -63,6 +63,23 @@ struct Encode
 
     std::string operator()(const M::Controlled& m) const { return Writer(kControlled).u8(m.on).take(); }
 
+    std::string operator()(const M::SoundWish& m) const
+    {
+        return Writer(kSoundWish).u8(std::uint8_t(m.line)).u8(m.on).text(m.device).take();
+    }
+
+    std::string operator()(const M::SoundOffer& m) const;
+
+    std::string operator()(const M::SoundState& m) const
+    {
+        return Writer(kSoundState).u8(std::uint8_t(m.line)).u8(std::uint8_t(m.step)).text(m.why).take();
+    }
+
+    std::string operator()(const M::Sound& m) const
+    {
+        return Writer(kSound).u8(std::uint8_t(m.line)).u32(m.number).raw(m.data).take();
+    }
+
     std::string operator()(const M::PointerLook& m) const;
 
     std::string operator()(const M::PointerAt& m) const

@@ -15,6 +15,7 @@
 #include "updraft/agent/AgentService.h"
 #include "updraft/desk/TestDesktop.h"
 #include "updraft/session_ui/DesktopDesk.h"
+#include "updraft/sound/TestSoundDevices.h"
 #include "updraft/ui/DeskController.h"
 
 #include <QTimer>
@@ -30,6 +31,9 @@ public:
     QSettings traySettings{ QString::fromStdString(dir.filePath("tray.ini")), QSettings::IniFormat };
     DeskQuickSink sink;
     notify::Notifier notifier{ &sink, &traySettings };
+    // made up, both: nothing of this computer is heard
+    std::shared_ptr<sound::TestSoundDevices> soundThere = std::make_shared<sound::TestSoundDevices>();
+    std::shared_ptr<sound::TestSoundDevices> soundHere = std::make_shared<sound::TestSoundDevices>();
     std::unique_ptr<FleetServer> server;
     std::unique_ptr<test::TestNetwork> net;
     std::unique_ptr<agent::AgentService> agent;

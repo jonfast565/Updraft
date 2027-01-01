@@ -25,8 +25,10 @@ struct UPDRAFT_CLIENT_EXPORT DeskOffer
     fleet::Command command;
     DeskTrust trust = DeskTrust::OwnAccount;
     bool ask = true;
-    bool macros = false;       // macros may be played inside a session while it has control
-    std::string whyNotControl; // why control can't be taken, as the viewer is told; "" = it can
+    bool macros = false;                      // macros may be played inside a session while it has control
+    std::string whyNotControl;                // why control can't be taken, as the viewer is told; "" = it can
+    std::string whyNotSound = "sound-off";    // likewise: what the machine plays, and the viewer's voice
+    std::string whyNotMicrophone = "mic-off"; // likewise; "" = the person is asked each time
     int minutes = 1;
     int fps = 60;
     bool hold = false; // the person's own mouse and keyboard do nothing while somebody controls the screen
@@ -39,6 +41,11 @@ struct UPDRAFT_CLIENT_EXPORT DeskOffer
     } // else any program of this user could have made that file, and the name in it
 
     bool macro() const { return command.action == fleet::CommandAction::Macro; }
+
+    bool sound() const { return !macro() && whyNotSound.empty(); }
+
+    // The person allowed only the screen.
+    void narrow() { whyNotControl = whyNotSound = whyNotMicrophone = "only-see"; }
 
     bool control() const
     {

@@ -58,6 +58,21 @@ std::string DeskEnding::Counts::text() const
         out += ", controlled for " + plural(controlled, "second");
     }
 
+    if (heard > 0)
+    {
+        out += ", heard its sound for " + plural(heard, "second");
+    }
+
+    if (listened > 0)
+    {
+        out += ", listened to its microphone for " + plural(listened, "second");
+    }
+
+    if (spoke > 0)
+    {
+        out += ", spoke for " + plural(spoke, "second");
+    }
+
     if (characters > 0)
     {
         out += ", typed " + plural(characters, "character");

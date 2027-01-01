@@ -7,6 +7,7 @@
 #include "Counter.h"
 #include "Rig.h"
 #include "SlowLink.h"
+#include "SoundProbe.h"
 #include "Wanted.h"
 
 #include <algorithm>
@@ -38,6 +39,13 @@ int main(int argc, char** argv)
     rig.host.codecs = { wanted.h264 ? Codec::H264 : Codec::Tiles };
     rig.viewer.codecs = rig.host.codecs;
     rig.viewer.lighter = wanted.lighter;
+
+    std::optional<SoundProbe> probe;
+
+    if (wanted.sound)
+    {
+        probe.emplace(rig);
+    }
 
     if (!rig.startRelay())
     {
@@ -81,6 +89,11 @@ int main(int argc, char** argv)
 
     std::this_thread::sleep_for(std::chrono::milliseconds(1500)); // the first picture is not what is measured
 
+    if (probe && !probe->begin())
+    {
+        return std::fprintf(stderr, "no sound\n"), 1;
+    }
+
     const std::uint64_t down0 = down.bytes;
     const std::uint64_t up0 = up.bytes;
     const std::uint64_t messages0 = up.messages;
@@ -96,7 +109,12 @@ int main(int argc, char** argv)
             rig.v->send(InputEvent::move(0, 0.5 + 0.3 * std::cos(i * 0.02), 0.5 + 0.3 * std::sin(i * 0.02)));
         }
 
-        std::this_thread::sleep_for(std::chrono::milliseconds(8)); // what an ordinary mouse reports
+        if (probe)
+        {
+            probe->step();
+        }
+
+        std::this_thread::sleep_for(std::chrono::milliseconds(probe ? 2 : 8)); // what an ordinary mouse reports
     }
 
     measuring = false;
@@ -122,5 +140,11 @@ int main(int argc, char** argv)
         wanted.h264 ? "H.264" : "tiles", wanted.name.c_str(), wanted.pointer ? " +pointer" : "         ",
         wanted.lighter ? " lighter" : " as is  ", double(latency.size()) / took, at(0.5), at(0.95),
         rate(down.bytes - down0), rate(up.bytes - up0), double(up.messages - messages0) / took);
+
+    if (probe)
+    {
+        probe->print(took);
+    }
+
     return 0;
 }

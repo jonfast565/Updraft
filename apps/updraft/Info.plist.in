@@ -13,5 +13,6 @@
   <key>CFBundleVersion</key><string>${MACOSX_BUNDLE_SHORT_VERSION_STRING}</string>
   <key>LSUIElement</key><true/>   <!-- in the menu bar; a Dock icon only while a window is open (DockIcon) -->
   <key>NSLocalNetworkUsageDescription</key><string>Finds the fleet server of this computer on your network.</string>
+  <key>NSMicrophoneUsageDescription</key><string>Lets somebody who shares this screen listen, each time you allow it.</string>
   <key>NSHighResolutionCapable</key><true/>
 </dict></plist>

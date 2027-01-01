@@ -37,6 +37,37 @@ ViewerSession::ViewerSession(std::unique_ptr<Link> link, Options options, Events
     {
         m_opt.codecs = Codecs::decoders();
     }
+
+    makeSound();
+}
+
+void ViewerSession::makeSound()
+{
+    ViewerSound::Options options;
+    options.devices = m_opt.sound;
+
+    options.send = [this](const Wire::Any& m)
+    {
+        if (m_trusted)
+        {
+            post(m);
+        }
+    };
+
+    options.soundFits = [this]
+    {
+        return m_trusted && m_link->queued() <= 5 * M::kSoundChunk;
+    };
+
+    options.changed = [this]
+    {
+        if (m_events.sound && !m_silent)
+        {
+            m_events.sound();
+        }
+    };
+
+    m_sound = std::make_unique<ViewerSound>(std::move(options));
 }
 
 ViewerSession::~ViewerSession()
@@ -124,6 +155,7 @@ void ViewerSession::run()
         });
     }
 
+    m_sound->stop();
     m_link->close();
 
     if (m_events.ended && !m_silent)

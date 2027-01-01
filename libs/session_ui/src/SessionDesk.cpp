@@ -114,10 +114,10 @@ QString SessionDesk::whenTold() const
 {
     if (!m_core->client()->machine(m_machine).value(u"live").toString().isEmpty())
     {
-        return tr("It has a line to the server open, so it gets the request at once.");
+        return tr("It gets the request at once");
     }
 
-    return tr("It gets the request at its next report.");
+    return tr("It gets the request with its next report");
 }
 
 QString SessionDesk::waitingHint() const

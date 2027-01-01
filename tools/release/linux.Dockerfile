@@ -7,6 +7,7 @@ RUN apt-get update -q && apt-get install -y -q --no-install-recommends \
       libboost-dev libcurl4-openssl-dev libssl-dev libsodium-dev libzstd-dev zlib1g-dev libpng-dev libpcre2-dev libpugixml-dev libutf8proc-dev \
       libidn2-dev libsqlite3-dev libpq-dev libvterm-dev libsecret-1-dev libpam0g-dev libsystemd-dev \
       libdbus-1-dev libpipewire-0.3-dev libei-dev libxkbcommon-dev libx11-dev libxext-dev libxtst-dev libxfixes-dev libxrandr-dev libxdamage-dev libxi-dev \
+      libopus-dev libspeexdsp-dev libminiaudio-dev libpulse0 \
       libavcodec-dev libavutil-dev libswscale-dev \
       fonts-dejavu-core procps openssl qemu-utils dosfstools mtools \
     && rm -rf /var/lib/apt/lists/*

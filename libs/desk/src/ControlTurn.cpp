@@ -14,6 +14,13 @@ void ControlTurn::refuse(const std::string& why)
     m_opt.whyNot = why;
 }
 
+InputCount ControlTurn::count() const
+{
+    const std::lock_guard lock(m_lock);
+
+    return m_count;
+}
+
 int ControlTurn::seconds() const
 {
     const std::lock_guard lock(m_lock);
@@ -108,7 +115,9 @@ void ControlTurn::input(const InputEvent& e)
         });
     }
 
-    m_host.done(e);
+    const std::lock_guard lock(m_lock);
+
+    m_count.note(e);
 }
 
 void ControlTurn::hold(bool viewerThere)

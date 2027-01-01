@@ -91,6 +91,7 @@ base                                        text, versions, JSON, files, process
 | `os_packages`, `vm_hosts` | package managers and hypervisors, a class for each |
 | `boot_net`, `boot_helper` | the boot server's network, and root's part of it |
 | `session`, `terminal`, `manage`, `desk`, `desk_net`, `desk_helper` | live sessions: what they share, and one library for each kind |
+| `sound` | devices, packing and echo, for the [sound of a screen session](desktop.md#sound) |
 | `client` | what the agent's window knows of it |
 | `legacy` | the clients for old systems |
 

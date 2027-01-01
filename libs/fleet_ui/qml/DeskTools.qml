@@ -64,6 +64,21 @@ Item {
             verticalCenter: parent.verticalCenter
         }
         spacing: 8
+        DeskSound {
+            objectName: "machineSound"
+            line: tools.desk.machineSound
+            onPictureWanted: tools.pictureWanted()
+        }
+        DeskSound {
+            objectName: "roomSound"
+            line: tools.desk.roomSound
+            onPictureWanted: tools.pictureWanted()
+        }
+        DeskSound {
+            objectName: "voice"
+            line: tools.desk.voice
+            onPictureWanted: tools.pictureWanted()
+        }
         UButton {
             objectName: "macrosTool"
             text: tools.macros ? qsTr("Hide macros") : qsTr("Macros")

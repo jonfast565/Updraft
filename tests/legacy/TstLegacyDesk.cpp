@@ -259,6 +259,14 @@ public:
             const auto welcome = std::get<M::Welcome>(bench.said.front());
 
             UPDRAFT_COMPARE(welcome.displays.at(0).width, 200);
+            REQUIRE(bench.count<M::SoundOffer>() == 1); // at once, so that the console switches its buttons off
+            bench.say(M::SoundWish
+            {
+                desk::SoundLine::Room,
+                true,
+                {}
+            });
+            REQUIRE((bench.count<M::SoundState>() == 1 && !bench.s->over()));
             UPDRAFT_COMPARE(welcome.backend, std::string("pretend"));
             REQUIRE((!welcome.macros && welcome.scope == desk::Scope::View));
 

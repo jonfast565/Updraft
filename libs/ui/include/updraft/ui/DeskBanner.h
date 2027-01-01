@@ -3,7 +3,7 @@
 // | Description: The strip that says, for as long as it is true, that someone sees or controls this  |
 // |              screen or that a macro plays.                                                       |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/ui/Export.h"
@@ -30,13 +30,15 @@ class UPDRAFT_UI_EXPORT DeskBanner : public Notice
     Q_PROPERTY(QString code READ code NOTIFY changed FINAL)
     Q_PROPERTY(QString clock READ clock NOTIFY changed FINAL)
     Q_PROPERTY(bool paused READ paused NOTIFY changed FINAL)
-    Q_PROPERTY(int room READ room NOTIFY changed FINAL) // the widest its text may be on this screen
+    Q_PROPERTY(bool microphone READ microphone NOTIFY changed FINAL) // they listen to it
+    Q_PROPERTY(int room READ room NOTIFY changed FINAL)              // the widest its text may be on this screen
 public:
     explicit DeskBanner(QScreen* screen); // where it stays; null = the main screen
     void say(const QString& text);        // who, and what they can do
     void setCode(const QString& code);    // the six digits the other screen shows too
     void setLive(bool live);              // the clock runs from here
     void setPaused(bool paused);          // a macro let go because the person moved the mouse: Continue or End
+    void setMicrophone(bool on);          // with a button that turns it off
     void present();                       // shows it at the top of its screen, and keeps it there
     void dismiss();                       // what it spoke of is over
 
@@ -50,6 +52,8 @@ public:
 
     bool paused() const { return m_paused; }
 
+    bool microphone() const { return m_microphone; }
+
     int room() const;
     Q_INVOKABLE void grab(); // the mouse took hold of it, and moves it: off what it covers, not off the screen
     Q_INVOKABLE void drag();
@@ -58,6 +62,7 @@ signals:
     void changed();
     void endRequested();
     void continueRequested();
+    void microphoneOffRequested();
 
 private:
     void place();
@@ -65,6 +70,7 @@ private:
     QString m_text;
     QString m_code;
     bool m_paused = false;
+    bool m_microphone = false;
     bool m_moved = false;
     QTimer m_timer;
     QElapsedTimer m_since;

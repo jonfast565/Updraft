@@ -23,7 +23,8 @@ public:
                              Messages::Ping, Messages::PlayMacro, Messages::StopMacro, Messages::Welcome,
                              Messages::Video, Messages::Pong, Messages::Notice, Messages::MacroState, Messages::Bye,
                              Messages::Moves, Messages::Pace, Messages::PointerLook, Messages::PointerAt,
-                             Messages::Hold, Messages::Held, Messages::Control, Messages::Controlled>;
+                             Messages::Hold, Messages::Held, Messages::Control, Messages::Controlled,
+                             Messages::SoundWish, Messages::SoundOffer, Messages::SoundState, Messages::Sound>;
     static std::string encode(const Any& m);
     static std::optional<Any> decode(std::string_view bytes);
 };

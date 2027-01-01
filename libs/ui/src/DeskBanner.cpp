@@ -50,6 +50,12 @@ void DeskBanner::setPaused(bool paused)
     emit changed();
 }
 
+void DeskBanner::setMicrophone(bool on)
+{
+    m_microphone = on;
+    emit changed();
+}
+
 QString DeskBanner::clock() const
 {
     if (!m_since.isValid())
@@ -64,7 +70,7 @@ QString DeskBanner::clock() const
 
 int DeskBanner::room() const
 {
-    return m_screen ? std::max(200, m_screen->availableGeometry().width() - 420) : 600;
+    return m_screen ? std::max(200, m_screen->availableGeometry().width() - (m_microphone ? 600 : 420)) : 600;
 }
 
 // In the middle of the top of its screen, until somebody moves it.

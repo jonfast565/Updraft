@@ -2,7 +2,7 @@
 // | File:        Decode.h                                                                            |
 // | Description: Reads each kind of screen sharing message from bytes, checking every value.         |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Reader.h"
@@ -51,9 +51,18 @@ public:
 
     static M::MacroState macroState(Reader& r);
 
+    static M::SoundWish soundWish(Reader& r);
+
+    static M::SoundOffer soundOffer(Reader& r);
+
+    static M::SoundState soundState(Reader& r);
+
+    static M::Sound sound(Reader& r);
+
     static std::optional<Wire::Any> any(int kind, Reader& r);
 
 private:
+    static SoundLine line(Reader& r);
     // What one side sends the other; nothing for a kind that the other side sends, or nobody.
     static std::optional<Wire::Any> fromViewer(int kind, Reader& r);
     static std::optional<Wire::Any> fromMachine(int kind, Reader& r);

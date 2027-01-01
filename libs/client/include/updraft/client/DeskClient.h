@@ -73,7 +73,17 @@ public:
     void allowSeeing(const std::string& id, Done done); // and not controlling
     void sign(const std::string& id, const std::string& hostKey, const std::string& code, Done done);
     void started(const std::string& id);
-    void controls(const std::string& id, bool on); // the viewer took control, or gave it back
+
+    // What the viewer does now besides seeing.
+    struct Doing
+    {
+        bool controls = false;
+        bool hears = false;   // what the machine plays
+        bool listens = false; // to its microphone
+        bool speaks = false;
+    };
+
+    void now(const std::string& id, const Doing& doing); // at each change
 
     void pressAttention() { call("deskAttention", base::Json(base::Json::Object{}), {}); } // a helper's: Ctrl+Alt+Del
 

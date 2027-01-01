@@ -11,6 +11,8 @@ You can use a command line on a machine, or see and control its screen. Both are
 5. Wait for the machine. For the screen, the person there is asked first.
 6. On the screen you begin by looking. Press **Take control** to use its mouse and keyboard, and **Give back control** when you are done.
 
+7. To hear the machine, press **Their sound**. To talk to the person there, press **My microphone**. The arrow beside each has volume, mute and devices.
+
 Press **End…** when you are done.
 
 ## Questions
@@ -22,6 +24,14 @@ Yes. They are asked first, unless the settings say otherwise, and a banner stays
 ### Take control is grey
 
 The machine's settings allow only seeing, the person there chose **Only see**, or its system doesn't allow more. Point at the button to read which.
+
+### Can I hear the person there?
+
+Press **Their microphone**. They are asked each time, and can turn it off in the banner. It works only where the machine's settings allow it.
+
+### A sound button is grey
+
+Sound and the microphone are off until they are switched on in the machine's settings, under **Remote desktop**. Point at the button to read what is missing.
 
 ### Their mouse doesn't work
 

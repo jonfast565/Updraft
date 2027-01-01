@@ -61,6 +61,22 @@ void DeskSession::on(const M::Ready& m)
     m_live = true;
 }
 
+// None of it was offered.
+void DeskSession::on(const M::SoundWish& m)
+{
+    if (!m.on)
+    {
+        return;
+    }
+
+    send(M::SoundState
+    {
+        m.line,
+        desk::SoundStep::Off,
+        "sound-unsupported"
+    });
+}
+
 // Taken and given back as often as they like: whoever is there said yes to it at the start. Nothing stays pressed.
 void DeskSession::on(const M::Control& m)
 {
@@ -245,6 +261,11 @@ void DeskSession::welcome(std::uint64_t now)
     };
 
     send(welcome);
+
+    M::SoundOffer none;
+
+    none.whyNot.fill("sound-unsupported");
+    send(none);
 }
 
 void DeskSession::draw(std::uint64_t now, int reading, std::size_t most)

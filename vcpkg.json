@@ -13,7 +13,9 @@
     "libpng",
     "libsodium",
     "libvterm",
+    "miniaudio",
     "openssl",
+    "opus",
     "pcre2",
     {
       "name": "pkgconf",
@@ -21,6 +23,7 @@
     },
     "boost-beast",
     "pugixml",
+    "speexdsp",
     "sqlite3",
     "utf8proc",
     "zlib",

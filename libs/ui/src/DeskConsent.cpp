@@ -7,74 +7,94 @@ namespace updraft::ui
 
 QString DeskConsent::questionText(const Ask& a)
 {
-    if (!a.macro.isEmpty())
+    if (a.microphone)
     {
-        return tr("Let the macro “%1” run on this computer?").arg(a.macro);
+        return tr("Let them listen to your microphone?");
     }
 
-    return a.control ? tr("Let someone see this screen, and control it when they want to?")
-                     : tr("Let someone see this screen?");
+    return a.macro.isEmpty() ? tr("Share this screen?") : tr("Run the macro “%1”?").arg(a.macro);
+}
+
+QString DeskConsent::titleText(const Ask& a)
+{
+    return a.microphone        ? tr("Use your microphone?")
+           : a.macro.isEmpty() ? tr("Share your screen?")
+                               : tr("Let a macro run?");
 }
 
 // Who asks, no more surely than it is known.
 QString DeskConsent::askerText(const Ask& a)
 {
-    if (a.verified)
-    {
-        return tr("Asked by %1. This computer checked their signature.").arg(a.name);
-    }
-
-    return tr("Asked by a program running under your account, which gives the name “%1”. It may be your fleet's agent, but that cannot be verified: "
-              "allow it only if you expect it.")
-        .arg(a.name);
+    return a.verified ? tr("From %1, whose key was checked").arg(a.name)
+                      : tr("From “%1”, which was not checked: allow it only if you expect it").arg(a.name);
 }
 
-QString DeskConsent::detailText(const Ask& a)
+QStringList DeskConsent::macroPoints(const Ask& a)
 {
-    QStringList lines{ askerText(a) };
-
-    if (!a.macro.isEmpty())
+    return
     {
-        lines << tr("It moves the mouse and types by itself: %1, about %2.")
-                     .arg(amount(a.steps, tr("one step"), tr("%1 steps")),
-                          amount(a.seconds, tr("one second"), tr("%1 seconds")));
-        lines << (a.pausesForYou ? tr("It pauses when you use the mouse or keyboard.")
-                                 : tr("Using your mouse does not pause it here: press End in the banner to stop it."));
-    }
-    else
+        tr("Moves the mouse and types: %1, about %2")
+            .arg(amount(a.steps, tr("one step"), tr("%1 steps")),
+                 amount(a.seconds, tr("one second"), tr("%1 seconds"))),
+        a.pausesForYou ? tr("Pauses when you use the mouse or keyboard") : tr("Goes on when you use the mouse"),
+        tr("To stop: End in the banner")
+    };
+}
+
+QStringList DeskConsent::sharePoints(const Ask& a)
+{
+    QStringList points
     {
-        lines << tr("They see everything on it, for up to %1.")
-                     .arg(amount(a.minutes, tr("one minute"), tr("%1 minutes")));
+        tr("They see everything on it, up to %1").arg(amount(a.minutes, tr("one minute"), tr("%1 minutes")))
+    };
 
-        if (a.control)
-        {
-            lines << (a.holds
-                          ? tr("When they take control they move the mouse and type. Yours may be locked meanwhile.")
-                          : tr("When they take control they move the mouse and type."));
-        }
-
-        lines << (a.holds ? tr("A banner stays on screen all the time. Press End in it, or Esc three times, to stop.")
-                          : tr("A banner stays on screen all the time. Press End in it to stop."));
+    if (a.control)
+    {
+        points << (a.holds ? tr("They can use the mouse and keyboard, and lock yours")
+                           : tr("They can use the mouse and keyboard"));
     }
+
+    if (a.sound)
+    {
+        points << tr("They can hear what it plays, and talk from its speakers");
+    }
+
+    points << (a.holds ? tr("To stop: End in the banner, or Esc three times") : tr("To stop: End in the banner"));
+    return points;
+}
+
+QStringList DeskConsent::allPoints(const Ask& a)
+{
+    const bool macro = !a.macro.isEmpty();
+    QStringList points{ askerText(a) };
+
+    if (a.microphone)
+    {
+        points << tr("They hear what is said near this computer") << tr("To stop: Turn off microphone in the banner");
+        return points;
+    }
+
+    points << (macro ? macroPoints(a) : sharePoints(a));
 
     if (a.desktopAsksToo)
     {
-        lines
-            << (a.control || !a.macro.isEmpty()
-                    ? tr("Your desktop may ask as well: choose the screen, and allow control there (on GNOME: “Allow Remote Interaction”).")
-                    : tr("Your desktop will ask as well, and lets you choose the screen."));
+        points
+            << (a.control || macro
+                    ? tr("Your desktop asks next: choose the screen and allow control (GNOME: “Allow Remote Interaction”)")
+                    : tr("Your desktop asks next: choose the screen"));
     }
 
-    return lines.join(QLatin1Char('\n'));
+    return points;
 }
 
 DeskConsent::DeskConsent(const Ask& ask, int answerSeconds, QObject* parent)
     : Notice(parent),
-      m_title(ask.macro.isEmpty() ? tr("Share your screen?") : tr("Let a macro run?")),
+      m_title(titleText(ask)),
+      m_microphone(ask.microphone),
       m_question(questionText(ask)),
-      m_details(detailText(ask)),
+      m_points(allPoints(ask)),
       m_left(answerSeconds),
-      m_mayNarrow(ask.control && ask.macro.isEmpty())
+      m_mayNarrow((ask.control || ask.sound) && ask.macro.isEmpty() && !ask.microphone)
 {
     make("DeskConsentView", "notice");
     window()->setProperty("_q_showWithoutActivating", false); // it waits for an answer
@@ -96,7 +116,7 @@ DeskConsent::DeskConsent(const Ask& ask, int answerSeconds, QObject* parent)
 
 QString DeskConsent::countdown() const
 {
-    return tr("Denied automatically in %1").arg(amount(std::max(0, m_left), tr("one second"), tr("%1 seconds")));
+    return tr("Denied in %1").arg(amount(std::max(0, m_left), tr("one second"), tr("%1 seconds")));
 }
 
 void DeskConsent::end(bool allowed)

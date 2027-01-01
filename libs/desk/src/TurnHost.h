@@ -28,7 +28,6 @@ public:
     virtual void send(const Wire::Any& m) = 0;
     virtual void answer(const Wire::Any& m) = 0;
     virtual void steers(double x, double y) = 0; // the viewer is about to put the pointer there
-    virtual void done(const InputEvent& e) = 0;  // it reached the desktop
     virtual void held(LocalInput state) = 0;     // the person's own mouse and keyboard, at each change
     virtual void controlled(bool on) = 0;        // at each change
 };

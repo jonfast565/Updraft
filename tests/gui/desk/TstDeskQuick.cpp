@@ -161,11 +161,12 @@ public:
         QuickLook::snapBoth(window, "session-20-desktop-ask");
         rig.ask();
         UPDRAFT_TRY(rig.tray->consent() != nullptr, 10000);
-        UPDRAFT_COMPARE(rig.tray->consent()->question(),
-                        QString("Let someone see this screen, and control it when they want to?"));
-        REQUIRE_MESSAGE(
-            rig.tray->consent()->details().startsWith("Asked by Alex from IT. This computer checked their signature."),
-            qPrintable(rig.tray->consent()->details()));
+        UPDRAFT_COMPARE(rig.tray->consent()->question(), QString("Share this screen?"));
+        REQUIRE_MESSAGE(rig.tray->consent()
+                            ->points()
+                            .join(QLatin1Char('\n'))
+                            .startsWith("From Alex from IT, whose key was checked"),
+                        qPrintable(rig.tray->consent()->points().join(QLatin1Char('\n'))));
         test::Wait::wait(50);
         REQUIRE(QuickLook::item(rig.tray->consent()->window(), "deny")->hasActiveFocus());
         UPDRAFT_COMPARE(QuickLook::unnamed(rig.tray->consent()->window()), QString());
@@ -185,7 +186,7 @@ public:
         QuickLook::snapBoth(window, "session-20-desktop-seeing");
         rig.take();
         UPDRAFT_COMPARE(rig.c->text("control"), QString("Give back control"));
-        UPDRAFT_TRY(rig.tray->banner()->text() == "Alex from IT sees and controls this screen", 5000);
+        UPDRAFT_TRY(rig.tray->banner()->text().startsWith("Alex from IT sees and controls this screen"), 5000);
         UPDRAFT_COMPARE(rig.c->text("code"), rig.tray->banner()->code());
         UPDRAFT_COMPARE(rig.desk()->displays().size(), 2);
         UPDRAFT_COMPARE(QuickLook::unnamed(rig.tray->banner()->window()), QString());
@@ -270,8 +271,8 @@ public:
 
         rig.ask();
         UPDRAFT_TRY(rig.tray->consent() != nullptr, 10000);
-        REQUIRE((rig.tray->consent()->details().contains("Esc three times") &&
-                 rig.tray->consent()->details().contains("locked")));
+        REQUIRE((rig.tray->consent()->points().join(QLatin1Char('\n')).contains("Esc three times") &&
+                 rig.tray->consent()->points().join(QLatin1Char('\n')).contains("lock yours")));
         rig.consent(true);
         UPDRAFT_TRY(rig.desk()->live() && rig.pane()->hasPicture(), 10000);
         REQUIRE((!rig.c->shown("hold") && rig.screen.useLocally())); // they only look so far
@@ -281,7 +282,7 @@ public:
         UPDRAFT_TRY(
             rig.tray->banner() &&
                 rig.tray->banner()->text() ==
-                    "Alex from IT controls this screen. Your mouse and keyboard are locked. Press Esc three times to end it.",
+                    "Alex from IT sees and controls this screen. Your mouse and keyboard are locked. Press Esc three times to end it.",
             5000);
         UPDRAFT_COMPARE(QuickLook::unnamed(window), QString());
         QuickLook::snapBoth(window, "session-29-desktop-hold");
@@ -323,7 +324,7 @@ public:
 
         rig.ask();
         UPDRAFT_TRY(rig.tray->consent() != nullptr, 10000);
-        UPDRAFT_COMPARE(rig.tray->consent()->question(), QString("Let someone see this screen?"));
+        UPDRAFT_COMPARE(rig.tray->consent()->question(), QString("Share this screen?"));
         REQUIRE(!rig.tray->consent()->mayNarrow()); // it is all they may
         REQUIRE(!QuickLook::item(rig.tray->consent()->window(), "allowSeeing"));
         rig.consent(false);
@@ -350,6 +351,83 @@ public:
         const std::string history = rig.history();
 
         REQUIRE_MESSAGE(history.find("it was refused at this machine") != std::string::npos, history);
+    }
+
+    // Each line from its button; the microphone only after a yes there, and off again from the banner.
+    void soundFromTheToolbar()
+    {
+        Rig rig(R"({"enabled":true,"sound":true,"microphone":true})");
+        using sound::SoundKind;
+        QTimer time;
+
+        const auto passes = [&rig]
+        {
+            rig.soundHere->pump();
+            rig.soundThere->pump();
+        };
+
+        QObject::connect(&time, &QTimer::timeout, passes);
+        time.start(10);
+        rig.soundThere->setTone(SoundKind::Tap, 440);
+        rig.ask();
+        UPDRAFT_TRY(rig.tray->consent() != nullptr, 10000);
+        REQUIRE(rig.tray->consent()->points().join(' ').contains("hear what it plays"));
+        QuickLook::snapBoth(rig.tray->consent()->window(), "desk-6-consent-sound");
+        rig.consent(true);
+        UPDRAFT_TRY(rig.desk()->live() && rig.pane()->hasPicture(), 10000);
+
+        auto* const machine = rig.desk()->machineSound();
+        auto* const room = rig.desk()->roomSound();
+        auto* const voice = rig.desk()->voice();
+
+        UPDRAFT_TRY(machine->whyNot().isEmpty() && room->whyNot().isEmpty() && voice->whyNot().isEmpty(), 5000);
+        REQUIRE((!machine->on() && !room->on() && !voice->on()));
+        machine->toggle();
+        voice->toggle();
+        UPDRAFT_TRY(machine->on() && voice->on() && machine->level() > 0.05, 5000);
+        UPDRAFT_TRY(rig.tray->banner()->text() == "Alex from IT sees this screen, hears what it plays, can talk to you",
+                    5000);
+        REQUIRE(!QuickLook::item(rig.tray->banner()->window(), "microphoneOff"));
+
+        room->toggle();
+        UPDRAFT_TRY(rig.tray->microphoneQuestion() != nullptr, 5000);
+        UPDRAFT_COMPARE(rig.tray->microphoneQuestion()->question(), QString("Let them listen to your microphone?"));
+        REQUIRE(!rig.tray->microphoneQuestion()->mayNarrow());
+        UPDRAFT_COMPARE(QuickLook::unnamed(rig.tray->microphoneQuestion()->window()), QString());
+        QuickLook::snapBoth(rig.tray->microphoneQuestion()->window(), "desk-7-microphone");
+        REQUIRE(!rig.soundThere->runs(SoundKind::Listen));
+        REQUIRE(QuickLook::click(rig.tray->microphoneQuestion()->window(), "deny"));
+        UPDRAFT_TRY(!rig.tray->microphoneQuestion() && !room->on(), 5000);
+
+        room->toggle();
+        UPDRAFT_TRY(rig.tray->microphoneQuestion() != nullptr, 5000);
+        test::Wait::wait(50);
+        REQUIRE(QuickLook::click(rig.tray->microphoneQuestion()->window(), "allow"));
+        UPDRAFT_TRY(room->on() && rig.soundThere->runs(SoundKind::Listen), 5000);
+        UPDRAFT_TRY(rig.tray->banner()->text().contains("listens to your microphone"), 5000);
+        REQUIRE(!rig.c->text("hint").contains("said no"));
+        QuickLook::snapBoth(rig.tray->banner()->window(), "desk-8-banner-sound");
+
+        for (const char* const name : { "machineSound", "roomSound", "voice" })
+        {
+            REQUIRE_MESSAGE(QuickLook::item(rig.c->w(), name), name);
+        }
+
+        QuickLook::snapBoth(rig.c->w(), "session-28-desktop-sound");
+        REQUIRE(QuickLook::click(rig.c->w(), "more"));
+        test::Wait::wait(300);
+        QuickLook::snapBoth(rig.c->w(), "session-29-desktop-volume");
+        UPDRAFT_COMPARE(QuickLook::unnamed(rig.c->w()), QString());
+
+        REQUIRE(QuickLook::click(rig.tray->banner()->window(), "microphoneOff"));
+        UPDRAFT_TRY(!room->on() && !rig.soundThere->runs(SoundKind::Listen), 5000);
+        UPDRAFT_TRY(!rig.tray->banner()->text().contains("microphone"), 5000);
+        rig.tray->banner()->window()->close(); // as End
+        UPDRAFT_TRY(rig.tray->banner() == nullptr, 5000);
+        UPDRAFT_TRY(!rig.soundThere->runs(SoundKind::Tap) && !rig.soundThere->runs(SoundKind::Play) &&
+                        !rig.soundHere->runs(SoundKind::Listen),
+                    5000);
+        UPDRAFT_TRY(rig.history().find("listened to its microphone for") != std::string::npos, 5000);
     }
 
     // Once at the start, and then as often as they like; whoever sits there sees each change.
@@ -440,8 +518,7 @@ public:
         QuickLook::snapBoth(rig.c->w(), "session-22-macro-send");
         REQUIRE(rig.c->click("yes"));
         UPDRAFT_TRY(rig.tray->consent() != nullptr, 10000);
-        UPDRAFT_COMPARE(rig.tray->consent()->question(),
-                        QString("Let the macro “Fill in the form” run on this computer?"));
+        UPDRAFT_COMPARE(rig.tray->consent()->question(), QString("Run the macro “Fill in the form”?"));
         QuickLook::snapBoth(rig.tray->consent()->window(), "desk-3-consent-macro");
         REQUIRE(rig.screen.injected().empty());
         rig.consent(true);
@@ -837,14 +914,16 @@ public:
     {
         const ui::DeskConsent consent({ QStringLiteral("Alex from IT"), true, true, 5, {}, 0, 0, true, false });
 
-        REQUIRE(consent.details().startsWith("Asked by Alex from IT. This computer checked their signature."));
+        REQUIRE(consent.points().join(QLatin1Char('\n')).startsWith("From Alex from IT, whose key was checked"));
 
         // Wayland: the desktop's own question has a switch of its own for control, which is off
         REQUIRE(ui::DeskConsent({ QStringLiteral("Alex"), true, true, 5, {}, 0, 0, true, true })
-                    .details()
+                    .points()
+                    .join(QLatin1Char('\n'))
                     .contains("Allow Remote Interaction"));
         REQUIRE(!ui::DeskConsent({ QStringLiteral("Alex"), true, false, 5, {}, 0, 0, true, true })
-                     .details()
+                     .points()
+                     .join(QLatin1Char('\n'))
                      .contains("Allow Remote Interaction"));
 
         using ui::WindowPlatform; // the banner stays in front only as an X11 window
@@ -856,8 +935,7 @@ public:
 
         const ui::DeskConsent own({ QStringLiteral("Alex from IT"), false, true, 5, {}, 0, 0, true, false });
 
-        REQUIRE(own.details().startsWith(
-            "Asked by a program running under your account, which gives the name “Alex from IT”."));
+        REQUIRE(own.points().join(QLatin1Char('\n')).startsWith("From “Alex from IT”, which was not checked"));
     }
 
     void noAnswerIsNo()
@@ -865,7 +943,7 @@ public:
         ui::DeskConsent consent({ QStringLiteral("A <b>name</b>"), true, true, 5, {}, 0, 0, true, false }, 1);
 
         consent.show();
-        REQUIRE(QuickLook::text(consent.window(), "details").contains("<b>name</b>")); // as text
+        REQUIRE(QuickLook::text(consent.window(), "point").contains("<b>name</b>")); // as text
         UPDRAFT_TRY(!consent.isVisible(), 5000);
         REQUIRE(consent.unanswered());
         REQUIRE(!consent.allowed());
@@ -887,17 +965,17 @@ public:
 
         rig.ask();
         UPDRAFT_TRY(rig.tray->consent() != nullptr, 10000);
-        REQUIRE(rig.tray->consent()->details().startsWith("Asked by a program running under your account"));
+        REQUIRE(rig.tray->consent()->points().first().contains("not checked"));
 
         {
             // all of it can be read, whatever its length
             test::Wait::wait(50);
 
             QQuickWindow* window = rig.tray->consent()->window();
-            const QQuickItem* item = QuickLook::item(window, "details");
+            const QQuickItem* item = QuickLook::item(window, "points");
             const QQuickItem* deny = QuickLook::item(window, "deny");
 
-            REQUIRE((item->height() >= item->implicitHeight() && !item->property("truncated").toBool()));
+            REQUIRE((item && deny && item->height() >= item->implicitHeight()));
             REQUIRE(item->mapToScene({ 0, item->height() }).y() < deny->mapToScene({}).y());
             REQUIRE(deny->mapToScene({ 0, deny->height() }).y() < window->height());
         }
@@ -1058,12 +1136,11 @@ public:
 
             if (withCommand)
             {
-                const QString said = tray.consent()->details();
+                const QString said = tray.consent()->points().join(QLatin1Char('\n'));
 
-                REQUIRE_MESSAGE((said.startsWith("Asked by a program running under your account") &&
-                                 said.contains("cannot be verified")),
+                REQUIRE_MESSAGE((said.contains("not checked") && said.contains("only if you expect it")),
                                 qPrintable(said));
-                REQUIRE(!said.contains("checked their signature"));
+                REQUIRE(!said.contains("whose key was checked"));
             }
             else
             {
@@ -1162,6 +1239,7 @@ UPDRAFT_CASE(TstDeskQuick, aDesktopThatIsPreparedLater)
 UPDRAFT_CASE(TstDeskQuick, theKeysOnlyAServiceMayPress)
 UPDRAFT_CASE(TstDeskQuick, aControlSessionFromAskingToEnd)
 UPDRAFT_CASE(TstDeskQuick, viewOnlyDeniedAndOwnersRefusal)
+UPDRAFT_CASE(TstDeskQuick, soundFromTheToolbar)
 UPDRAFT_CASE(TstDeskQuick, controlIsTakenAndGivenBack)
 UPDRAFT_CASE(TstDeskQuick, thePersonThereAllowsOnlySeeing)
 UPDRAFT_CASE(TstDeskQuick, aMachineWithAnotherKeyIsNotAsked)

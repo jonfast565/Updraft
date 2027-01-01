@@ -35,16 +35,25 @@ QString DesktopDesk::steps(std::size_t n)
 
 DesktopDesk::DesktopDesk(ConsoleCore* core, const QString& machine, const QString& machineName, QSettings* settings,
                          QObject* parent)
-    : SessionDesk(
-          fleet::CommandAction::Desktop, core, machine, machineName, settings,
-          {
-              tr("Whoever is there sees a banner the whole time, and can end it."),
-              tr("The machine gets a request approved with your key, and shows whose it is. Its owner must have turned screen sharing on, and the person there is asked first "
-                 "unless the owner said otherwise."),
-              tr("Ask to connect"), tr("The machine's screen is no longer shown here.")
-          },
-          parent)
+    : SessionDesk(fleet::CommandAction::Desktop, core, machine, machineName, settings,
+                  {
+                      {
+                          tr("The person there is asked first, unless the owner turned that off"),
+                          tr("They see a banner and can end it")
+                      },
+                      {
+                          tr("The owner must have turned screen sharing on"),
+                          tr("The request is approved with your key and shows your name")
+                      },
+                      tr("Ask to connect"),
+                      tr("The machine's screen is no longer shown here.")
+                  },
+                  parent),
+      m_machineSound(desk::SoundLine::Machine, this->settings()),
+      m_roomSound(desk::SoundLine::Room, this->settings()),
+      m_voice(desk::SoundLine::Voice, this->settings())
 {
+    connectSound();
     m_tick.setInterval(1000);
     connect(&m_tick, &QTimer::timeout, this, &DesktopDesk::showStats);
     connect(&m_pane, &DeskPane::input, this, &DesktopDesk::input);
@@ -54,6 +63,63 @@ DesktopDesk::DesktopDesk(ConsoleCore* core, const QString& machine, const QStrin
 DesktopDesk::~DesktopDesk()
 {
     newTurn();
+}
+
+void DesktopDesk::connectSound()
+{
+    const auto measure = [this]
+    {
+        for (SoundLineModel* line : soundLines())
+        {
+            line->measure();
+        }
+    };
+
+    const auto onSaid = [this](const QString& text)
+    {
+        if (text.isEmpty())
+        {
+            return showHint();
+        }
+
+        setHint(text);
+    };
+
+    // One loudspeaker here for both.
+    const auto other = [this](SoundLineModel* to)
+    {
+        return [to](const QString& device)
+        {
+            to->follow(device);
+        };
+    };
+
+    m_meter.setInterval(80);
+    connect(&m_meter, &QTimer::timeout, this, measure);
+    connect(&m_machineSound, &SoundLineModel::hereChosen, &m_roomSound, other(&m_roomSound));
+    connect(&m_roomSound, &SoundLineModel::hereChosen, &m_machineSound, other(&m_machineSound));
+
+    for (SoundLineModel* line : soundLines())
+    {
+        connect(line, &SoundLineModel::said, this, onSaid);
+    }
+}
+
+void DesktopDesk::attachSound(desk::ViewerSound* sound)
+{
+    for (SoundLineModel* line : soundLines())
+    {
+        line->attach(sound);
+    }
+
+    if (sound)
+    {
+        m_meter.start();
+    }
+    else
+    {
+        m_meter.stop();
+    }
 }
 
 // A machine that does not know lighter sessions ends one before it begins.
@@ -164,6 +230,19 @@ desk::ViewerSession::Events DesktopDesk::events()
         later(turn, std::move(when));
     };
 
+    events.sound = [this, turn]
+    {
+        const auto when = [this]
+        {
+            for (SoundLineModel* line : soundLines())
+            {
+                line->refresh();
+            }
+        };
+
+        later(turn, when);
+    };
+
     addInputEvents(&events, turn);
     return events;
 }
@@ -232,6 +311,8 @@ void DesktopDesk::connectTo(std::unique_ptr<sealed::Link> link, const fleet::Ses
     options.expectedKey = knownKey;
     options.lighter = m_lighter = settings()->value(kLighter, false).toBool();
 
+    options.sound = m_soundDevices;
+
     m_welcomed = false;
     m_controls = false;
     m_whyNot.clear();
@@ -242,16 +323,16 @@ void DesktopDesk::connectTo(std::unique_ptr<sealed::Link> link, const fleet::Ses
     m_note.clear();
     m_session = std::make_unique<desk::ViewerSession>(std::move(link), std::move(options), events());
     m_session->setWatched(m_watched);
+    attachSound(&m_session->sound());
     m_session->start();
     showLive(false);
-    m_pane.setText(tr("Waiting for %1.\n\n%2 Then the person there is asked, unless its owner turned that off.")
-                       .arg(m_name, whenTold()));
+    m_pane.setText(tr("Waiting for %1\n%2").arg(m_name, whenTold()));
     setHint(waitingHint());
 }
 
 void DesktopDesk::requested()
 {
-    m_pane.setText(tr("%1 has the request. If its settings say so, the person there has to allow it.").arg(m_name));
+    m_pane.setText(tr("%1 has the request\nThe person there may have to allow it").arg(m_name));
 }
 
 void DesktopDesk::accepted()
@@ -279,6 +360,7 @@ void DesktopDesk::drop()
         stopRecording();
     }
 
+    attachSound(nullptr);
     m_session.reset();
     m_playing = false;
     m_pane.setPointerApart(false);
@@ -289,6 +371,12 @@ void DesktopDesk::drop()
 void DesktopDesk::showLive(bool live)
 {
     m_live = live;
+
+    for (SoundLineModel* line : soundLines())
+    {
+        line->allow(live && verified());
+    }
+
     m_pane.setControl(acts());
 
     if (live)

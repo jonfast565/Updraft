@@ -72,6 +72,8 @@ std::optional<DeskOffer> DeskOffer::read(const Json& sent, bool system, base::Ti
         offer.whyNotControl = given.empty() ? "control-off" : given;
     }
 
+    offer.whyNotSound = sent["sound"].asBool(false) ? "" : "sound-off";
+    offer.whyNotMicrophone = sent["microphone"].asBool(false) ? "" : "mic-off";
     offer.minutes = int(std::clamp<std::int64_t>(sent["minutes"].asInt(1), 1, fleet::DesktopGrant::kMaxMinutes));
     offer.hold = sent["hold"].asBool(false);
     offer.fps = int(std::clamp<std::int64_t>(sent["fps"].asInt(60), 1, 60));

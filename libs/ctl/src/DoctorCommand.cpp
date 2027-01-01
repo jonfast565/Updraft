@@ -395,6 +395,14 @@ std::string DoctorCommand::setting(const std::string& code)
             "desktop.macros"
         },
         {
+            "sound-off",
+            "desktop.sound"
+        },
+        {
+            "mic-off",
+            "desktop.microphone"
+        },
+        {
             "terminal-off",
             "terminal.enabled"
         },

@@ -1,7 +1,7 @@
 # Seeing and controlling a machine's screen, and macros
 
-From the fleet console's **Desktop** window an operator can see a machine's screen, control it with mouse and keyboard, and
-play macros on it. It is off until it is turned on for the machine, the person at the screen is asked and sees a banner the
+From the fleet console's **Desktop** window an operator can see a machine's screen, control it with mouse and keyboard, hear it and
+talk to whoever sits there, and play macros on it. It is off until it is turned on for the machine, the person at the screen is asked and sees a banner the
 whole time, and the fleet server passes on only sealed messages.
 
 ## Turning it on
@@ -18,6 +18,8 @@ whole time, and the fleet server passes on only sealed messages.
 | `enabled` | `false` | The screen may be seen |
 | `control` | `false` | The operator may take control of mouse and keyboard, at any time. Without it a session only sees |
 | `macros` | `false` | Macros may be played (pushed ones, and while the operator has control) |
+| `sound` | `false` | The operator may hear what the machine plays, and talk from its speakers: see [Sound](#sound) |
+| `microphone` | `false` | The operator may ask to listen to the machine's microphone. The person there is asked each time, whatever `ask` says. [Protected](central-control.md#settings): a person approves it |
 | `ask` | `true` | The person at the machine must press Allow each time. Anything but `false` counts as `true`. `false` works only where the setting cannot be another program's: see [Who may say not to ask](#who-may-say-not-to-ask) |
 | `unattended` | `false` | A session may start and go on where nobody sits: see [Screens nobody sits at](#screens-nobody-sits-at) |
 | `hold_input` | `true` | While somebody controls the machine, its own mouse and keyboard do nothing, where the system allows it: see [Their mouse and keyboard wait](#their-mouse-and-keyboard-wait) |
@@ -148,8 +150,8 @@ A machine that goes by another name than the one vouched for is compared, too: n
 If your account may vouch for machines, **They match** also vouches for it, and nobody has to compare again. Otherwise you are asked again next time. A machine
 whose key does not follow from the one somebody vouched for is refused: it has to [join again](central-control.md#machines).
 
-**Who is asking.** The approver's account in the [trust file](central-control.md) must be allowed `desktop` or `macro`, and the question, banner and history show that account's name: "Asked by Alex from IT. This computer
-checked their signature." `desktop` can't need two people, because a live session can't wait for a second person; `macro` can.
+**Who is asking.** The approver's account in the [trust file](central-control.md) must be allowed `desktop` or `macro`, and the question, banner and history show that account's name: "From Alex from IT, whose key was
+checked." `desktop` can't need two people, because a live session can't wait for a second person; `macro` can.
 
 The session ends on End at either side, when its time is up, when the screen is locked or the user logs out (not with `unattended`), when the
 connection drops or either side stops answering for 12 seconds. Keys and buttons held down are released in every case, and
@@ -164,7 +166,38 @@ worked out instead of random, so there is no forward secrecy on their side.
 host), `no-tray` (the Updraft app is not there, or did not start), `no-user` (nobody is logged in at the screen), `locked`, `session-unknown` (it cannot tell whether the
 screen is locked), `view-unsupported`, `control-unsupported` (a macro only), `busy`, `denied`, `no-answer`, `expired`; with `unattended` also `no-helper` (it could not be started) and `helper-gone`. How a session went
 is in the machine's history and the command's output, for example "someone at this machine ended it, 184 seconds, controlled for 95 seconds, 41 key
-presses, 12 clicks". The machine's history also has each time control was taken and given back. What was typed is never recorded, only how much.
+presses, 12 clicks". The machine's history also has each time control was taken and given back, and the microphone listened to. What was typed is never recorded, only how much.
+
+## Sound
+
+Three lines, each with a button of its own in the bar over the picture. None starts by itself.
+
+| Line | Needs | The person there |
+|---|---|---|
+| **Their sound**: what the machine plays, to you | `desktop.sound` | is told in the question at the start, and by the banner |
+| **My microphone**: your voice, from the machine's speakers | `desktop.sound` | the same |
+| **Their microphone**: what is said near the machine, to you | `desktop.microphone` | is asked **each time**: Deny is the default, and 30 seconds without an answer are Deny. The banner then has **Turn off microphone** |
+
+- **Volume and devices** are behind the arrow beside each button: volume up to 200%, mute, how loud it is now, your speakers or microphone, and the machine's. The console remembers volume and your own devices.
+- **Muting your microphone** lets go of it: nothing is taken from it until you turn it on again.
+- **Only see** at the start means no sound either. After three times no to the microphone, the session doesn't ask again.
+- **Where nobody sits** (`unattended`) there is sound, but never the microphone: nobody could say yes.
+- **Nothing before the codes are compared**, as with mouse and keyboard.
+- **Nothing is recorded.** The history has how long each line was on, and when somebody began and stopped listening to the microphone.
+- The voice comes from the speakers. It isn't a microphone that programs there could use.
+
+| System | Hears what it plays | Tried |
+|---|---|---|
+| macOS 13 or later | With ScreenCaptureKit, under the same permission as the screen. The microphone has one of its own, which macOS asks for the first time | **No**: only compiled, and the session with made-up devices |
+| Windows 10 or later | WASAPI's loopback | **No**: written, not compiled |
+| Linux | The monitor of PulseAudio or PipeWire. With nobody there the helper runs as root and finds neither | **No**: written, not compiled |
+| Haiku, old systems | No sound | |
+
+Sound shares one line with the pictures. While any is on, pictures go in small pieces so that sound gets in between, and sound that comes too late is left out. Measured with made-up devices: 0.1 seconds late on a fast line,
+0.14 to 0.22 on one with 4 Mbit/s and 40 ms, where 80 ms of 12 seconds were missing. It is Opus, 96 kbit/s for what the machine plays and 32 for voices.
+
+![Sound](screenshots/session-28-desktop-sound-light.png) ![Volume and devices](screenshots/session-29-desktop-volume-light.png)
+![The microphone's question](screenshots/desk-7-microphone-light.png) ![The banner](screenshots/desk-8-banner-sound-light.png)
 
 ## Macros
 
@@ -220,7 +253,8 @@ The text of a macro travels approved but not encrypted, through the fleet server
   so a Mac or Windows machine sends it those. Old systems send **run tiles**: the same blocks, packed in a way that a slow computer manages.
 - Only the newest picture is kept anywhere, so a slow connection shows fewer pictures, not old ones. When answers come late,
   the bitrate goes down first, then the size, then the rate; they come back slowly.
-- `updraft-deskbench [tiles|h264] [seconds=] [scene=still|typing|scrolling|windows] [pointer] [lighter] [mbit=] [wait=]` (built with the tests) measures a made-up screen
+- `libs/sound` has the devices (miniaudio; ScreenCaptureKit for what a Mac plays), Opus, what evens out late packets, and the filter that takes the operator's voice out of what goes back to them (SpeexDSP).
+- `updraft-deskbench [tiles|h264] [seconds=] [scene=still|typing|scrolling|windows] [pointer] [lighter] [sound] [mbit=] [wait=]` (built with the tests) measures a made-up screen
   through a local relay: bytes and messages both ways, and on request over a slow line.
 
 ## Lighter sessions

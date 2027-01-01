@@ -87,6 +87,7 @@ private:
     static constexpr std::size_t kFrames = 3; // on their way
     void on(const M::Ready& m);
     void on(const M::Control& m);
+    void on(const M::SoundWish& m);
     void on(const desk::InputEvent& e);
     void on(const M::Ack& m);
 

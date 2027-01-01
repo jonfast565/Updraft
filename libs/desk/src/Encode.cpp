@@ -96,6 +96,28 @@ std::string Encode::operator()(const M::Video& m) const
         .take();
 }
 
+std::string Encode::operator()(const M::SoundOffer& m) const
+{
+    Writer writer(kSoundOffer);
+
+    for (const std::string& why : m.whyNot)
+    {
+        writer.text(why);
+    }
+
+    for (const auto* list : { &m.speakers, &m.microphones })
+    {
+        writer.u8(std::uint8_t(list->size()));
+
+        for (const sound::SoundDevice& d : *list)
+        {
+            writer.text(d.id).text(d.name).u8(d.primary);
+        }
+    }
+
+    return writer.take();
+}
+
 std::string Encode::operator()(const M::Moves& m) const
 {
     Writer writer(kMoves);

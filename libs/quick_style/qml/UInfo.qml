@@ -6,6 +6,7 @@ UIconButton {
     id: info
     property string about          // what it explains, for a screen reader
     property string words
+    property var points: []        // or as a list
     property string article         // the article that goes on from here
     glyph: UIcon.Info
     text: qsTr("About %1").arg(about)
@@ -24,10 +25,16 @@ UIconButton {
         contentItem: Column {
             spacing: 4
             UText {
+                visible: text !== ""
                 width: parent.width
                 text: info.words
                 Accessible.role: Accessible.StaticText
                 Accessible.name: text
+            }
+            UPoints {
+                visible: info.points.length > 0
+                width: parent.width
+                points: info.points
             }
             UButton {
                 objectName: "bubbleMore"

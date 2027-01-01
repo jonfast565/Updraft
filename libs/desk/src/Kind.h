@@ -34,7 +34,11 @@ enum Kind : std::uint8_t
     kHold,
     kHeld,
     kControl,
-    kControlled
+    kControlled,
+    kSoundWish,
+    kSoundOffer,
+    kSoundState,
+    kSound
 };
 
 } // namespace updraft::desk
