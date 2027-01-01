@@ -1,11 +1,11 @@
 #include "updraft/session_ui/DiskDesk.h"
 
+#include "disk/DiskGoes.h"
 #include "disk/DiskMay.h"
 #include "disk/DiskOrders.h"
 
 #include "updraft/console_core/ConsoleCore.h"
 #include "updraft/files/Names.h"
-#include "updraft/files/Places.h"
 #include "updraft/fleet/CommandBuilder.h"
 #include "updraft/session_ui/DiskWords.h"
 #include "updraft/session_ui/ManageDesk.h"
@@ -80,9 +80,9 @@ DiskDesk::DiskDesk(ConsoleCore* core, const QString& machine, const QString& mac
     : SessionDesk(
           fleet::CommandAction::Files, core, machine, machineName, settings,
           {
-              tr("Its disks, live."),
-              tr("The machine's owner must have allowed it. The machine gets a request approved with your key, and tells whoever sits there. Its history says what you got, sent, "
-                 "copied, moved and deleted. The fleet server sees no names and no files."),
+              {},
+              tr("You look through the machine's disks and get, send, copy, move and delete files there. Its owner must have allowed it. Whoever sits there is told, sees what you do and can stop it, and it is in the machine's history. "
+                 "The fleet server sees no names and no files."),
               tr("Connect"),
               {}
           },
@@ -98,6 +98,17 @@ DiskDesk::DiskDesk(ConsoleCore* core, const QString& machine, const QString& mac
           {
               return page(question);
           }),
+      m_finder(
+      {
+          [this](const std::string& text)
+          {
+              return m_session ? m_session->find({}, text, true) : 0;
+          },
+          [this](const files::Messages::Page& question)
+          {
+              return page(question);
+          },
+      }),
       m_inspector(
       {
           [this](const std::string& path)
@@ -294,6 +305,8 @@ DiskDesk::Viewer::Events DiskDesk::events()
             {
                 m_folder.addFound(found.count, found.looked);
             }
+
+            m_finder.found(found);
         };
 
         later(turn, std::move(when));
@@ -309,6 +322,8 @@ DiskDesk::Viewer::Events DiskDesk::events()
                 m_folder.endSearch(code == "more" ? tr("There are more. Search for a longer part of the name.")
                                                   : DiskWords::reason(QString::fromStdString(code)));
             }
+
+            m_finder.searched(id, code);
         };
 
         later(turn, std::move(when));
@@ -410,7 +425,7 @@ void DiskDesk::onPaged(const files::Messages::Paged& page, const QString& code)
 {
     if (page.id != m_askedRoots)
     {
-        if (!m_folder.take(page, DiskWords::reason(code)))
+        if (!m_folder.take(page, DiskWords::reason(code)) && !m_finder.take(page))
         {
             m_tree.take(page);
         }
@@ -421,6 +436,7 @@ void DiskDesk::onPaged(const files::Messages::Paged& page, const QString& code)
     m_askedRoots = 0;
     m_roots = page.items;
     m_tree.setRoots(m_roots);
+    m_finder.setRoots(m_roots);
 
     // one disk, or one folder: there is nothing to choose between
     if (m_folder.path().isEmpty() && m_roots.size() == 1)
@@ -497,52 +513,12 @@ void DiskDesk::showStats()
 
 QVariantList DiskDesk::places() const
 {
-    QVariantList out;
-
-    if (!m_live || m_welcome.limited)
-    {
-        return out;
-    }
-
-    for (const std::string& place : files::Places::all())
-    {
-        if (const std::string path = files::Places::path(place, m_welcome.system); !path.empty())
-        {
-            out << QVariantMap
-            {
-                {
-                    "text",
-                    DiskWords::place(place)
-                },
-                {
-                    "path",
-                    QString::fromStdString(path)
-                }
-            };
-        }
-    }
-
-    return out;
+    return m_live && !m_welcome.limited ? DiskGoes::places(m_welcome.system) : QVariantList();
 }
 
 QVariantList DiskDesk::crumbs() const
 {
-    QVariantList out;
-
-    std::string path = m_folder.path().toStdString();
-    while (!path.empty())
-    {
-        const std::string name = Names::last(path);
-
-        out.prepend(QVariantMap
-        {
-            { "text", name.empty() ? QString::fromStdString(path) : DiskWords::shown(name) },
-            { "path", QString::fromStdString(path) }
-        });
-        path = Names::folderOf(path);
-    }
-
-    return out;
+    return DiskGoes::crumbs(m_folder.path().toStdString());
 }
 
 void DiskDesk::go(const QString& path)
@@ -872,6 +848,7 @@ void DiskDesk::drop()
     m_folder.clear();
     m_queue.clear();
     m_tree.clear();
+    m_finder.clear();
     m_there.clear();
     m_inspector.clear();
     emit statsChanged();
@@ -887,8 +864,7 @@ QString DiskDesk::howToCompare(const QString&, const QString& print) const
 
 QString DiskDesk::liveHint(bool) const
 {
-    return m_welcome.change ? tr("What you do here is in the machine's history. Whoever sits there can stop it.")
-                            : tr("Only to look and get: nothing there can be changed.");
+    return m_welcome.change ? QString() : tr("Only look and get");
 }
 
 QString DiskDesk::lost() const

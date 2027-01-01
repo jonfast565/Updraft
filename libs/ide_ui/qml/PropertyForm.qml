@@ -39,7 +39,6 @@ Column {
         property alias value: edit.text
         property alias example: edit.placeholderText
         property alias input: edit
-        property string info
         signal typed(string text)
         width: form.room
         problem: form.field.problems[slot]
@@ -49,19 +48,12 @@ Column {
             UField {
                 id: edit
                 objectName: "field" + line.slot
-                width: parent.width - (more.visible ? more.width + 2 : 0)
+                width: parent.width
                 wrong: line.problem !== ""
                 Accessible.name: line.label
                 Accessible.description: line.problem
                 onTextEdited: line.typed(text)
                 onEditingFinished: form.field.leave()
-            }
-            UInfo {
-                id: more
-                visible: line.info !== ""
-                anchors.right: parent.right
-                about: line.label.toLowerCase()
-                words: line.info
             }
         }
     }

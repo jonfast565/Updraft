@@ -14,7 +14,7 @@ USheet {
     readonly property string whyNot: making ? desk.whyNotCreate(password.text) : made && !desk.kept ? qsTr("Keep the key first.") : ""
     objectName: "accessKeysSheet"
     title: made ? qsTr("Your access key") : qsTr("New access key")
-    words: made ? qsTr("It is shown only now. Whoever has it can do what you ticked, in your name.") : ""
+    words: made ? qsTr("It is shown only now. Whoever has it acts in your name.") : ""
     width: Math.min(560, (T.Overlay.overlay?.width ?? 600) - 40)
     stays: true
     bare: made
@@ -50,13 +50,13 @@ USheet {
         width: parent.width
         label: qsTr("Name")
         problem: sheet.desk.nameProblem
-        hint: qsTr("Where it is used, such as: Claude on my laptop")
         UField {
             id: named
             objectName: "keyName"
             width: parent.width
             text: sheet.desk.name
             wrong: sheet.desk.nameProblem !== ""
+            placeholderText: qsTr("Claude on my laptop")
             Accessible.name: qsTr("Name")
             onTextEdited: sheet.desk.name = text
             onAccepted: password.forceActiveFocus(Qt.TabFocusReason)
@@ -84,6 +84,7 @@ USheet {
             UCheck {
                 required text
                 required hint
+                required info
                 required property string key
                 required property bool ticked
                 required property string whyNot

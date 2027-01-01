@@ -8,6 +8,8 @@ USheet {
     id: sheet
     required property FilesDesk desk
     objectName: "filesSheet"
+    about: qsTr("collected files")
+    info: qsTr("The machine encrypted them for the key that approved the command, with two approvals for the first person's. No other key opens them, and the server can't read them. They are saved as one .tar archive. Nobody has checked what is in it, so open it with care.")
     title: qsTr("Save files")
     width: 520
     stays: true
@@ -23,23 +25,6 @@ USheet {
         }
         function onFinished(): void {
             sheet.close();
-        }
-    }
-    Item {
-        width: parent.width
-        height: Math.max(told.height, info.height)
-        UText {
-            id: told
-            width: parent.width - info.width - 4
-            anchors.verticalCenter: parent.verticalCenter
-            text: qsTr("Only the key that approved the command opens them.")
-            color: Theme.muted
-        }
-        UInfo {
-            id: info
-            anchors.right: parent.right
-            about: qsTr("collected files")
-            words: qsTr("The machine sealed them to that key, so the server cannot read them. With two approvals it is the first person's key. They are saved as one .tar archive. Treat them as untrusted files.")
         }
     }
     KeyEntry {

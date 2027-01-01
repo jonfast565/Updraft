@@ -92,8 +92,9 @@ Item {
         FormField {
             width: parent.width
             label: all.form.made ? "" : qsTr("First password")
+            info: qsTr("For the first sign-in only: the person has to choose their own then. Hand it over in person, not by mail.")
             problem: all.form.passwordProblem
-            hint: all.form.made ? "" : qsTr("At least 12 characters. It has to be changed at the first sign-in.")
+            hint: all.form.made ? "" : qsTr("At least 12 characters")
             Column {
                 width: parent.width
                 spacing: 6
@@ -160,7 +161,7 @@ Item {
         id: linking
         objectName: "linkSheet"
         title: qsTr("Link company sign-in")
-        words: qsTr("Which company sign-in is %1? That account is disabled and its sign-in opens this one, with this one's role.").arg(all.desk.name)
+        words: qsTr("Which company sign-in is %1? It opens this account from now on, and its own is disabled.").arg(all.desk.name)
         verb: qsTr("Link")
         ready: which.currentIndex >= 0
         why: qsTr("Choose one.")

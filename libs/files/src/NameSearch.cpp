@@ -5,14 +5,38 @@
 namespace updraft::files
 {
 
-NameSearch::NameSearch(const Disk& disk, const Reach& reach, const std::string& folder, const std::string& text,
-                       std::function<bool()> meanwhile)
+NameSearch::NameSearch(const Disk& disk, const Reach& reach, const What& what, std::function<bool()> meanwhile)
     : m_disk(disk),
       m_reach(reach),
       m_meanwhile(std::move(meanwhile)),
-      m_folder(folder),
-      m_text(Names::folded(text))
-{}
+      m_folder(what.folder),
+      m_text(Names::folded(what.text)),
+      m_folders(what.folders)
+{
+    if (!m_folder.empty())
+    {
+        m_level.emplace_back();
+        return;
+    }
+
+    for (const Entry& root : reach.roots())
+    {
+        if (m_roots.insert(root.name).second)
+        {
+            m_level.push_back(root.name);
+        }
+    }
+}
+
+std::string NameSearch::pathOf(const std::string& name) const
+{
+    return m_folder.empty() ? name : name.empty() ? m_folder : Names::join(m_folder, name);
+}
+
+bool NameSearch::fits(const Entry& e) const
+{
+    return (!m_folders || e.kind == Entry::Kind::Folder) && Names::folded(e.name).find(m_text) != std::string::npos;
+}
 
 bool NameSearch::step()
 {
@@ -28,7 +52,7 @@ bool NameSearch::step()
     }
 
     const std::string folder = std::move(m_level[m_next++]);
-    const std::string path = folder.empty() ? m_folder : Names::join(m_folder, folder);
+    const std::string path = pathOf(folder);
     std::vector<Entry> entries;
 
     // of a very large folder only what counts is kept
@@ -36,41 +60,41 @@ bool NameSearch::step()
     {
         if (++m_looked % 1000 == 0 && !m_meanwhile())
         {
+            m_over = true;
+
             return Disk::Take::Stop;
         }
 
-        const bool wanted =
-            e.usable && (e.kind == Entry::Kind::Folder || Names::folded(e.name).find(m_text) != std::string::npos);
-
-        return wanted ? Disk::Take::Keep : Disk::Take::Skip;
+        return e.usable && (e.kind == Entry::Kind::Folder || fits(e)) ? Disk::Take::Keep : Disk::Take::Skip;
     };
 
     std::string why = m_reach.refusal(path, Reach::Use::Look);
 
     why = why.empty() ? m_disk.list(path, &entries, counts) : why;
 
-    if (!why.empty() && folder.empty())
+    if (m_over || (!why.empty() && folder.empty()))
     {
-        m_code = why;
+        m_code = m_over ? "over" : why;
 
         return false;
     }
 
     for (Entry& e : entries)
     {
-        const std::string name = folder.empty() ? e.name : folder + "/" + e.name;
+        const std::string name = folder.empty() ? e.name : Names::join(folder, e.name);
 
         if (m_reach.isOwn(e) || m_folder.size() + name.size() >= Names::kPath)
         {
             continue;
         }
 
-        if (e.kind == Entry::Kind::Folder && m_disk.searched(Names::join(m_folder, name)))
+        const std::string whole = pathOf(name);
+        if (e.kind == Entry::Kind::Folder && !m_roots.contains(whole) && m_disk.searched(whole))
         {
             m_below.push_back(name);
         }
 
-        if (Names::folded(e.name).find(m_text) != std::string::npos)
+        if (fits(e))
         {
             e.name = name;
             m_found.push_back(std::move(e));

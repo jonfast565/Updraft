@@ -42,7 +42,7 @@ AccessKeysDesk::AccessKeysDesk(ConsoleCore* core, QObject* parent)
     : QObject(parent),
       m_core(core),
       m_rows({ "text", "line", "tone", "connected" }),
-      m_scopes({ "text", "hint", "ticked", "whyNot" })
+      m_scopes({ "text", "hint", "info", "ticked", "whyNot" })
 {
     const auto onChanged = [this]
     {
@@ -350,27 +350,27 @@ void AccessKeysDesk::showScopes()
         {
             KeyScope::Read,
             tr("Read"),
-            tr("Machines, compliance, alerts, commands. Always on.")
+            tr("It may see machines, compliance, alerts and the commands that were sent, but not what scripts say or print. Every key may do this.")
         },
         {
             KeyScope::Private,
             tr("Read scripts and output"),
-            tr("Also the server's record and hardware addresses.")
+            tr("It may also read the text of scripts, what they printed, the server's record of who did what, and the hardware addresses of machines. Scripts that are encrypted stay unreadable.")
         },
         {
             KeyScope::Change,
             tr("Make changes"),
-            tr("Rules, tags, exceptions, alerts. Also forgets machines for good, shuts them out and denies waiting commands. Never sends a command.")
+            tr("It may edit rules, tags, exceptions and alerts. It may also forget machines for good, shut them out and deny commands that wait for approval. It can't send a command.")
         },
         {
             KeyScope::Sign,
             tr("Let the server approve"),
-            tr("Versions, rollouts, settings and assigned software, on every machine.")
+            tr("It may have the server approve versions, rollouts, settings and assigned software, for every machine and without asking you.")
         },
         {
             KeyScope::Run,
             tr("Run commands without a person"),
-            tr("Scripts, installs and restarts, at once, on the machines that automation was granted for.")
+            tr("It may run scripts, install software and restart machines. Nobody is asked first. It reaches only the machines that automation was granted for, and only where the owner allows it.")
         }
     };
 
@@ -395,7 +395,8 @@ QVariantMap AccessKeysDesk::scopeRow(const QString& key, const QString& text, co
     {
         { "key", key },
         { "text", text },
-        { "hint", may ? hint : why },
+        { "hint", why },
+        { "info", may ? hint : QString() },
         { "ticked", m_ticked.contains(key) },
         { "whyNot", why }
     };

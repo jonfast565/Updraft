@@ -409,6 +409,163 @@ public:
         REQUIRE(tree.rows()->count() == 1);
     }
 
+    // While a folder is searched for, only what was found is in the tree.
+    void aFolderIsFoundInTheTree()
+    {
+        DiskQuickRig rig(true, true);
+        fleet_ui::DiskDesk* desk = rig.desk();
+        DiskFolder* folder = desk->folder();
+        QQuickWindow* window = rig.c->w();
+
+        rig.start(true);
+        rig.look("");
+
+        fleet_ui::DiskFinder* finder = desk->finder();
+
+        rig.c->write("treeSearch", "LOGS");
+        REQUIRE(finder->active());
+        UPDRAFT_TRY(finder->rows()->rowOf(QString::fromStdString(rig.there("logs"))) > 0, 20000);
+        QuickLook::snapBoth(window, "files-9-tree-found");
+        UPDRAFT_TRY(rig.c->shown(("branch-" + rig.there("logs")).c_str()), 5000);
+        REQUIRE(rig.c->click(("branch-" + rig.there("logs")).c_str()));
+        UPDRAFT_TRY(folder->path().endsWith("/logs") && folder->state() == DiskFolder::Filled, 5000);
+        REQUIRE(finder->active());
+        rig.c->write("treeSearch", "no folder has this name");
+        UPDRAFT_COMPARE(finder->text(), QString("no folder has this name"));
+        rig.c->write("treeSearch", "");
+        REQUIRE((!finder->active() && !finder->searching()));
+        UPDRAFT_TRY(desk->tree()->rows()->rowOf(QString::fromStdString(rig.there())) == 0, 5000);
+    }
+
+    // The machine is asked once for a word, not for each letter, and of what it found only some is here.
+    void foldersAreFound()
+    {
+        using M = Many::M;
+
+        std::vector<std::string> sought;
+        std::deque<std::pair<std::uint32_t, M::Page>> asked;
+        std::uint32_t id = 0;
+        int total = 0;
+
+        const auto l1 = [&](const std::string& text)
+        {
+            sought.push_back(text);
+            return ++id;
+        };
+
+        const auto l2 = [&](const M::Page& q)
+        {
+            asked.emplace_back(++id, q);
+            return id;
+        };
+
+        fleet_ui::DiskFinder finder(
+        {
+            l1, l2,
+        });
+
+        const auto answer = [&]
+        {
+            while (!asked.empty())
+            {
+                const auto [number, q] = asked.front();
+                M::Paged page;
+
+                asked.pop_front();
+                REQUIRE((q.look.found && q.look.folders));
+                page.id = number;
+                page.from = q.from;
+                page.total = page.all = std::uint32_t(total);
+
+                for (int i = int(q.from); i < total && i < int(q.from + q.count); ++i)
+                {
+                    files::Entry e;
+
+                    e.name = "/srv/d" + std::to_string(10'000 + i) + "/log";
+                    e.kind = files::Entry::Kind::Folder;
+
+                    page.items.push_back(e);
+                }
+
+                REQUIRE(finder.take(page));
+            }
+        };
+
+        const auto at = [&](const QString& key)
+        {
+            return finder.rows()->rowOf(key);
+        };
+
+        files::Entry root;
+
+        root.name = "/";
+        root.kind = files::Entry::Kind::Volume;
+
+        finder.setRoots({ root });
+
+        for (const char* typed : { "l", "lo", "log" })
+        {
+            finder.setText(typed);
+        }
+
+        REQUIRE((finder.active() && finder.searching() && sought.empty()));
+        UPDRAFT_TRY(!sought.empty(), 5000);
+        UPDRAFT_COMPARE(sought.size(), 1U);
+        UPDRAFT_COMPARE(sought[0], std::string("log"));
+
+        // Return doesn't wait, and asks for nothing that is asked for
+        finder.begin();
+        UPDRAFT_COMPARE(sought.size(), 1U);
+        finder.setText("logs");
+        finder.begin();
+        UPDRAFT_COMPARE(sought.size(), 2U);
+
+        const std::uint32_t search = id;
+
+        total = 2;
+        finder.found({ search - 1, 5, 1 }); // of the one before
+        REQUIRE(asked.empty());
+        finder.found({ search, 50, 2 });
+        answer();
+        UPDRAFT_COMPARE(finder.rows()->count(), 6); // the disk, srv, and two with a folder above each
+        UPDRAFT_COMPARE(finder.rows()->rows()[0]["text"].toString(), QString("The disk"));
+        UPDRAFT_COMPARE(finder.rows()->rows()[1]["sign"].toInt(), int(fleet_ui::DiskTree::Way));
+        UPDRAFT_COMPARE(finder.rows()->rows()[3]["depth"].toInt(), 3);
+        UPDRAFT_COMPARE(finder.rows()->rows()[3]["sign"].toInt(), int(fleet_ui::DiskTree::None));
+
+        // more is found while that is on its way
+        total = 1000;
+        finder.found({ search, 500, 400 });
+        finder.found({ search, 900, 1000 });
+        answer();
+        finder.searched(search, "");
+        REQUIRE(!finder.searching());
+        UPDRAFT_COMPARE(finder.state(), QString("1,000 found"));
+        UPDRAFT_COMPARE(finder.rows()->rows().last()["text"].toString(), QString("800 more"));
+
+        for (int i = 0; i < 10 && at("/srv/d10999/log") < 0; ++i)
+        {
+            finder.watch(finder.rows()->count() - 5, finder.rows()->count());
+            answer();
+            REQUIRE(finder.rows()->count() <= 2 * fleet_ui::DiskFinder::kHeld * fleet_ui::DiskFinder::kPage + 4);
+        }
+
+        REQUIRE((at("/srv/d10999/log") > 0 && at("/srv/d10000/log") < 0));
+        finder.watch(0, 3);
+        answer();
+        REQUIRE((at("/srv/d10000/log") > 0 && at("/srv/d10999/log") < 0));
+
+        // nothing, and back to the tree
+        finder.setText("none");
+        finder.begin();
+        finder.searched(id, "");
+        REQUIRE(finder.none());
+        UPDRAFT_COMPARE(finder.rows()->count(), 0);
+        finder.clear();
+        REQUIRE((!finder.active() && !finder.searching() && !finder.none()));
+        UPDRAFT_COMPARE(sought.size(), 3U); // it was over: there is nothing to end
+    }
+
     // Every code that the library gives has a sentence.
     void everyReasonHasWords()
     {
@@ -429,4 +586,6 @@ UPDRAFT_CASE(TstDiskQuick, filesGoBothWaysAndAreChanged)
 UPDRAFT_CASE(TstDiskQuick, whoMayOnlyLookCanGet)
 UPDRAFT_CASE(TstDiskQuick, aFolderOfAMillion)
 UPDRAFT_CASE(TstDiskQuick, treeOfVeryManyFolders)
+UPDRAFT_CASE(TstDiskQuick, aFolderIsFoundInTheTree)
+UPDRAFT_CASE(TstDiskQuick, foldersAreFound)
 UPDRAFT_CASE(TstDiskQuick, everyReasonHasWords)

@@ -7,7 +7,6 @@ USheet {
     required property JoinForm form
     objectName: "joinSheet"
     title: qsTr("Join a fleet")
-    words: qsTr("Whoever looks after the fleet gives you a code.")
     verb: form.asksFirst ? qsTr("Join…") : qsTr("Join")
     stays: true
     ready: form.whyNot === ""
@@ -26,6 +25,7 @@ USheet {
     FormField {
         width: parent.width
         label: qsTr("Code")
+        info: qsTr("Whoever looks after the fleet makes it in Updraft Fleet, under Machines, Joining. It says which fleet this computer joins, and works only for a while.")
         problem: sheet.form.codeProblem
         UField {
             id: code
@@ -45,8 +45,8 @@ USheet {
             color: Theme.muted
         }
         UInfo {
-            about: qsTr("the code alone")
-            words: qsTr("On the same network this computer finds the server by the code, and the code proves which fleet it is. From elsewhere it needs the server's address, and the root certificate with its fingerprint.")
+            about: qsTr("a server on another network")
+            words: qsTr("On the server's own network the code is enough: this computer finds the server with it and checks that it is the right one. From another network it can't look, so it needs the server's address and the fleet's root certificate. Compare the certificate's fingerprint with the one you were given.")
         }
     }
     FormField {

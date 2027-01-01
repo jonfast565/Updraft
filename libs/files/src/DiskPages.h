@@ -3,7 +3,7 @@
 // | Description: The folders somebody looks at, read once and put in order here, so that any part of |
 // |              them can be shown at once.                                                          |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "NameSearch.h"
@@ -14,6 +14,7 @@
 #include "updraft/files/Messages.h"
 #include "updraft/files/Reach.h"
 
+#include <array>
 #include <cstdint>
 #include <deque>
 #include <functional>
@@ -27,7 +28,7 @@ namespace updraft::files
 {
 
 // The folders somebody looks at, read once and put in order here, so that any part of them can be shown at once. Also
-// what a search has found so far.
+// what the searches have found so far: one for everything, one for folders only.
 class DiskPages
 {
 public:
@@ -43,19 +44,22 @@ public:
 
     std::string page(const Messages::Page& q, Messages::Paged* out); // "" or why not
 
-    void find(const std::string& folder, const std::string& text);
+    // `goesOn` is called now and then while a step takes long. False: nobody waits for this search any more.
+    void find(const NameSearch::What& what, std::function<bool()> goesOn);
 
-    void stop() { m_search.reset(); } // what was found stays
+    void stop(bool folders) { m_hunts[folders].search.reset(); } // what was found stays; never within its step()
 
-    bool searching() const { return m_search != nullptr; }
+    bool searching(bool folders) const { return m_hunts[folders].search != nullptr; }
 
-    bool step(); // false: the search is over
+    bool stepping(bool folders) const { return m_hunts[folders].stepping; }
 
-    const std::string& code() const { return m_code; }
+    bool step(bool folders); // false: the search is over
 
-    std::uint64_t looked() const { return m_looked; }
+    const std::string& code(bool folders) const { return m_hunts[folders].code; }
 
-    std::size_t found() const { return m_results.all.size(); }
+    std::uint64_t looked(bool folders) const { return m_hunts[folders].looked; }
+
+    std::size_t found(bool folders) const { return m_hunts[folders].results.all.size(); }
 
 private:
     static constexpr std::size_t kFolders = 8;
@@ -77,6 +81,15 @@ private:
         std::deque<Ordered> orders;
     };
 
+    struct Hunt
+    {
+        Folder results;
+        std::unique_ptr<NameSearch> search;
+        std::uint64_t looked = 0;
+        std::string code;
+        bool stepping = false;
+    };
+
     static bool isBefore(const Ranked& a, const Ranked& b, const Look& look);
     static Ranked ranked(const Entry& e, std::uint32_t at, Look::Order order);
 
@@ -89,10 +102,7 @@ private:
     std::function<bool()> m_meanwhile;
     std::set<std::string> m_reading;
     std::deque<std::unique_ptr<Folder>> m_folders; // the last one that was asked for first
-    Folder m_results;
-    std::unique_ptr<NameSearch> m_search;
-    std::uint64_t m_looked = 0;
-    std::string m_code;
+    std::array<Hunt, 2> m_hunts;                   // for everything, for folders
 };
 
 } // namespace updraft::files

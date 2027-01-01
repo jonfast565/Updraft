@@ -77,7 +77,7 @@ Column {
                 UInfo {
                     about: qsTr("the ID")
                     article: "make-a-package"
-                    words: qsTr("What machines know the product by. Keep it the same for every version.")
+                    words: qsTr("Machines tell products apart by it, such as acme-viewer. Keep it the same for every version: with another ID it is another product, and the old one isn't updated.")
                 }
             }
         }
@@ -177,7 +177,7 @@ Column {
                 }
                 UInfo {
                     about: qsTr("what people start")
-                    words: qsTr("It gets a place in the menu. One without a window can be started by its name in a terminal.")
+                    words: qsTr("The program people open. It gets a place in the Start menu, in Applications or in the menu of the desktop. If it has no window, it can be started by its name in a terminal instead.")
                 }
             }
         }

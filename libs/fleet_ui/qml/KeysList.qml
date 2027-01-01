@@ -18,7 +18,7 @@ Item {
         beside: UInfo {
             about: qsTr("keys")
             article: "keys"
-            words: qsTr("The main key decides who may approve. Approval keys approve what machines do. Access keys let programs use this server.")
+            words: qsTr("Main key: decides who may approve, and is used for that only. Approval keys: each person has one and approves commands, software and settings with it; the server may have one for everyday work. Access keys: a program, such as an AI client, uses the server with one. Keys of machines: each machine proves with its own who it is.")
         }
         UButton {
             objectName: "newKey"

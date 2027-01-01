@@ -37,7 +37,6 @@ Item {
         shelf: view.software.shelf
         title: qsTr("Get software")
         emptyTitle: qsTr("Nothing is offered yet")
-        emptyText: qsTr("Your administrator chooses what shows here.")
         emptyAction: qsTr("Check again")
         failedText: view.desk.softwareOff
         onEmptyTriggered: view.software.check()

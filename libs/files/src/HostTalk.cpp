@@ -91,15 +91,16 @@ bool HostTalk::isLong(const Wire::Any& question)
     return std::holds_alternative<M::Peek>(question) || std::holds_alternative<M::Page>(question);
 }
 
-// What is long waits until there is room for it. While something large is read, what needs the same folder waits, too,
-// and what would begin work of its own.
+// What is long waits until there is room for it. While something large is read, what needs the same folder waits, too.
+// A search waits only for the one it takes the place of, and that one ends at once.
 bool HostTalk::waits(const Wire::Any& question, bool room) const
 {
     const auto* page = std::get_if<M::Page>(&question);
-    const bool own = std::holds_alternative<M::Find>(question) || std::holds_alternative<M::Measure>(question);
+    const auto* find = std::get_if<M::Find>(&question);
+    const bool measures = std::holds_alternative<M::Measure>(question);
 
-    return (isLong(question) && !room) ||
-           (m_within > 0 && (own || (page && !page->look.found && m_pages->isReading(page->look.folder))));
+    return (isLong(question) && !room) || (find && m_pages->stepping(find->folders)) || (measures && m_walk) ||
+           (page && !page->look.found && m_pages->isReading(page->look.folder));
 }
 
 bool HostTalk::meanwhile()
@@ -112,7 +113,11 @@ bool HostTalk::meanwhile()
     if (m_within < 3)
     {
         ++m_within;
+
+        // the folder may be a very large one, and nobody waits for it who wants something else
         next();
+        measure();
+        search();
         --m_within;
     }
 
@@ -165,13 +170,10 @@ bool HostTalk::next()
 
 bool HostTalk::answer()
 {
-    if (m_walk)
-    {
-        measure();
-        return true;
-    }
+    const bool any = next();
+    const bool counts = measure();
 
-    return next() || search();
+    return search() || any || counts;
 }
 
 void HostTalk::begin(const M::Page& q)
@@ -212,11 +214,17 @@ void HostTalk::begin(const M::Measure& q)
     m_walk = std::make_unique<TreeWalk>(m_disk, m_reach, q.paths, Reach::Use::Look, kCounted);
 }
 
-void HostTalk::measure()
+// A folder at a time.
+bool HostTalk::measure()
 {
+    if (!m_walk)
+    {
+        return false;
+    }
+
     if (m_walk->step())
     {
-        return;
+        return true;
     }
 
     m_exchange.say(M::Measured
@@ -227,6 +235,7 @@ void HostTalk::measure()
     });
     done(m_id, m_walk->code());
     m_walk.reset();
+    return true;
 }
 
 void HostTalk::begin(const M::Inspect& q)
@@ -284,12 +293,28 @@ void HostTalk::begin(const M::Peek& q)
     done(q.id, peek(q));
 }
 
+bool HostTalk::isReplaced(bool folders) const
+{
+    const Latch::Hold hold(m_latch);
+
+    const auto isNext = [folders](const auto& one)
+    {
+        const auto* find = std::get_if<M::Find>(&one.first);
+
+        return find && find->folders == folders;
+    };
+
+    return std::ranges::any_of(m_asked, isNext);
+}
+
 void HostTalk::begin(const M::Find& q)
 {
-    if (m_pages->searching())
+    Hunt& hunt = m_hunts[q.folders];
+
+    if (m_pages->searching(q.folders))
     {
-        m_pages->stop();
-        done(m_searching, "over");
+        m_pages->stop(q.folders);
+        done(hunt.id, "over");
     }
 
     if (q.text.empty())
@@ -297,38 +322,52 @@ void HostTalk::begin(const M::Find& q)
         return done(q.id, "");
     }
 
-    m_pages->find(q.folder, q.text);
-    m_searching = q.id;
-    m_saidFound = {};
+    const auto goesOn = [this, folders = q.folders]
+    {
+        return meanwhile() && !isReplaced(folders);
+    };
+
+    m_pages->find({ q.folder, q.text, q.folders }, goesOn);
+    hunt.id = q.id;
+    hunt.said = {};
 }
 
-// A folder at a time, and now and then how far it is.
+// One folder further in each.
 bool HostTalk::search()
 {
-    if (!m_pages->searching())
+    const bool all = search(false);
+
+    return search(true) || all;
+}
+
+// Now and then it says how far it is.
+bool HostTalk::search(bool folders)
+{
+    if (!m_pages->searching(folders) || m_pages->stepping(folders))
     {
         return false;
     }
 
-    const bool more = m_pages->step();
+    Hunt& hunt = m_hunts[folders];
+    const bool more = m_pages->step(folders);
     const auto now = std::chrono::steady_clock::now();
 
-    if (more && now - m_saidFound < std::chrono::milliseconds(300))
+    if (more && now - hunt.said < std::chrono::milliseconds(300))
     {
         return true;
     }
 
-    m_saidFound = now;
+    hunt.said = now;
     m_exchange.say(M::Found
     {
-        m_searching,
-        m_pages->looked(),
-        std::uint32_t(m_pages->found())
+        hunt.id,
+        m_pages->looked(folders),
+        std::uint32_t(m_pages->found(folders))
     });
 
     if (!more)
     {
-        done(m_searching, m_pages->code());
+        done(hunt.id, m_pages->code(folders));
     }
 
     return true;

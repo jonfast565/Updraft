@@ -10,11 +10,14 @@ USheet {
     objectName: "helpSheet"
     title: qsTr("Ask for help")
     words: help.words
+    about: qsTr("your request")
+    info: qsTr("It goes to the people who look after this computer, with your account's name and the note. Their answer comes as a message here and is shown to whoever is at the screen then, so don't ask for passwords this way.")
+    article: "ask-for-help"
     verb: qsTr("Send")
     stays: true
     ready: help.whyNotSend === ""
     why: help.whyNotSend
-    first: about
+    first: topic
     onSubmitted: help.send()
     Connections {
         target: sheet.help
@@ -30,7 +33,7 @@ USheet {
         width: parent.width
         label: qsTr("About")
         USelect {
-            id: about
+            id: topic
             objectName: "helpSubject"
             width: parent.width
             model: sheet.help.subjects

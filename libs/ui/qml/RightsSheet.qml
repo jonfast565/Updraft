@@ -7,7 +7,6 @@ USheet {
     required property RightsDesk rights
     objectName: "rightsSheet"
     title: rights.asking ? qsTr("Ask for administrator rights") : qsTr("Become administrator")
-    words: rights.asking ? qsTr("The people who look after this computer read this, with your account's name.") : qsTr("The people who look after this computer see it, with your account's name.")
     verb: rights.asking ? qsTr("Send") : qsTr("Become administrator")
     stays: true
     ready: rights.whyNotSend === ""
@@ -26,6 +25,7 @@ USheet {
     FormField {
         width: parent.width
         label: qsTr("What for")
+        info: sheet.rights.asking ? qsTr("The people who look after this computer read this reason, with your account's name, and decide. You get the answer here.") : qsTr("The reason goes into this computer's history and to the people who look after it, with your account's name and the time.")
         problem: sheet.rights.reasonProblem
         UField {
             id: reason

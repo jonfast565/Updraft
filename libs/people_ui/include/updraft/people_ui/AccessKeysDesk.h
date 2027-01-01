@@ -4,7 +4,7 @@
 // |              (accounts::AccessKey) and programs that somebody connected by signing in            |
 // |              (accounts::ClientGrant).                                                            |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_forms/RowsModel.h"
@@ -43,7 +43,7 @@ class UPDRAFT_PEOPLE_UI_EXPORT AccessKeysDesk : public QObject
     Q_PROPERTY(QStringList periods READ periods CONSTANT FINAL)
     Q_PROPERTY(int period READ period WRITE setPeriod NOTIFY changed FINAL)
     Q_PROPERTY(updraft::quick_style::RowsModel* scopes READ scopes CONSTANT
-                   FINAL) // text, hint (or why it is off), ticked, whyNot
+                   FINAL) // text, hint (why it is off), info, ticked, whyNot
     Q_PROPERTY(bool busy READ busy NOTIFY changed FINAL)
     Q_PROPERTY(QString refused READ refused NOTIFY changed FINAL)
     // as it is shown once

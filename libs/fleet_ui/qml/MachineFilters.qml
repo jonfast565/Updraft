@@ -129,7 +129,7 @@ T.Popup {
             width: parent.width
             label: qsTr("Condition")
             problem: box.desk.wrong ? box.desk.found : ""
-            hint: box.desk.found !== "" ? box.desk.found : qsTr("As in a rule, such as disk.free < 10 GB")
+            hint: box.desk.found !== "" ? box.desk.found : qsTr("Such as disk.free < 10 GB")
             UField {
                 id: condition
                 objectName: "condition"

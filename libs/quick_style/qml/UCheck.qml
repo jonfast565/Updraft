@@ -6,8 +6,10 @@ T.AbstractButton {
     id: check
     property bool on: false
     property bool wrong: false
-    property string hint
-    implicitWidth: Math.min(Math.max(words.implicitWidth, about.visible ? about.implicitWidth : 0), 600) + 24
+    property string hint         // what it stands at, or why it is off: no explanation
+    property string info         // the explanation, behind a button
+    property string article
+    implicitWidth: Math.min(Math.max(named.implicitWidth + (more.active ? more.width + 4 : 0), below.visible ? below.implicitWidth : 0), 600) + 24
     implicitHeight: Math.max(Theme.slim, said.implicitHeight + 6)
     focusPolicy: Qt.StrongFocus
     hoverEnabled: true
@@ -19,12 +21,20 @@ T.AbstractButton {
     contentItem: Item {
         UTick {
             x: 2
-            y: said.y + (words.height - height) / 2
+            y: said.y + (named.height - height) / 2
             text: check.text
             on: check.on
             wrong: check.wrong
             Accessible.ignored: true
             onClicked: check.clicked()
+        }
+        UInfoSlot {
+            id: more
+            x: said.x + named.width + 4
+            y: said.y + (named.height - height) / 2
+            about: check.text
+            words: check.info
+            article: check.article
         }
         Column {
             id: said
@@ -32,14 +42,14 @@ T.AbstractButton {
             width: parent.width - x
             anchors.verticalCenter: parent.verticalCenter
             UText {
-                id: words
-                width: parent.width
+                id: named
+                width: Math.min(implicitWidth, parent.width - (more.active ? more.width + 4 : 0))
                 text: check.text
                 color: check.enabled ? Theme.ink : Theme.muted
                 Accessible.ignored: true
             }
             UText {
-                id: about
+                id: below
                 visible: text !== ""
                 width: parent.width
                 text: check.hint

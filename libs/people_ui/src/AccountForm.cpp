@@ -98,7 +98,7 @@ QString AccountForm::words() const
 {
     if (m_made)
     {
-        return tr("Hand it over in person. It is shown only now, and has to be changed at the first sign-in.");
+        return tr("It is shown only now.");
     }
 
     return fresh() ? QString() : m_ends;

@@ -2,7 +2,7 @@
 // | File:        DiskTree.h                                                                          |
 // | Description: The folders of a machine as a tree, each to be opened and closed.                   |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/files/Entry.h"
@@ -40,7 +40,8 @@ public:
     {
         None,
         Plus, // there may be folders in it
-        Minus
+        Minus,
+        Way // leads to something that was found, and wasn't found itself
     };
     Q_ENUM(Sign)
 

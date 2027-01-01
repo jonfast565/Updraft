@@ -10,7 +10,6 @@ Item {
         visible: !view.history.chosen
         glyph: UIcon.Clock
         title: qsTr("Nothing to show")
-        text: qsTr("Installs and what the updater noted are kept here.")
     }
     Flickable {
         id: flick

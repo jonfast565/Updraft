@@ -79,7 +79,7 @@ Item {
         }
         UInfo {
             about: qsTr("the syntax check")
-            words: qsTr("Checks syntax with this computer's interpreter, without running it.")
+            words: qsTr("Reads the script with the interpreter on this computer, such as bash -n or PowerShell's parser, and marks the lines with mistakes. Nothing runs. It can't be done for an interpreter this computer doesn't have.")
         }
     }
     UMenu {

@@ -177,7 +177,8 @@ ctest --preset mac-debug -E native        # about 2 minutes; the native suite is
 QT_QPA_PLATFORM=offscreen UPDRAFT_SCREENSHOTS=/tmp/shots build/mac-debug/tests/tst_fleet_ui   # the agent's window: tst_ui, tst_agent_looks
 ```
 - Always run commands from the repository root with absolute paths; `build/` is ignored.
-- Keep screen text to a few words: explanations go behind a button like the restart notice's "Why?" (`UInfo`), no marketing copy. Warnings before a dangerous step stay visible.
+- **No explainer text on the screen** (decided by the owner): a label, a value, a reason, a problem, a question, no sentence that tells how something works. Such a text goes, or stands behind the button beside what it explains (`info` of `FormField`, `UCheck`, `USwitch`, `USheet`; else `UInfo`).
+  A bubble describes: what the thing does, what each choice leads to, its limits, an example. One that only says what the label says is removed. `hint` is for what a field stands at or the form it has to have. No marketing copy. Warnings before a dangerous step stay visible, in a few words.
 - GUI changes: look at the screenshots in light and dark mode, and keep accessible names on every control
   (`tst_fleet_ui` fails on an unnamed control and on tone colours below 3:1 contrast).
 - The icon (`Updraft.icns`) is rendered at build time by `updraft-icongen` from the brand mark in `libs/ui_style`.

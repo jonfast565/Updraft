@@ -123,7 +123,8 @@ USheet {
                         width: parent.width - x
                         visible: sheet.form.standing
                         text: qsTr("Nobody at the machine can remove it")
-                        hint: qsTr("If it goes missing, it is installed again.")
+                        info: qsTr("The software can't be removed in Updraft on that machine, and is installed again when it goes missing in some other way. An administrator of the machine can still remove it by hand.")
+                        article: "assign-software"
                         on: sheet.form.required
                         onClicked: sheet.form.required = !sheet.form.required
                     }

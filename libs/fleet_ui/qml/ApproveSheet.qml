@@ -66,7 +66,6 @@ USheet {
         visible: sheet.desk.needReason
         width: parent.width
         label: qsTr("Reason")
-        hint: qsTr("Kept in the rollout's record.")
         UField {
             id: reason
             objectName: "approveReason"

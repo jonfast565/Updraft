@@ -3,11 +3,12 @@
 // | Description: The disks of one machine, live, without its window: looks around, gets and sends    |
 // |              files, and has the machine copy, move and delete them.                              |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/file_session/Transfers.h"
 #include "updraft/file_session/ViewerSession.h"
+#include "updraft/session_ui/DiskFinder.h"
 #include "updraft/session_ui/DiskFolder.h"
 #include "updraft/session_ui/DiskInspector.h"
 #include "updraft/session_ui/DiskName.h"
@@ -40,6 +41,7 @@ class UPDRAFT_SESSION_UI_EXPORT DiskDesk : public SessionDesk
     Q_PROPERTY(bool mayChange READ mayChange NOTIFY changed FINAL)           // what the session has
     Q_PROPERTY(updraft::fleet_ui::DiskFolder* folder READ folder CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::DiskTree* tree READ tree CONSTANT FINAL)
+    Q_PROPERTY(updraft::fleet_ui::DiskFinder* finder READ finder CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::DiskInspector* inspector READ inspector CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::DiskQueue* queue READ queue CONSTANT FINAL)
     Q_PROPERTY(QVariantList places READ places NOTIFY changed FINAL) // {text, path}: where people look
@@ -70,6 +72,8 @@ public:
     DiskFolder* folder() { return &m_folder; }
 
     DiskTree* tree() { return &m_tree; }
+
+    DiskFinder* finder() { return &m_finder; }
 
     DiskInspector* inspector() { return &m_inspector; }
 
@@ -177,6 +181,7 @@ private:
     file_session::Transfers m_transfers;
     DiskFolder m_folder;
     DiskTree m_tree;
+    DiskFinder m_finder;
     DiskInspector m_inspector;
     DiskQueue m_queue;
     DiskName m_naming;

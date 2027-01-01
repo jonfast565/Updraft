@@ -53,7 +53,7 @@ Column {
                 id: more
                 about: qsTr("lost and stolen keys")
                 article: "lost-or-stolen-key"
-                words: qsTr("The article says more about each case.")
+                words: qsTr("A revoked key approves nothing more on a machine once that has the new trust file. A machine that is off trusts it until it is back, or until the key's certificate ends. What the key approved before, such as the policy and releases, has to be approved again with another one.")
             }
         }
     }

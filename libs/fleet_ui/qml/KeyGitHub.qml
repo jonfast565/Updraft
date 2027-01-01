@@ -39,7 +39,7 @@ Column {
             UInfo {
                 about: qsTr("the GitHub token")
                 article: "github-releases"
-                words: qsTr("The fleet server fetches releases of packages that come from GitHub. It needs a token for private repositories only.")
+                words: qsTr("The fleet server uses it to fetch releases of packages that come from GitHub. Public repositories work without one, private ones don't. Once saved it is not shown again, only replaced or removed.")
             }
         }
         UText {

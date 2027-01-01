@@ -70,7 +70,7 @@ FocusScope {
             UInfo {
                 about: qsTr("settings")
                 article: "settings-here"
-                words: qsTr("Anybody at this computer can look. Saving needs an administrator, unless the updater is only yours. What the fleet sets can be kept as this computer has it; the people who look after it see that.")
+                words: qsTr("Everybody at this computer can look at them. To save a change you need an administrator's password, unless the updater works only for you. A setting that comes from the fleet can be kept as this computer has it: the fleet then can't change it any more, and the people who look after this computer see that.")
             }
         }
         UChoice {
@@ -124,7 +124,7 @@ FocusScope {
                 [SettingsDesk.NoMatch]: qsTr("Nothing found"),
                 [SettingsDesk.Empty]: qsTr("No setting is like that")
             })[page.desk.state] ?? ""
-        text: page.desk.state === SettingsDesk.Failed ? page.desk.problem : page.desk.state === SettingsDesk.Off ? qsTr("Its settings show here once it does.") : ""
+        text: page.desk.state === SettingsDesk.Failed ? page.desk.problem : ""
         action: page.desk.state === SettingsDesk.NoMatch ? qsTr("Clear the search") : page.desk.state === SettingsDesk.Failed ? qsTr("Try again") : page.offers ? qsTr("Keep Updraft up to date…") : ""
         onTriggered: {
             if (page.offers) {

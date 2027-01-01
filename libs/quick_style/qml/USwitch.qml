@@ -3,9 +3,11 @@ import QtQuick.Templates as T
 
 T.Switch {
     id: control
-    property string hint
+    property string hint         // what it stands at: no explanation
+    property string info         // the explanation, behind a button
+    property string article
     implicitWidth: 300
-    implicitHeight: Math.max(28, words.implicitHeight)
+    implicitHeight: Math.max(28, lines.implicitHeight)
     focusPolicy: Qt.StrongFocus
     Accessible.name: text
     Accessible.description: hint
@@ -34,13 +36,24 @@ T.Switch {
         }
     }
     contentItem: Column {
-        id: words
+        id: lines
         rightPadding: 56
-        UText {
+        Row {
             width: parent.width - 56
-            text: control.text
-            font.weight: Font.Medium
-            color: control.enabled ? Theme.ink : Theme.muted
+            spacing: 4
+            UText {
+                width: Math.min(implicitWidth, parent.width - (more.active ? more.width + 4 : 0))
+                text: control.text
+                font.weight: Font.Medium
+                color: control.enabled ? Theme.ink : Theme.muted
+            }
+            UInfoSlot {
+                id: more
+                anchors.verticalCenter: parent.verticalCenter
+                about: control.text
+                words: control.info
+                article: control.article
+            }
         }
         UText {
             width: parent.width - 56

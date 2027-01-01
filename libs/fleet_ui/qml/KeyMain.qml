@@ -113,7 +113,7 @@ Column {
             }
             UInfo {
                 about: qsTr("a main key on another computer")
-                words: qsTr("Save the requests here, renew them there with updraftctl, and open what it made.")
+                words: qsTr("Certificates are renewed with the main key. When that is on another computer: save the requests here as a file, take it there, run updraftctl cert renew --round FILE --out ANSWER, and open that answer here. The main key never leaves its computer.")
             }
         }
     }

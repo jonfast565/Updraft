@@ -2,7 +2,7 @@
 // | File:        Encode.h                                                                            |
 // | Description: Each message begins with its place in Wire::Any, counted from 1.                    |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/files/Wire.h"
@@ -36,7 +36,7 @@ public:
 
     void operator()(const M::Peek& m) { m_w.u32(m.id).text(m.path).u64(m.at).u32(m.most); }
 
-    void operator()(const M::Find& m) { m_w.u32(m.id).text(m.folder).text(m.text); }
+    void operator()(const M::Find& m) { m_w.u32(m.id).text(m.folder).text(m.text).u8(m.folders); }
 
     void operator()(const M::Add& m);
 

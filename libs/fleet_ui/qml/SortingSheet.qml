@@ -86,7 +86,8 @@ USheet {
         width: parent.width
         label: qsTr("Values")
         problem: sheet.visible ? sheet.form.valueProblem(typed.text) : ""
-        hint: qsTr("A machine has one of them, or none.")
+        info: qsTr("A machine has one value of a category at most, such as Kiosk or Front desk for the category Role. Choosing another one replaces it. Settings and software can be given to all machines with a value.")
+        article: "group-machines"
         Column {
             width: parent.width
             spacing: 4
@@ -170,7 +171,8 @@ USheet {
         visible: sheet.form.kind === SortingForm.Machines && loose.count > 0
         width: parent.width
         label: qsTr("Tags that look like a value")
-        hint: qsTr("Taking one over sorts the machines that have it.")
+        info: qsTr("These tags are written like values of this category, but it has no such value yet. If you take one over, it becomes a value, and the machines with that tag get the settings and software of it.")
+        article: "group-machines"
         Flow {
             width: parent.width
             spacing: 4
@@ -193,7 +195,9 @@ USheet {
         width: parent.width
         label: qsTr("Machines for which this holds")
         problem: sheet.form.whereProblem
-        hint: qsTr("Such as disk.free < 10 GB. Ctrl+Space completes.")
+        hint: qsTr("Such as disk.free < 10 GB")
+        info: qsTr("A condition as in a compliance rule. Machines belong to the group while it holds, and leave by themselves. Press Ctrl+Space for what can be asked for. Join conditions with and, or, not.")
+        article: "compliance-rules"
         RulePad {
             id: condition
             objectName: "sortingCondition"

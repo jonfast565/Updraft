@@ -24,9 +24,9 @@ TerminalDesk::TerminalDesk(ConsoleCore* core, const QString& machine, const QStr
     : SessionDesk(
           fleet::CommandAction::Terminal, core, machine, machineName, settings,
           {
-              tr("A shell with the agent's rights: usually root, or SYSTEM on Windows."),
-              tr("The machine's owner must have turned terminals on. The machine gets a request approved with your key, and its history says who opened a "
-                 "terminal and for how long, not what was typed."),
+              tr("You work there as root, or SYSTEM on Windows."),
+              tr("A shell on the machine, with the rights its agent has: usually all of them. Its owner must have turned terminals on. The machine's history says who opened a "
+                 "terminal and for how long, not what was typed. What you type and see can't be read by the fleet server."),
               tr("Open the terminal"), tr("The shell ends, and what runs in it.")
           },
           parent)

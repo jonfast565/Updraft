@@ -2,7 +2,7 @@
 // | File:        Look.h                                                                              |
 // | Description: What somebody wants to see of a folder, and in which order.                         |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include <cstdint>
@@ -32,7 +32,7 @@ struct Look
     bool down = false;
     bool hidden = true;   // these, too
     bool folders = false; // nothing else
-    bool found = false;   // not the folder: what the last search found in it and below
+    bool found = false;   // not the folder: what the last search found (`folders`: the one for these)
 
     bool operator==(const Look&) const = default;
 };

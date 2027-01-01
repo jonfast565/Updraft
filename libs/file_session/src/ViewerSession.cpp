@@ -210,7 +210,7 @@ std::uint32_t ViewerSession::peek(const std::string& path, std::uint64_t at, std
     return id;
 }
 
-std::uint32_t ViewerSession::find(const std::string& folder, const std::string& text)
+std::uint32_t ViewerSession::find(const std::string& folder, const std::string& text, bool folders)
 {
     std::uint32_t id = 0;
 
@@ -231,7 +231,8 @@ std::uint32_t ViewerSession::find(const std::string& folder, const std::string& 
         {
             id,
             folder,
-            text
+            text,
+            folders
         });
     }
 

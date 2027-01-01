@@ -21,6 +21,13 @@ using ui_style::Tone;
 using Kind = Operation::Kind;
 using State = FileBook::State;
 
+QString DiskWords::root(const std::string& path)
+{
+    const std::string name = files::Names::last(path);
+
+    return path == "/" ? tr("The disk") : shown(name.empty() ? path : name);
+}
+
 QString DiskWords::shown(const std::string& text)
 {
     return QString::fromStdString(ApproverLabel::revealed(text));

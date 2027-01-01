@@ -227,7 +227,7 @@ Flickable {
                     x: Theme.pad
                     width: parent.width - 2 * Theme.pad
                     text: kind.modelData.title
-                    hint: kind.modelData.hint
+                    info: kind.modelData.hint
                     enabled: !view.desk.muted
                     checked: kind.modelData.on
                     onToggled: view.desk.setNotification(kind.modelData.id, checked)

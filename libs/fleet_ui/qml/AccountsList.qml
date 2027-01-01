@@ -21,7 +21,7 @@ Item {
         beside: UInfo {
             about: qsTr("accounts")
             article: "accounts-and-roles"
-            words: qsTr("Who may sign in to the fleet server. Who may approve is under Keys.")
+            words: qsTr("An account lets somebody sign in to the fleet server. A viewer sees machines and whether they comply. An operator also sends what is approved, reads scripts and their output, and edits rules. An admin also looks after accounts and settings. What somebody may approve depends on their approval key, not on the role: see Keys.")
         }
         UButton {
             objectName: "addAccount"

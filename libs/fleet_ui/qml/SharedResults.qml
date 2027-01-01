@@ -10,7 +10,7 @@ USheet {
     property var pushes: []
     objectName: "sharedSheet"
     title: qsTr("Results")
-    words: pushes.length > 0 ? qsTr("Commands that were for every machine chosen.") : qsTr("No command was for every machine chosen.")
+    words: pushes.length > 0 ? "" : qsTr("No command was for every machine chosen.")
     width: 460
     verb: qsTr("Show")
     ready: picked !== ""

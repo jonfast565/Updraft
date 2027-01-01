@@ -2,7 +2,7 @@
 // | File:        DiskWords.h                                                                         |
 // | Description: The words for files of a machine and for what is done with them.                    |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/files/Listed.h"
@@ -27,6 +27,7 @@ public:
     static int tone(const files::Listed& operation);
     static QString amount(std::uint64_t items, std::uint64_t bytes); // "1,204 files, 3.2 GiB"
     static QString shown(const std::string& text);                   // a name or a path
+    static QString root(const std::string& path);                    // where looking around begins
 
 private:
     static QString running(const files::Listed& operation);

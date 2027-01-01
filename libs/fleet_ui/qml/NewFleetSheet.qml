@@ -18,7 +18,10 @@ USheet {
     readonly property string passwordProblem: filled ? desk.passwordProblem(password.text) : ""
     objectName: "newFleetSheet"
     title: there ? qsTr("Your fleet is ready") : qsTr("Set up a fleet")
-    words: there ? desk.address : qsTr("A fleet server on this computer, with you as its admin.")
+    words: there ? desk.address : ""
+    about: qsTr("a new fleet")
+    info: there ? "" : qsTr("This starts a fleet server on this computer, as a service of your account. It makes the fleet's main key and your approval key here, and an account with which you sign in as the first admin. If something goes wrong, all of it is taken back.")
+    article: "set-up-a-fleet"
     width: Math.min(460, (T.Overlay.overlay?.width ?? 500) - 40)
     stays: true
     bare: there
@@ -119,7 +122,7 @@ USheet {
         visible: !sheet.there && sheet.here
         label: qsTr("Password")
         problem: sheet.passwordProblem
-        hint: qsTr("At least 12 characters; a few words are fine.")
+        hint: qsTr("At least 12 characters")
         UField {
             id: password
             objectName: "firstPassword"
@@ -147,27 +150,16 @@ USheet {
             onAccepted: sheet.submit()
         }
     }
-    Item {
+    UCheck {
+        id: others
+        objectName: "openToOthers"
         width: parent.width
-        height: others.height
         visible: !sheet.there && sheet.here
-        UCheck {
-            id: others
-            objectName: "openToOthers"
-            width: parent.width - 32
-            enabled: sheet.form
-            text: qsTr("Other computers can join")
-            on: sheet.desk.open
-            onClicked: sheet.desk.open = !sheet.desk.open
-        }
-        UInfo {
-            anchors {
-                right: parent.right
-                verticalCenter: others.verticalCenter
-            }
-            about: qsTr("other computers")
-            words: qsTr("They reach the server at this address, and find it again on this network when the address changes. Without this, only this computer can join.")
-        }
+        enabled: sheet.form
+        text: qsTr("Other computers can join")
+        info: qsTr("On: the server answers at the address below, and computers that joined find it again on this network when that address changes. Off: it answers only on this computer, so no other can join.")
+        on: sheet.desk.open
+        onClicked: sheet.desk.open = !sheet.desk.open
     }
     FormField {
         width: parent.width
@@ -249,7 +241,7 @@ USheet {
     ToneNote {
         objectName: "replacesWarning"
         width: parent.width
-        text: sheet.there || sheet.desk.replaces === "" || !sheet.here ? "" : qsTr("This computer works for “%1” now. Your approval key for it stays saved, but approves nothing there any more.").arg(sheet.desk.replaces)
+        text: sheet.there || sheet.desk.replaces === "" || !sheet.here ? "" : qsTr("This computer works for “%1” now and would leave it.").arg(sheet.desk.replaces)
         tone: 4
     }
     UCheck {
@@ -271,7 +263,7 @@ USheet {
     ToneNote {
         objectName: "rootAdvice"
         width: parent.width
-        text: !sheet.there ? "" : sheet.desk.copy !== "" ? qsTr("Copied to %1 and read back. Keep it somewhere that is not always connected: this computer forgets the key after 30 days.").arg(sheet.desk.copy) : qsTr("The fleet's main key is only on this computer. Without it nobody can be added or renewed, so keep a copy elsewhere.")
+        text: !sheet.there ? "" : sheet.desk.copy !== "" ? qsTr("Copied to %1 and read back.").arg(sheet.desk.copy) : qsTr("The fleet's main key is only on this computer: save a copy elsewhere.")
         tone: sheet.desk.copy !== "" ? 2 : 4
     }
     Row {
@@ -288,7 +280,7 @@ USheet {
         UInfo {
             about: qsTr("the main key")
             article: "lost-or-stolen-key"
-            words: qsTr("It decides who may approve for the fleet. Whoever has it decides everything, so the copy belongs on a medium in a safe place.")
+            words: qsTr("It decides who may approve for the fleet. Without it nobody can be added, and certificates can't be renewed. Whoever else gets it controls every machine. So keep the copy on a drive that isn't always connected, in a safe place. This computer forgets the key after 30 days, but never the only copy.")
         }
     }
     Row {
@@ -302,7 +294,7 @@ USheet {
         UInfo {
             about: qsTr("the second factor")
             article: "second-factor"
-            words: qsTr("A code from an app on your phone, so that a stolen password is not enough. The server approves settings, versions and software for you only with one. You can do it later under My account.")
+            words: qsTr("You then sign in with your password and a code from an app on your phone, so a stolen password isn't enough. The server approves settings, versions and software only for an admin who has one. You can also set it up later, under My account.")
         }
     }
     ToneNote {

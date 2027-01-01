@@ -16,10 +16,6 @@ Column {
         width: parent.width - 2 * x
         topPadding: 12
         spacing: 8
-        UText {
-            width: parent.width
-            text: qsTr("Each machine makes its own key when it joins.")
-        }
         UButton {
             objectName: "openJoining"
             kind: "main"

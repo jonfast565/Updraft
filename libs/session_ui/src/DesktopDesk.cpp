@@ -37,10 +37,11 @@ DesktopDesk::DesktopDesk(ConsoleCore* core, const QString& machine, const QStrin
     : SessionDesk(
           fleet::CommandAction::Desktop, core, machine, machineName, settings,
           {
-              tr("Whoever is there sees a banner the whole time, and can end it."),
-              tr("The machine gets a request approved with your key, and shows whose it is. Its owner must have turned screen sharing on, and the person there is asked first "
-                 "unless the owner said otherwise."),
-              tr("Ask to connect"), tr("The machine's screen is no longer shown here.")
+              {},
+              tr("You see the machine's screen and, if you ask for it, use its mouse and keyboard. Whoever sits there is asked first, unless the owner turned that off. They see a red banner with your name the whole time, and can end it. "
+                 "The owner must have turned screen sharing on. Your approval key proves to the machine who asks."),
+              tr("Ask to connect"),
+              tr("The machine's screen is no longer shown here.")
           },
           parent)
 {

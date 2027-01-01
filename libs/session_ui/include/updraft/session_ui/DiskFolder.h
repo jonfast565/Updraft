@@ -2,13 +2,14 @@
 // | File:        DiskFolder.h                                                                        |
 // | Description: What is in one folder of a machine, or what a search found below it.                |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/files/Entry.h"
 #include "updraft/files/Messages.h"
 #include "updraft/session_ui/Export.h"
 
+#include <QTimer>
 #include <QAbstractListModel>
 #include <QMap>
 #include <QSet>
@@ -71,6 +72,8 @@ public:
 
     using Ask = std::function<std::uint32_t(const files::Messages::Page&)>; // take() follows, with this number
 
+    static constexpr int kPause = 300; // ms without a key
+
     explicit DiskFolder(Ask ask, QObject* parent = nullptr);
 
     State state() const;
@@ -85,9 +88,9 @@ public:
 
     bool down() const { return m_down; }
 
-    QString search() const { return m_search; }
+    QString search() const { return m_typed; }
 
-    void setSearch(const QString& text);
+    void setSearch(const QString& text); // as it is typed: the machine is asked once that pauses
 
     bool results() const { return m_results; }
 
@@ -192,7 +195,9 @@ private:
     files::Entry m_one; // that is chosen
     int m_chosenRow = -1;
     int m_wantRow = -1; // is chosen as soon as it is here
-    QString m_search;
+    QString m_typed;
+    QString m_search; // what is shown goes by it
+    QTimer m_typing;
     QString m_note;
     int m_sort = Name; // -1: as they were found
     int m_sortBefore = Name;

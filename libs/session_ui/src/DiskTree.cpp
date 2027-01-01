@@ -96,11 +96,10 @@ void DiskTree::setRoots(const std::vector<Entry>& roots)
         }
 
         auto node = std::make_unique<Node>();
-        const std::string name = Names::last(e.name);
 
         node->path = e.name;
         node->disk = e.kind == Entry::Kind::Volume;
-        node->text = e.name == "/" ? tr("The disk") : DiskWords::shown(name.empty() ? e.name : name);
+        node->text = DiskWords::root(e.name);
 
         now.push_back(std::move(node));
     }

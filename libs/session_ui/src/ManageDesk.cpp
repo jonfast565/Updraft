@@ -22,10 +22,11 @@ ManageDesk::ManageDesk(ConsoleCore* core, const QString& machine, const QString&
     : SessionDesk(
           fleet::CommandAction::Manage, core, machine, machineName, settings,
           {
-              tr("Its services, processes and log, live."),
-              tr("The machine's owner must have allowed it. The machine gets a request approved with your key. Its history says who looked and what was started, stopped or ended, "
-                 "not what was read."),
-              tr("Connect"), tr("The machine's services and logs are no longer shown here.")
+              {},
+              tr("You see the machine's services, processes and log as they change, and can start and stop services and end processes. Its owner must have allowed it. "
+                 "The machine's history says who looked and what was started, stopped or ended, not what was read."),
+              tr("Connect"),
+              tr("The machine's services and logs are no longer shown here.")
           },
           parent),
       m_settings(core->client())

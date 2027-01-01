@@ -18,7 +18,6 @@ FocusScope {
         visible: !pane.some
         glyph: UIcon.Window
         title: qsTr("No custom pages yet")
-        text: qsTr("A custom page asks the person installing for something. The answers are variables of the script.")
         action: qsTr("Add page")
         onTriggered: pane.desk.addPage()
     }

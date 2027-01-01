@@ -23,7 +23,7 @@ Column {
         objectName: "clearing"
         visible: fields.form.clearing
         width: parent.width
-        text: qsTr("Clears the boot server's profiles. It installs nothing more.")
+        text: qsTr("The boot server installs no more machines.")
     }
     Row {
         id: both
@@ -103,7 +103,7 @@ Column {
                     id: aboutFiles
                     anchors.right: parent.right
                     about: qsTr("the files")
-                    words: qsTr("Bring them into the boot server's downloads folder first, with “Download a file”. It uses a file only while it has this SHA-256. “Local copy…” works that out from the same file on this computer.")
+                    words: qsTr("The files have to be in the boot server's downloads folder: send them there first with “Download a file”. The SHA-256 makes sure that nobody swapped one, and a file that differs isn't used. “Local copy…” works it out from the same file on this computer.")
                 }
             }
             Repeater {

@@ -179,7 +179,7 @@ Item {
         anchors.bottom: parent.bottom
         bottomPadding: 8
         visible: text !== ""
-        text: side.desk.view === RolloutsDesk.Staged ? side.desk.staged.refused : side.desk.view === RolloutsDesk.Commands ? side.desk.commands.kept : side.onSchedules ? (schedules.count > 0 ? qsTr("Next runs are by each machine's own clock.") : "") : side.desk.commands.waitingNote
+        text: side.desk.view === RolloutsDesk.Staged ? side.desk.staged.refused : side.desk.view === RolloutsDesk.Commands ? side.desk.commands.kept : side.onSchedules ? "" : side.desk.commands.waitingNote
         color: side.desk.view === RolloutsDesk.Staged ? Theme.tones[5] : Theme.muted
         font.pixelSize: Theme.small
     }

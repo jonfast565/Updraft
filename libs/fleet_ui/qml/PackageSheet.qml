@@ -218,7 +218,8 @@ USheet {
                 Way {
                     part: "listed"
                     text: qsTr("People see it and can install it")
-                    hint: qsTr("Off: only you can send it.")
+                    info: qsTr("On: the package shows under Software in Updraft on the machines chosen below, and people can install it themselves. Off: nobody there sees it, and it comes only when you send or assign it.")
+                    article: "offer-a-package"
                 }
                 Way {
                     part: "approval"
@@ -241,7 +242,7 @@ USheet {
                     objectName: "platforms"
                     width: parent.width
                     label: qsTr("Only on these platforms")
-                    hint: qsTr("None: wherever there is a release.")
+                    hint: qsTr("None: all.")
                     problem: typedProblem !== "" ? typedProblem : sheet.wrong.platforms ?? ""
                     model: sheet.form.platforms
                 }
@@ -269,7 +270,7 @@ USheet {
                         }
                         about: qsTr("what it may run")
                         article: "offer-a-package"
-                        words: qsTr("This is the grant. Machines need one to install anything, and only a person's key can approve it.")
+                        words: qsTr("Here you say what may be installed under this name: releases of your own, a vendor's installer from servers you name, or packages of the system's package manager. Machines install nothing that no person approved this way. The server can't approve it for you: your approval key does.")
                     }
                 }
                 Column {
@@ -296,7 +297,7 @@ USheet {
                             }
                             about: qsTr("where releases come from")
                             article: "github-releases"
-                            words: qsTr("Machines get them from the fleet server either way. From GitHub, the server fetches each new release that is approved. You still roll it out.")
+                            words: qsTr("Uploaded: you or the packager put each release on the fleet server. GitHub releases: the server looks there by itself and fetches each new one that is approved. Machines get both from the fleet server, and a new version reaches them only when you roll it out.")
                         }
                     }
                     FormField {
@@ -318,19 +319,19 @@ USheet {
                     Way {
                         part: "vendor"
                         text: qsTr("The vendor's own installer may run")
-                        hint: qsTr("It can do anything on the machine.")
+                        hint: qsTr("It can do anything on the machine")
                     }
                     Lines {
                         visible: sheet.said.vendor ?? false
                         part: "hosts"
                         label: qsTr("Download from these servers")
-                        hint: qsTr("One in each line, such as dl.example.com.")
+                        hint: qsTr("One in each line, such as dl.example.com")
                     }
                     Lines {
                         visible: sheet.said.vendor ?? false
                         part: "licenses"
                         label: qsTr("Licences you accept for everyone")
-                        hint: qsTr("One in each line, as the release names it.")
+                        hint: qsTr("One in each line, as the release names it")
                     }
                 }
                 Grid {

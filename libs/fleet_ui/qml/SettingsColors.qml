@@ -52,11 +52,5 @@ Column {
             text: qsTr("Colors…")
             onClicked: page.asked()
         }
-        UText {
-            width: parent.width
-            text: qsTr("All Updraft apps on this computer share these.")
-            color: Theme.muted
-            font.pixelSize: Theme.small
-        }
     }
 }

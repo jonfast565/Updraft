@@ -134,7 +134,7 @@ FocusScope {
                     UInfo {
                         height: 20
                         about: qsTr("the size")
-                        words: qsTr("The script may be 48 KiB, and the whole command, with its arguments, checks and named machines, 64 KiB once written as JSON.")
+                        words: qsTr("A script may have 48 KiB. With its arguments, checks and the machines you name, the whole command may have 64 KiB. If it is too large, choose a group in place of single machines, or have the script download the rest.")
                     }
                 }
             }

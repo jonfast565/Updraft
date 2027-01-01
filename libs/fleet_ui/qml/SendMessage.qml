@@ -38,7 +38,7 @@ Column {
         objectName: "messageUrgent"
         width: parent.width
         text: qsTr("Urgent")
-        hint: qsTr("Opens a window that stays until it is closed")
+        info: qsTr("The message opens in a window of its own, over what the person is doing, and stays until they close it. They see it even if they turned messages off. Without this it is a notice that goes by itself.")
         on: fields.form.urgent
         onClicked: fields.form.urgent = !fields.form.urgent
     }

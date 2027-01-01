@@ -7,7 +7,7 @@
 #include "updraft/base/Fs.h"
 #include "updraft/desk_net/RelayLink.h"
 
-DiskQuickRig::DiskQuickRig(bool change)
+DiskQuickRig::DiskQuickRig(bool change, bool limited)
 {
     me.saveKey();
 
@@ -35,7 +35,15 @@ DiskQuickRig::DiskQuickRig(bool change)
         .set("state_dir", dir.filePath("state"))
         .set("ipc_name", dir.filePath("a"));
     config.set("report", base::Json().set("url", url + "/v1/report").set("commands", true));
-    config.set("files", base::Json().set("enabled", true).set("change", change));
+
+    base::Json files = base::Json().set("enabled", true).set("change", change);
+
+    if (limited)
+    {
+        files.set("folders", base::Json().push(there()));
+    }
+
+    config.set("files", files);
 
     auto readConfig = agent::AgentConfig::fromJson(config.dump(), &err);
 

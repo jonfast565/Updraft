@@ -133,7 +133,8 @@ void Decode::read(M::Find* m)
     m->id = id();
     m->folder = plain(Names::kPath);
     m->text = plain(Look::kText);
-    m_r.check(Names::absolute(m->folder));
+    m->folders = m_r.flag();
+    m_r.check(m->folder.empty() || Names::absolute(m->folder));
 }
 
 void Decode::read(M::Add* m)

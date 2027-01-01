@@ -155,12 +155,30 @@ T.ApplicationWindow {
                 Item {
                     id: goes
                     width: parent.width
-                    height: visible ? Theme.header : 0
-                    visible: win.desk.places.length > 0
+                    height: Theme.header
+                    UField {
+                        objectName: "treeSearch"
+                        anchors {
+                            left: parent.left
+                            leftMargin: Theme.pad
+                            right: goTo.visible ? goTo.left : parent.right
+                            rightMargin: goTo.visible ? 6 : Theme.pad
+                            verticalCenter: parent.verticalCenter
+                        }
+                        placeholderText: qsTr("Find a folder")
+                        Accessible.name: placeholderText
+                        text: win.desk.finder.text
+                        onTextEdited: win.desk.finder.text = text
+                        onAccepted: win.desk.finder.begin()
+                        Keys.onEscapePressed: win.desk.finder.clear()
+                        Keys.onDownPressed: branches.forceActiveFocus()
+                    }
                     UButton {
                         id: goTo
                         objectName: "goTo"
-                        x: Theme.pad
+                        visible: win.desk.places.length > 0
+                        anchors.right: parent.right
+                        anchors.rightMargin: Theme.pad
                         anchors.verticalCenter: parent.verticalCenter
                         text: qsTr("Go to")
                         menu: true
@@ -181,9 +199,36 @@ T.ApplicationWindow {
                         }
                     }
                 }
-                DiskTreeView {
+                UText {
+                    id: how
+                    objectName: "treeSearchState"
                     anchors {
                         top: goes.bottom
+                        left: parent.left
+                        leftMargin: Theme.pad
+                        right: parent.right
+                        rightMargin: Theme.pad
+                    }
+                    height: visible ? implicitHeight + 6 : 0
+                    visible: win.desk.finder.active && !win.desk.finder.none
+                    wrapMode: Text.Wrap
+                    font.pixelSize: Theme.small
+                    color: Theme.muted
+                    text: win.desk.finder.state
+                }
+                UEmpty {
+                    objectName: "noFolder"
+                    anchors.fill: branches
+                    visible: win.desk.finder.none
+                    glyph: UIcon.Search
+                    title: qsTr("No folder found")
+                    action: qsTr("Clear the search")
+                    onTriggered: win.desk.finder.clear()
+                }
+                DiskTreeView {
+                    id: branches
+                    anchors {
+                        top: how.bottom
                         bottom: parent.bottom
                         left: parent.left
                         right: parent.right

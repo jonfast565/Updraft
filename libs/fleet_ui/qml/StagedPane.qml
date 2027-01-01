@@ -243,7 +243,6 @@ Item {
         visible: pane.desk.chosen === ""
         glyph: UIcon.Rollout
         title: qsTr("No staged rollouts")
-        text: qsTr("Give a version or a script to a few machines first.")
         action: pane.desk.whyNot === "" ? qsTr("New staged rollout…") : ""
         onTriggered: pane.desk.create()
     }

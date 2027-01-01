@@ -9,6 +9,9 @@ USheet {
     required property NewKeyForm form
     objectName: "newKeySheet"
     title: qsTr("New key")
+    about: qsTr("new keys")
+    info: qsTr("With an approval key somebody approves commands, software and settings. It is made on the computer of whoever uses it and stays there. It counts once somebody with the main key grants it, which also says what it may approve. In a terminal, updraftctl cert request NAME makes one. A program gets an access key instead: it uses the server in your name and approves nothing with a key of its own.")
+    article: "approval-key"
     width: 460
     stays: true
     verb: form.verb
@@ -43,6 +46,7 @@ USheet {
     UText {
         objectName: "newKeyWords"
         width: parent.width
+        visible: text !== ""
         text: sheet.form.words
     }
     FormField {
@@ -51,6 +55,7 @@ USheet {
         label: qsTr("Your name in the fleet")
         problem: sheet.form.nameProblem
         hint: sheet.form.nameHint
+        info: qsTr("The fleet knows you by this name: it stands beside everything you approve, in the console and in the history of machines. It can't be changed later.")
         UField {
             objectName: "newKeyName"
             width: parent.width

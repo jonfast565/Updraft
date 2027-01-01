@@ -116,7 +116,7 @@ USheet {
                 width: parent.width
                 visible: edit.form.kind === SettingForm.Secret
                 problem: edit.form.problem
-                hint: edit.form.set ? qsTr("Set. What you type takes its place.") : edit.form.hint
+                hint: edit.form.set ? qsTr("Set already") : edit.form.hint
                 UField {
                     id: secret
                     objectName: "settingSecret"
@@ -132,7 +132,7 @@ USheet {
                 width: parent.width
                 visible: edit.form.kind === SettingForm.File
                 problem: edit.form.problem
-                hint: edit.form.file !== "" ? edit.form.file : edit.form.set ? qsTr("Set. Another file takes its place.") : edit.form.hint
+                hint: edit.form.file !== "" ? edit.form.file : edit.form.set ? qsTr("Set already") : edit.form.hint
                 UButton {
                     objectName: "settingFile"
                     text: qsTr("Choose file…")

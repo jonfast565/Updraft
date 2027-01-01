@@ -181,7 +181,6 @@ Item {
         listName: "products"
         rowNames: "row-"
         emptyTitle: qsTr("No software reported yet")
-        emptyText: qsTr("Agents have not reported any products.")
         failedText: side.desk.problem
         onRetried: side.desk.catalog.retry()
     }

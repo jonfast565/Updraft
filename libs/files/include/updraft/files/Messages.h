@@ -2,7 +2,7 @@
 // | File:        Messages.h                                                                          |
 // | Description: What travels inside the sealed records of a session with files.                     |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/files/Entry.h"
@@ -85,8 +85,9 @@ struct Messages
     struct Find
     {
         std::uint32_t id = 0;
-        std::string folder;
-        std::string text; // "" = no longer
+        std::string folder;   // "" = everywhere
+        std::string text;     // "" = no longer
+        bool folders = false; // nothing else: a search of its own, beside the one for everything
     }; // names in a folder and everything below; a new one takes the place of the one before
 
     struct Add

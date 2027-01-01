@@ -62,6 +62,7 @@ Flickable {
             }
             UText {
                 width: parent.width
+                visible: text !== ""
                 text: page.desk.about
                 color: Theme.muted
             }

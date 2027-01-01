@@ -85,7 +85,7 @@ Item {
             objectName: "source"
             x: Theme.pad
             anchors.verticalCenter: parent.verticalCenter
-            text: qsTr("The server's own record, which this console cannot verify.")
+            text: qsTr("The server's own record, not verified")
             color: Theme.tones[4]
             font.pixelSize: Theme.small
         }
@@ -95,8 +95,8 @@ Item {
                 leftMargin: 2
                 verticalCenter: parent.verticalCenter
             }
-            about: qsTr("this record")
-            words: qsTr("The server is only a relay, so entries can be wrong or missing.")
+            about: qsTr("the server's record")
+            words: qsTr("These entries come from the fleet server's database, and nothing proves them: whoever gets into the server can change or remove some. What was done on a machine is also in that machine's own history.")
         }
     }
     Rectangle {

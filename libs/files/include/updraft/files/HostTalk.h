@@ -3,7 +3,7 @@
 // | Description: What a machine says in a session with files: it answers the console's questions one |
 // |              after the other, in pieces, and tells what becomes of the operations.               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/files/Disk.h"
@@ -14,6 +14,7 @@
 #include "updraft/files/Reach.h"
 #include "updraft/files/Wire.h"
 
+#include <array>
 #include <chrono>
 #include <cstdint>
 #include <deque>
@@ -68,6 +69,12 @@ private:
 
     static constexpr std::size_t kLooked = 10'000; // files whose names are kept
 
+    struct Hunt // a search
+    {
+        std::uint32_t id = 0;
+        std::chrono::steady_clock::time_point said;
+    };
+
     static bool isLong(const Wire::Any& question); // the answer to it
     bool waits(const Wire::Any& question, bool room) const;
     bool meanwhile();
@@ -81,8 +88,10 @@ private:
     void begin(const Messages::Add& q);
     void begin(const Messages::Alter& q);
     std::string peek(const Messages::Peek& q);
+    bool isReplaced(bool folders) const; // somebody asked for another search of the kind
     bool search();
-    void measure();
+    bool search(bool folders);
+    bool measure();
     void done(std::uint32_t id, const std::string& code, std::uint64_t number = 0);
     std::string refused(const Operation& op) const;
     std::string altered(const Messages::Alter& q);
@@ -99,9 +108,8 @@ private:
     std::uint32_t m_id = 0; // of what is being answered
     std::unique_ptr<TreeWalk> m_walk;
     std::unique_ptr<DiskPages> m_pages;
-    int m_within = 0; // answers that go on while something large is read
-    std::uint32_t m_searching = 0;
-    std::chrono::steady_clock::time_point m_saidFound;
+    int m_within = 0;            // answers that go on while something large is read
+    std::array<Hunt, 2> m_hunts; // for everything, for folders
     std::chrono::steady_clock::time_point m_saidBetween;
     std::set<std::string> m_looked;
     std::uint64_t m_told = 0;

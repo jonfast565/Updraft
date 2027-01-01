@@ -19,6 +19,10 @@ To take several at once, tick them. You can also drag files from your desktop in
 
 Open the folder it must be in, or the whole disk. Type a part of its name and press Return. The machine looks in that folder and everything below it. Double-click a file to open its folder.
 
+### I don't know where a folder is
+
+Type a part of its name into **Find a folder**, over the folders at the left. The machine looks on all its disks. You see what it found, and the folders around it. Click one to open it. Clear the field to have all folders back.
+
 ### The folder has a very large number of files
 
 Scroll: the list gets what is in sight from the machine as you go. A search or another order always counts for the whole folder.

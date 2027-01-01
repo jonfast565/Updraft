@@ -5,13 +5,27 @@ Column {
     id: form
     property string label
     property string problem
-    property string hint
+    property string hint         // what it stands at, or the form it has to have: no explanation
+    property string info         // the explanation, behind a button
+    property string article
     default property alias field: slot.data
     spacing: 3
-    UText {
-        visible: text !== ""
-        text: form.label
-        font.weight: Font.Medium
+    Row {
+        visible: form.label !== ""
+        width: parent.width
+        spacing: 4
+        UText {
+            width: Math.min(implicitWidth, parent.width - (more.active ? more.width + 4 : 0))
+            text: form.label
+            font.weight: Font.Medium
+        }
+        UInfoSlot {
+            id: more
+            anchors.verticalCenter: parent.verticalCenter
+            about: form.label
+            words: form.info
+            article: form.article
+        }
     }
     Item {
         id: slot

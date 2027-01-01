@@ -81,7 +81,6 @@ FocusScope {
         visible: view.files.count === 0
         glyph: view.off === "" ? UIcon.Folder : UIcon.Power
         title: view.off === "" ? qsTr("Nobody is working with this computer’s files") : view.off
-        text: view.off === "" ? qsTr("What the fleet gets, sends, copies or deletes here is shown while it runs, and kept in the history.") : ""
     }
     USheet {
         id: sure

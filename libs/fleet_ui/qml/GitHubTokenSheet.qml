@@ -29,7 +29,8 @@ USheet {
         width: parent.width
         label: qsTr("Token")
         problem: sheet.wrong
-        hint: qsTr("It only has to read the repositories.")
+        info: qsTr("Make one on GitHub under Settings, Developer settings. Give it “Contents: read” for the repositories your packages come from, and nothing else. The fleet server keeps it and never shows it again.")
+        article: "github-releases"
         UField {
             id: token
             objectName: "githubToken"

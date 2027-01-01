@@ -49,7 +49,7 @@ Column {
                 x: Theme.pad
                 width: parent.width - 2 * x
                 text: kind.title
-                hint: kind.hint
+                info: kind.hint
                 enabled: !page.desk.muted
                 checked: kind.wanted
                 Keys.onReturnPressed: click()

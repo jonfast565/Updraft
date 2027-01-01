@@ -66,10 +66,18 @@ const DiskPages::Ordered& DiskPages::ordered(Folder& folder, const Look& look)
     for (std::size_t i = 0; i < folder.all.size(); ++i)
     {
         const Entry& e = folder.all[i];
+
         const bool shown = (look.hidden || !e.hidden) && (!look.folders || (e.kind == Entry::Kind::Folder && e.usable));
-        if (shown && (text.empty() || Names::folded(e.name).find(text) != std::string::npos))
+        if (!shown || (!text.empty() && Names::folded(e.name).find(text) == std::string::npos))
         {
-            some.push_back(ranked(e, std::uint32_t(i), look.order));
+            continue;
+        }
+
+        some.push_back(ranked(e, std::uint32_t(i), look.order));
+
+        if (look.found) // what is in a folder comes right after it: "a", "a/b", "a c"
+        {
+            std::ranges::replace(some.back().name, '/', '\1');
         }
     }
 
@@ -180,7 +188,7 @@ std::string DiskPages::read(const std::string& path, bool fresh, Folder** out)
 
 std::string DiskPages::page(const Messages::Page& q, Messages::Paged* out)
 {
-    Folder* folder = &m_results;
+    Folder* folder = &m_hunts[q.look.folders].results;
 
     if (!q.look.found)
     {
@@ -219,36 +227,42 @@ std::string DiskPages::page(const Messages::Page& q, Messages::Paged* out)
     return {};
 }
 
-void DiskPages::find(const std::string& folder, const std::string& text)
+void DiskPages::find(const NameSearch::What& what, std::function<bool()> goesOn)
 {
-    m_results = {};
-    m_results.path = folder;
-    m_looked = 0;
-    m_code.clear();
-    m_search = std::make_unique<NameSearch>(m_disk, m_reach, folder, text, m_meanwhile);
+    Hunt& hunt = m_hunts[what.folders];
+
+    hunt = {};
+    hunt.results.path = what.folder;
+    hunt.search = std::make_unique<NameSearch>(m_disk, m_reach, what, std::move(goesOn));
 }
 
-bool DiskPages::step()
+bool DiskPages::step(bool folders)
 {
-    if (!m_search)
+    Hunt& hunt = m_hunts[folders];
+
+    if (!hunt.search || hunt.stepping)
     {
         return false;
     }
 
-    const bool more = m_search->step();
+    hunt.stepping = true;
 
-    std::vector<Entry> found = m_search->take();
+    const bool more = hunt.search->step();
 
-    std::ranges::move(found, std::back_inserter(m_results.all));
-    m_looked = m_search->looked();
+    hunt.stepping = false;
 
-    if (more && m_results.all.size() < kFound)
+    std::vector<Entry> found = hunt.search->take();
+
+    std::ranges::move(found, std::back_inserter(hunt.results.all));
+    hunt.looked = hunt.search->looked();
+
+    if (more && hunt.results.all.size() < kFound)
     {
         return true;
     }
 
-    m_code = more ? "more" : m_search->code();
-    m_search.reset();
+    hunt.code = more ? "more" : hunt.search->code();
+    hunt.search.reset();
 
     return false;
 }

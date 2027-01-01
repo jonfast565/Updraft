@@ -53,9 +53,7 @@ QString NoticesDesk::words() const
         return tr("This console shows no notifications.");
     }
 
-    return muted()            ? tr("All are muted. The switches below apply again after that.")
-           : m_said.isEmpty() ? tr("A switch applies at once.")
-                              : m_said;
+    return muted() ? tr("All are muted.") : m_said.isEmpty() ? QString() : m_said;
 }
 
 void NoticesDesk::setMuted(bool on)

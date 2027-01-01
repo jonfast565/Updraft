@@ -1,5 +1,6 @@
 // The console at a machine's files over a real relay: looking around, both ways, many at once, breaks and rights
 #include "FileRig.h"
+#include "HeldDisk.h"
 
 #include "support/Test.h"
 
@@ -17,6 +18,8 @@ public:
     void looksAround();
     void looksIntoFiles();
     void searchesForNames();
+    void searchesBesideALargeFolder();
+    void searchesForFolders();
     void pagesOfAFolder();
     void largeFolders();
     void bothWays();
@@ -183,6 +186,124 @@ void TstFileSession::searchesForNames()
 
     REQUIRE(rig.waitFor(l2));
     CHECK(rig.searched[0] == "over");
+}
+
+// A folder may take minutes to read, and nobody who searches waits for it.
+void TstFileSession::searchesBesideALargeFolder()
+{
+    FileRig rig;
+
+    rig.there.file("a/report.txt", "1");
+    rig.there.folder("a/b/reports");
+    rig.there.folder("large");
+
+    auto made = std::make_unique<HeldDisk>(std::move(rig.there.disk), rig.there.at("large"));
+    HeldDisk* disk = made.get();
+
+    rig.queue.reset();
+    rig.there.disk = std::move(made);
+    rig.there.limit({});
+    rig.startQueue();
+    REQUIRE_MESSAGE(rig.open(), rig.said());
+
+    const auto reads = [&]
+    {
+        return disk->reading();
+    };
+
+    const auto over = [&](std::size_t count)
+    {
+        const auto isSo = [&rig, count]
+        {
+            return rig.searched.size() >= count;
+        };
+
+        return isSo;
+    };
+
+    Messages::Page q;
+
+    q.look.folder = rig.there.at("large");
+    q.count = 100;
+
+    const std::uint32_t large = rig.v->page(q);
+
+    REQUIRE(rig.waitFor(reads));
+    rig.v->find(rig.there.at("a"), "report");
+    REQUIRE(rig.waitFor(over(1)));
+    CHECK(rig.searched[0].empty());
+    CHECK(disk->reading());
+
+    // one that is in such a folder itself ends at once when another takes its place, and the other kind goes on beside
+    rig.v->find(rig.there.at("large"), "report", true);
+    rig.v->find(rig.there.at("a"), "report");
+    REQUIRE(rig.waitFor(over(2)));
+    CHECK(rig.searched[1].empty());
+    rig.v->find({}, {}, true);
+    REQUIRE(rig.waitFor(over(4)));
+    CHECK(rig.searched[2] == "over");
+    rig.v->measure({ rig.there.at("a") });
+
+    const auto counted = [&]
+    {
+        return rig.measured.has_value();
+    };
+
+    REQUIRE(rig.waitFor(counted));
+    CHECK(disk->reading());
+
+    disk->letGo();
+
+    const auto came = [&]
+    {
+        return rig.paged.contains(large);
+    };
+
+    REQUIRE(rig.waitFor(came));
+}
+
+// Everywhere that can be reached, each place once, and with whole paths: one that is in another follows it.
+void TstFileSession::searchesForFolders()
+{
+    FileRig rig;
+
+    rig.there.folder("a/log");
+    rig.there.folder("a/log/old logs");
+    rig.there.folder("a/log 2");
+    rig.there.file("a/log.txt", "no folder");
+    rig.there.folder("b/c/LOGS");
+    rig.there.folder("closed/log");
+    rig.there.limit({ rig.there.at("a"), rig.there.at("b"), rig.there.at("b/c") });
+    REQUIRE_MESSAGE(rig.open(), rig.said());
+    rig.v->find({}, "log", true);
+
+    const auto over = [&]
+    {
+        return rig.searched.size() == 1;
+    };
+
+    REQUIRE(rig.waitFor(over));
+    CHECK(rig.searched[0].empty());
+
+    Messages::Page q;
+
+    q.look.found = true;
+    q.count = 100;
+
+    CHECK(rig.page(q).first.total == 0); // the other search has nothing to do with it
+    q.look.folders = true;
+
+    std::vector<std::string> names;
+
+    for (const Entry& e : rig.page(q).first.items)
+    {
+        names.push_back(e.name);
+    }
+
+    CHECK(names == std::vector<std::string>
+    {
+        rig.there.at("a/log"), rig.there.at("a/log/old logs"), rig.there.at("a/log 2"), rig.there.at("b/c/LOGS")
+    });
 }
 
 // Any part of a folder, in any order, without the rest of it.
@@ -597,6 +718,8 @@ UPDRAFT_CASE(TstFileSession, looksAround)
 UPDRAFT_CASE(TstFileSession, looksIntoFiles)
 UPDRAFT_CASE(TstFileSession, pagesOfAFolder)
 UPDRAFT_CASE(TstFileSession, searchesForNames)
+UPDRAFT_CASE(TstFileSession, searchesBesideALargeFolder)
+UPDRAFT_CASE(TstFileSession, searchesForFolders)
 UPDRAFT_CASE(TstFileSession, largeFolders)
 UPDRAFT_CASE(TstFileSession, bothWays)
 UPDRAFT_CASE(TstFileSession, manyAtOnce)

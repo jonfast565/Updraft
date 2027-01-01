@@ -29,7 +29,21 @@ constexpr int kKept = 3; // pages on either side of those in sight
 DiskFolder::DiskFolder(Ask ask, QObject* parent)
     : QAbstractListModel(parent),
       m_ask(std::move(ask))
-{}
+{
+    m_typing.setSingleShot(true);
+    m_typing.setInterval(kPause);
+
+    const auto onPause = [this]
+    {
+        if (std::exchange(m_search, m_typed) != m_typed)
+        {
+            reopen(0);
+            emit changed();
+        }
+    };
+
+    connect(&m_typing, &QTimer::timeout, this, onPause);
+}
 
 QVariantList DiskFolder::columns()
 {
@@ -72,9 +86,9 @@ files::Look DiskFolder::look() const
 
 void DiskFolder::setSearch(const QString& text)
 {
-    if (std::exchange(m_search, text) != text)
+    if (std::exchange(m_typed, text) != text)
     {
-        reopen(0);
+        m_typing.start();
         emit changed();
     }
 }
@@ -511,6 +525,8 @@ void DiskFolder::reset()
     m_allTicked = false;
     m_ticked.clear();
     m_chosen.clear();
+    m_typing.stop();
+    m_typed.clear();
     m_search.clear();
     m_note.clear();
 
@@ -561,7 +577,7 @@ void DiskFolder::beginSearch(const QString& text)
     m_downBefore = m_down;
     m_sort = -1;
     m_down = false;
-    m_search = text;
+    m_typed = m_search = text;
     m_results = m_searching = m_loaded = true;
     m_count = 0;
     m_looked = 0;

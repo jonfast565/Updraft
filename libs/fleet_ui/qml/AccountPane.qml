@@ -52,7 +52,6 @@ Item {
                 objectName: "accountDisabled"
                 x: -2
                 text: qsTr("Disabled")
-                hint: qsTr("Nobody can sign in with it.")
                 on: pane.desk.disabled
                 onClicked: pane.desk.disabled = !pane.desk.disabled
             }

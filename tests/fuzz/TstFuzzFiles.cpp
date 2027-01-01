@@ -88,7 +88,8 @@ std::vector<Wire::Any> TstFuzzFiles::seeds()
         {
             7,
             "/a",
-            "b"
+            "b",
+            true
         },
         M::Add
         {

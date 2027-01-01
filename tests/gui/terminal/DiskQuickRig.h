@@ -3,7 +3,7 @@
 // | Description: An agent whose files may be looked at, a fleet server, and a console with its Files |
 // |              window open.                                                                        |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "../../../libs/fleet_server/src/FleetServer.h"
@@ -30,7 +30,7 @@ public:
     QStringList toSend;
     QString getTo;
 
-    explicit DiskQuickRig(bool change = true);
+    explicit DiskQuickRig(bool change = true, bool limited = false); // to the folder there()
 
     ~DiskQuickRig()
     {

@@ -159,10 +159,7 @@ QString HelpDesk::whyNot() const
 
 QString HelpDesk::words() const
 {
-    const QString read = tr(
-        "The people who look after this computer can read it. Their answer is shown to whoever is at the screen then.");
-
-    return m_all["shared"].asBool() ? read + u' ' + tr("Everybody at this computer sees your request.") : read;
+    return m_all["shared"].asBool() ? tr("Everybody at this computer sees your request.") : QString();
 }
 
 QStringList HelpDesk::subjects()

@@ -12,7 +12,7 @@ USheet {
     readonly property bool code: model.step === SignInModel.Code
     objectName: "signIn"
     title: code ? qsTr("Enter your code") : form ? qsTr("Sign in") : qsTr("Go on in your browser")
-    words: form ? model.reason : code ? qsTr("From your authenticator app, or a recovery code.") : qsTr("This window goes on by itself once you have signed in there.")
+    words: form ? model.reason : code ? qsTr("From your authenticator app, or a recovery code.") : ""
     verb: model.busy ? qsTr("Checking") : form ? qsTr("Sign in") : code ? qsTr("Continue") : ""
     ready: !model.busy && server.text.trim() !== "" && (form ? user.text.trim() !== "" && password.text !== "" : !code || digits.text.trim() !== "")
     stays: true
@@ -109,7 +109,7 @@ USheet {
     UText {
         visible: sheet.form && sheet.model.companyOnly
         width: parent.width
-        text: qsTr("A password is only for local admins.")
+        text: qsTr("Local admins")
         color: Theme.muted
     }
     FormField {
@@ -128,7 +128,7 @@ USheet {
         width: parent.width
         visible: sheet.form
         label: qsTr("Password")
-        hint: sheet.model.forgets ? qsTr("This computer has no keyring, so you sign in each time.") : ""
+        hint: sheet.model.forgets ? qsTr("Asked each time: this computer has no keyring") : ""
         UField {
             id: password
             objectName: "password"

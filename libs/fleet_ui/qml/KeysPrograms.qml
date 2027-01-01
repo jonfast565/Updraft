@@ -105,7 +105,7 @@ Column {
             UInfo {
                 about: qsTr("access keys")
                 article: "keys"
-                words: qsTr("They let AI clients use this server in the name of whoever made them or signed in.")
+                words: qsTr("With an access key a program, such as an AI client, asks the fleet server what you could ask in the console, in your name. You tick what it may do, from only reading to running commands, and it ends after the time you choose. Revoke it here at any time.")
             }
         }
         UText {

@@ -3,7 +3,7 @@
 // | Description: The console's side: looks around on the machine's disk, asks for operations and     |
 // |              watches all of its queue.                                                           |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/file_session/Export.h"
@@ -77,7 +77,8 @@ public:
     std::uint32_t there(const std::vector<std::string>& paths);
     std::uint32_t inspect(const std::string& path);
     std::uint32_t peek(const std::string& path, std::uint64_t at, std::uint32_t most);
-    std::uint32_t find(const std::string& folder, const std::string& text); // "" = no longer
+    // Folder "": everywhere; text "": no longer. The search for folders only goes on beside the other one.
+    std::uint32_t find(const std::string& folder, const std::string& text, bool folders = false);
     std::uint32_t measure(const std::vector<std::string>& paths);
     // `mine`: for Send the files of this computer, for Get the folder they go to
     std::uint32_t add(const files::Operation& op, const std::vector<std::string>& mine = {});

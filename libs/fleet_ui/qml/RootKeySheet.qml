@@ -177,26 +177,14 @@ USheet {
             }
         }
     }
-    Item {
+    UCheck {
+        objectName: "keepRoot"
         visible: sheet.form.mayKeep
         width: parent.width
-        height: keep.height
-        UCheck {
-            id: keep
-            objectName: "keepRoot"
-            width: parent.width - 32
-            text: qsTr("Keep it on this computer for 30 days")
-            on: sheet.form.keep
-            onClicked: sheet.form.keep = !sheet.form.keep
-        }
-        UInfo {
-            anchors {
-                right: parent.right
-                verticalCenter: keep.verticalCenter
-            }
-            about: qsTr("keeping the main key")
-            article: "lost-or-stolen-key"
-            words: qsTr("Certificates then renew automatically while this console is open. But anyone who gets into this computer's key store controls the whole fleet.")
-        }
+        text: qsTr("Keep it on this computer for 30 days")
+        info: qsTr("Certificates then renew automatically while this console is open. But anyone who gets into this computer's key store controls the whole fleet.")
+        article: "lost-or-stolen-key"
+        on: sheet.form.keep
+        onClicked: sheet.form.keep = !sheet.form.keep
     }
 }

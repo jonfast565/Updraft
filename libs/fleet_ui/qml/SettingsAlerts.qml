@@ -99,7 +99,8 @@ Column {
             objectName: "alertsContact"
             width: parent.width
             text: qsTr("Machines nobody hears from")
-            hint: checked ? page.form.contactHint : ""
+            info: qsTr("An alert is raised when a machine has sent no report for this long. Raise the time for laptops that are often off, or watch only machines with a tag, such as servers.") + (page.form.contactHint !== "" ? " " + page.form.contactHint : "")
+            article: "alerts"
             checked: page.form.contact
             Keys.onReturnPressed: click()
             onToggled: page.form.contact = checked
@@ -129,7 +130,8 @@ Column {
             objectName: "alertsHelp"
             width: parent.width
             text: qsTr("Requests for help")
-            hint: checked ? qsTr("Names the machine and the subject, never the note.") : ""
+            info: qsTr("An alert is raised when somebody at a machine asks for help in Updraft. It names the machine and the subject. What they wrote is only on the Overview here.")
+            article: "alerts"
             checked: page.form.help
             Keys.onReturnPressed: click()
             onToggled: page.form.help = checked
@@ -144,7 +146,8 @@ Column {
             objectName: "alertsRights"
             width: parent.width
             text: qsTr("Administrators for a time")
-            hint: checked ? qsTr("When it begins, when the rights can't be taken back, and when there are new administrators afterwards.") : ""
+            info: qsTr("Alerts are raised when somebody becomes administrator of a machine for a time, when the rights can't be taken back at the end, and when the machine has new administrators afterwards.")
+            article: "alerts"
             checked: page.form.rights
             Keys.onReturnPressed: click()
             onToggled: page.form.rights = checked
@@ -159,7 +162,8 @@ Column {
             objectName: "alertsTrust"
             width: parent.width
             text: qsTr("Machines with an old trust file")
-            hint: checked ? qsTr("They refuse the new one, or still have the old one after a day. A key you revoked still counts there.") : ""
+            info: qsTr("The trust file says who may approve. An alert is raised when a machine refuses the newest one, or still has the old one after a day. A key you revoked still counts on such a machine.")
+            article: "alerts"
             checked: page.form.trust
             Keys.onReturnPressed: click()
             onToggled: page.form.trust = checked
@@ -181,7 +185,7 @@ Column {
             UInfo {
                 about: qsTr("rules")
                 article: "alerts"
-                words: qsTr("The rules of the Compliance page. For a disk that fills up, add a rule there and tick it here. A rule that can't be judged raises nothing, and an exception ends its alert.")
+                words: qsTr("An alert is raised for each machine that fails a rule you tick here. They come from the Compliance page. For a disk that fills up, for example, add the rule disk.free >= 10 GB there first. A machine that doesn't report what the rule checks raises nothing. An exception for a machine ends its alert.")
             }
         }
         UText {
@@ -259,7 +263,8 @@ Column {
             objectName: "alertsMail"
             width: parent.width
             text: qsTr("Tell by mail")
-            hint: checked ? qsTr("Mails name machines as this console does.") : ""
+            info: qsTr("The server sends a mail when an alert is raised and when it is over, through the mail server you give here. A mail has the names of the machines in it, so choose who gets it.")
+            article: "alerts"
             checked: page.form.mail
             Keys.onReturnPressed: click()
             onToggled: page.form.mail = checked
@@ -386,7 +391,9 @@ Column {
             objectName: "alertsQuiet"
             width: parent.width
             text: qsTr("Quiet times")
-            hint: checked ? qsTr("By the server's clock: %1 now. What happens meanwhile comes as one message afterwards.").arg(page.form.clock) : ""
+            hint: checked ? qsTr("By the server's clock: %1 now").arg(page.form.clock) : ""
+            info: qsTr("Alerts go on, but nobody is told about them in these hours. What happened meanwhile comes as one message when they end.")
+            article: "alerts"
             checked: page.form.quiet
             Keys.onReturnPressed: click()
             onToggled: page.form.quiet = checked

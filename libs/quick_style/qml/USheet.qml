@@ -5,7 +5,10 @@ import QtQuick.Templates as T
 T.Dialog {
     id: sheet
     property string verb
-    property string words
+    property string words            // what is asked, or what it leads to: no explanation
+    property string info             // the explanation, behind a button at the title
+    property string about: title
+    property string article
     property bool danger: false
     property bool ready: true
     property bool stays: false       // the button only says `submitted`: an answer has to come first
@@ -87,11 +90,22 @@ T.Dialog {
                 name: qsTr("Working")
             }
         }
-        UText {
+        Row {
             width: parent.width
-            text: sheet.title
-            font.pixelSize: Theme.title
-            font.weight: Font.Bold
+            spacing: 4
+            UText {
+                width: Math.min(implicitWidth, parent.width - (more.active ? more.width + 4 : 0))
+                text: sheet.title
+                font.pixelSize: Theme.title
+                font.weight: Font.Bold
+            }
+            UInfoSlot {
+                id: more
+                anchors.verticalCenter: parent.verticalCenter
+                about: sheet.about
+                words: sheet.info
+                article: sheet.article
+            }
         }
         UText {
             width: parent.width

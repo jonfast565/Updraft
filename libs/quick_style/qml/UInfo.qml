@@ -4,7 +4,7 @@ import QtQuick.Templates as T
 // The longer explanation, for who asks.
 UIconButton {
     id: info
-    property string about          // what it explains, for a screen reader
+    property string about          // what it explains: its heading
     property string words
     property string article         // the article that goes on from here
     glyph: UIcon.Info
@@ -23,6 +23,14 @@ UIconButton {
         closePolicy: T.Popup.CloseOnEscape | T.Popup.CloseOnPressOutsideParent
         contentItem: Column {
             spacing: 4
+            UText {
+                objectName: "bubbleAbout"
+                width: parent.width
+                text: info.about.charAt(0).toUpperCase() + info.about.slice(1)
+                font.weight: Font.DemiBold
+                Accessible.role: Accessible.Heading
+                Accessible.name: text
+            }
             UText {
                 width: parent.width
                 text: info.words

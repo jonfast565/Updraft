@@ -10,7 +10,7 @@ USheet {
     required property MyAccountDesk desk
     signal keysAsked
     readonly property int step: desk.step
-    readonly property bool about: step === MyAccountDesk.About
+    readonly property bool facts: step === MyAccountDesk.About
     readonly property bool codes: step === MyAccountDesk.Codes
     readonly property bool asksPassword: step === MyAccountDesk.Factor || step === MyAccountDesk.TurnOff || step === MyAccountDesk.NewCodes
     readonly property bool asksCode: step === MyAccountDesk.FactorKey || step === MyAccountDesk.TurnOff
@@ -18,9 +18,9 @@ USheet {
     objectName: "myAccountSheet"
     title: desk.title
     words: desk.words
-    width: Math.min(about ? 560 : 440, (T.Overlay.overlay?.width ?? 600) - 40)
-    bare: about || codes || desk.owed
-    backs: !about
+    width: Math.min(facts ? 560 : 440, (T.Overlay.overlay?.width ?? 600) - 40)
+    bare: facts || codes || desk.owed
+    backs: !facts
     stays: true
     verb: desk.verb
     ready: whyNot === ""
@@ -33,7 +33,7 @@ USheet {
     }
     function begin(): void {
         if (visible) {
-            (about ? change : step === MyAccountDesk.Password ? current : codes ? copy : asksPassword ? password : digits).forceActiveFocus(Qt.TabFocusReason);
+            (facts ? change : step === MyAccountDesk.Password ? current : codes ? copy : asksPassword ? password : digits).forceActiveFocus(Qt.TabFocusReason);
         }
     }
     function submit(): void {
@@ -74,7 +74,7 @@ USheet {
         }
     }
     Column {
-        visible: sheet.about
+        visible: sheet.facts
         width: parent.width
         spacing: 8
         UText {
@@ -167,7 +167,7 @@ USheet {
                     UInfo {
                         about: qsTr("the fingerprint")
                         article: "approval-key"
-                        words: qsTr("The SHA-256 of the key you approve commands with, so colleagues can recognise it. For information only: machines trust the keys their owners set.")
+                        words: qsTr("It identifies the key you approve with, and is no secret: it is the SHA-256 of the public half. Colleagues see it here and can compare it with what you read out to them. It changes nothing about what you may approve.")
                     }
                 }
                 UField {
@@ -233,7 +233,7 @@ USheet {
         width: parent.width
         label: qsTr("New password")
         problem: sheet.desk.passwordProblem(fresh.text)
-        hint: qsTr("At least 12 characters; a few words are fine.")
+        hint: qsTr("At least 12 characters")
         UField {
             id: fresh
             objectName: "newPassword"
@@ -289,7 +289,7 @@ USheet {
                 }
                 UInfo {
                     about: qsTr("the link")
-                    words: qsTr("An otpauth link, which password managers take.")
+                    words: qsTr("It starts with otpauth:// and has the same key in it. Paste it into a password manager that makes codes, in place of typing the key. Keep it as secret as the key.")
                 }
             }
         }
@@ -298,7 +298,8 @@ USheet {
         visible: sheet.asksPassword
         width: parent.width
         label: qsTr("Password")
-        hint: sheet.step === MyAccountDesk.Factor ? qsTr("You will then sign in with your password and a code from an authenticator app, on your phone or in your password manager.") : ""
+        info: sheet.step === MyAccountDesk.Factor ? qsTr("With a second factor you sign in with your password and a code of six digits. An authenticator app on your phone, or your password manager, makes a new code every 30 seconds. Whoever steals only the password can't sign in.") : ""
+        article: "second-factor"
         UField {
             id: password
             objectName: "myPassword"
@@ -318,7 +319,7 @@ USheet {
         visible: sheet.asksCode
         width: parent.width
         label: qsTr("Code")
-        hint: sheet.step === MyAccountDesk.TurnOff ? qsTr("From your app, or a recovery code.") : qsTr("The one the app shows now.")
+        hint: sheet.step === MyAccountDesk.TurnOff ? qsTr("From your app, or a recovery code") : ""
         UField {
             id: digits
             objectName: "myCode"
@@ -365,7 +366,7 @@ USheet {
         width: parent.width
         height: Theme.control
         UText {
-            visible: !sheet.about && !sheet.ready
+            visible: !sheet.facts && !sheet.ready
             width: parent.width - buttons.width - 12
             anchors.verticalCenter: parent.verticalCenter
             text: sheet.whyNot
@@ -379,12 +380,12 @@ USheet {
             UButton {
                 objectName: "putAway"
                 visible: !sheet.codes
-                text: sheet.about ? qsTr("Close") : qsTr("Not now")
+                text: sheet.facts ? qsTr("Close") : qsTr("Not now")
                 onClicked: sheet.close()
             }
             UButton {
                 objectName: "goOn"
-                visible: !sheet.about
+                visible: !sheet.facts
                 kind: "main"
                 text: sheet.desk.verb
                 enabled: sheet.ready

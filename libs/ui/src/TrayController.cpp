@@ -405,22 +405,38 @@ QList<notify::NotificationCategory> TrayController::notificationCategories()
 {
     return
     {
-        { "updates", tr("Updates"), tr("An update is ready, scheduled or installed."), true },
-        { "problems", tr("Failures and rollbacks"), tr("An update failed or was rolled back."), true },
-        { "agent", tr("Agent connection"), tr("The update agent stops responding, or comes back."), true },
         {
-            "desktop", tr("Remote sessions"),
-            tr("Someone asks to see or control this screen, or opens a terminal, the files or the services and logs here; how it went."),
+            "updates", tr("Updates"), tr("A notice when an update is ready, is planned for later or was installed."),
             true
         },
         {
-            "rights", tr("Administrator rights"), tr("Your time as this computer's administrator begins or ends."), true
+            "problems", tr("Failures and rollbacks"),
+            tr("A notice when an update failed, or when the version from before was put back."), true
+        },
+        {
+            "agent", tr("Agent connection"),
+            tr("A notice when the updater on this computer stops answering, and when it is back. Without it no updates come."),
+            true
+        },
+        {
+            "desktop", tr("Remote sessions"),
+            tr("A notice when someone from your fleet asks for this screen, or opens a terminal, the files or the services and logs here, and how that ended."),
+            true
+        },
+        {
+            "rights", tr("Administrator rights"),
+            tr("A notice when your time as this computer's administrator begins, is nearly over or ends."), true
         },
         {
             "messages", tr("Messages"),
-            tr("Someone who runs this computer sends a message. An urgent one always shows."), true
+            tr("A notice when the people who look after this computer send a message. An urgent one shows even when this is off."),
+            true
         },
-        { "restart", tr("Restarts"), tr("This computer is going to restart. The last warning always shows."), true }
+        {
+            "restart", tr("Restarts"),
+            tr("A notice when this computer is going to restart, with the time left. The last warning shows even when this is off."),
+            true
+        }
     };
 }
 

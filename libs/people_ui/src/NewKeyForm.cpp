@@ -107,17 +107,16 @@ QString NewKeyForm::words() const
     switch (m_who)
     {
     case Me:
-        return tr("The key is made and kept on this computer. It counts once somebody with the main key grants it.");
+        return QString();
     case Somebody:
-        return tr(
-            "Their key is made on their own computer: in Updraft Fleet under Keys, New key…, or with updraftctl cert request NAME. Then it waits here to be granted.");
+        return tr("They make it on their own computer: Updraft Fleet, Keys, New key…");
     case Server:
         return !waitingServer().isEmpty() ? tr("It has made its key, which waits to be granted.")
                : m_approvers->serverApproves()
                    ? tr("It has one. If that was stolen, choose Lost or stolen.")
                    : tr("The server makes its own key once its configuration names an approver.");
     default:
-        return tr("An access key lets a program use this server in your name.");
+        return QString();
     }
 }
 
@@ -183,7 +182,7 @@ QString NewKeyForm::nameHint() const
 
     return file && file->find(m_name.trimmed().toStdString())
                ? tr("This name has a key already. Take it only if it is yours and you lost that key.")
-               : tr("What the fleet calls you when you approve something.");
+               : QString();
 }
 
 void NewKeyForm::go()

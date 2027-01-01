@@ -6,6 +6,8 @@ USheet {
     id: sheet
     required property KeepUpdatedDesk desk
     objectName: "keepUpdated"
+    about: qsTr("updates of Updraft")
+    info: qsTr("This computer looks for new versions of Updraft in its project on GitHub and installs one by itself once it is approved. Nothing about this computer is sent.") + (desk.needsToken ? " " + qsTr("The project is private for now, so a GitHub token is needed. Give it the right “Contents: read” for that project and nothing else. It stays on this computer.") : "")
     title: qsTr("Keep Updraft up to date?")
     verb: desk.asksFirst ? qsTr("Turn on…") : qsTr("Turn on")
     leave: qsTr("Not now")
@@ -22,21 +24,6 @@ USheet {
         }
         function onTurnedOn(): void {
             sheet.close();
-        }
-    }
-    Row {
-        width: parent.width
-        UText {
-            width: parent.width - info.width
-            anchors.verticalCenter: parent.verticalCenter
-            text: qsTr("Approved versions then install by themselves.")
-            color: Theme.muted
-        }
-        UInfo {
-            id: info
-            objectName: "keepWhy"
-            about: qsTr("updates of Updraft")
-            words: sheet.desk.needsToken ? qsTr("Updraft gets them from its own project on GitHub, which is private for now. The token needs the right “Contents: read” there and stays on this computer. Nothing is sent about this computer.") : qsTr("Updraft gets them from its own project on GitHub. Nothing is sent about this computer.")
         }
     }
     FormField {
