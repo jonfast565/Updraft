@@ -49,8 +49,6 @@ private:
     static std::optional<std::vector<std::string>> numbers(const std::string& text);
     std::string look(const std::string& pool, Vm* vm) const; // "" or why this one can't be given to the agent
     std::string give(const std::string& user, const Vm& vm);
-    std::string makeRoles();
-    std::string change(const std::string& program, const std::vector<std::string>& args);
 
     bool m_dryRun;
     vm_hosts::VmHost::Exec m_exec;

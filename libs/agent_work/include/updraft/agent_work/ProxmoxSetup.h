@@ -3,7 +3,7 @@
 // | Description: Prepares a Proxmox VE server for the agent: pool, limited token, storage, network   |
 // |              and config.                                                                         |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2027-01-02                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 // `updraftd proxmox-setup`, run by root on a Proxmox VE server: a pool, a user whose token may only use that pool, one
@@ -22,6 +22,8 @@
 
 namespace updraft::agent
 {
+
+class PveChanges;
 
 class UPDRAFT_AGENT_WORK_EXPORT ProxmoxSetup
 {
@@ -72,6 +74,7 @@ public:
 
     static std::optional<Subnet>
     subnetFrom(const std::string& address); // a private /16 to /28, not its first or last address
+    static bool isBridgeName(const std::string& s);
     static std::string stanza(const std::string& bridge, const Subnet& net, const std::string& natOut);
 
 private:
@@ -79,16 +82,13 @@ private:
     static constexpr const char* kTokenName = "updraft";
 
     static bool guestPort(const std::string& name);
-    static std::string failure(const std::string& what, const base::Process::Outcome& o);
     static std::optional<std::string> small(const std::string& file);
-    static bool isBridgeName(const std::string& s);
     static base::Json nameServers(const std::string& file);
 
     // Each of these returns "" or why not.
     std::string checkOptions();
     std::string checkServer();
     std::string checkBridge();
-    std::string checkNewBridge();
     std::string checkNetboot();
     std::string wayOut() const; // a port of the bridge that no guest has
     void findLoaders();
@@ -99,8 +99,7 @@ private:
     std::string copyLoaders();
     base::Json merged(const std::string& token) const;
     base::Json netbootPart() const;
-    bool lists(const std::vector<std::string>& args, const char* key, const std::string& value, std::string* why) const;
-    std::string change(const std::string& program, const std::vector<std::string>& args, std::string* output = nullptr);
+    PveChanges changes() const;
 
     Options m_opt;
     vm_hosts::VmHost::Exec m_exec;

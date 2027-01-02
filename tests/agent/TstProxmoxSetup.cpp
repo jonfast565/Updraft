@@ -3,6 +3,7 @@
 #include "ProxmoxSetupServer.h"
 #include "support/Test.h"
 #include "updraft/agent_config/AgentConfig.h"
+#include "updraft/agent_work/ProxmoxBuildNet.h"
 #include "updraft/agent_work/ProxmoxSetup.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Json.h"
@@ -97,6 +98,89 @@ public:
             "pveum acl modify /vms/105 --users agent@pve --roles UpdraftKept",
             "pveum acl modify /storage/tank --users agent@pve --roles UpdraftLook", "qm set 105 --onboot 1"
         }));
+    }
+
+    // VMs that build get a bridge of their own, out to the internet and to nothing at home.
+    void aNetworkForBuilds()
+    {
+        ProxmoxSetupServer server;
+        server.o.bridge = "vmbr0";
+
+        server.put("dnsmasq", "");
+
+        std::string why;
+        ProxmoxBuildNet::Options o;
+        o.bridge = "vmbr2";
+        o.address = "10.30.0.1/24";
+        o.natOut = "vmbr0";
+        o.reach = "192.168.1.5:8443";
+        o.interfaces = server.o.interfaces;
+        o.scripts = server.dir.path();
+        o.sysNet = server.o.sysNet;
+        o.dnsmasq = server.o.dnsmasq;
+
+        REQUIRE((!builds(&server, o, server.config(), &why) && Text::contains(why, "--bridge first")));
+
+        const auto config = server.setUp(server.config(), &why);
+
+        REQUIRE_MESSAGE(config, why);
+        server.changes.clear();
+
+        const std::string before = server.interfaces();
+
+        for (int wrong = 0; wrong < 9; ++wrong)
+        {
+            ProxmoxBuildNet::Options bad = o;
+
+            (wrong == 0   ? bad.bridge
+             : wrong == 1 ? bad.address
+             : wrong == 2 ? bad.natOut
+             : wrong == 3 ? bad.reach
+             : wrong == 4 ? bad.dns
+             : wrong == 5 ? bad.dnsmasq
+             : wrong == 6 ? bad.reach
+                          : bad.bridge) = wrong == 6   ? "192.168.1.5"
+                                          : wrong == 7 ? "vmbr0"
+                                          : wrong == 8 ? "vmbr2; reboot"
+                                                       : "x y";
+            REQUIRE_MESSAGE((!builds(&server, bad, *config, &why) && !why.empty()), wrong);
+        }
+
+        ProxmoxBuildNet::Options home = o;
+        home.address = "192.168.1.77/24"; // that is where the people are
+
+        REQUIRE((!builds(&server, home, *config, &why) && Text::contains(why, "in use")));
+        server.version = "pve-manager/7.4-3/x\n";
+        REQUIRE((!builds(&server, o, *config, &why) && Text::contains(why, "8 or newer")));
+        server.version = "pve-manager/9.3.1/x\n";
+        REQUIRE((server.changes.empty() && server.interfaces() == before));
+
+        const auto made = builds(&server, o, *config, &why);
+
+        REQUIRE_MESSAGE(made, why);
+        UPDRAFT_COMPARE(server.changes,
+                        (std::vector<std::string>
+                        {
+                            "ifup vmbr2", "pveum role modify UpdraftNet --privs SDN.Use",
+                            "pveum acl modify /sdn/zones/localnetwork/vmbr2 --users agent@pve --roles UpdraftNet",
+                            "pveum role add UpdraftGuest --privs VM.GuestAgent.Audit VM.GuestAgent.FileWrite",
+                            "pveum acl modify /pool/updraft --users agent@pve --roles UpdraftGuest"
+                        }));
+        REQUIRE(Text::contains(server.interfaces(), "iface vmbr2 inet static\n\taddress 10.30.0.1/24"));
+        REQUIRE(Text::contains(server.interfaces(), "\tpost-up   sh " + server.dir.filePath("updraft-vmbr2") + " up"));
+        UPDRAFT_COMPARE((*Json::parse(*made))["vms"]["networks"]["builds"]["proxmox"].asString(), std::string("vmbr2"));
+        UPDRAFT_COMPARE((*Json::parse(*made))["vms"]["networks"]["lab"]["proxmox"].asString(), std::string("vmbr0"));
+
+        const std::string script = *Fs::readFile(server.dir.filePath("updraft-vmbr2"), 1 << 16);
+        const std::size_t reach = script.find("-A $chain-OUT -d 192.168.1.5 -p tcp --dport 8443 -j ACCEPT");
+
+        REQUIRE(!Text::contains(script, "@B"));
+        REQUIRE((reach != std::string::npos && reach < script.find("-d 192.168.0.0/16 -j DROP")));
+
+        if (const char* keep = std::getenv("UPDRAFT_BUILD_NET_SCRIPT")) // for a trial on a real Linux
+        {
+            REQUIRE(Fs::writeFileAtomic(keep, script));
+        }
     }
 
     // Run again it keeps the token, adds nothing twice and gives the same config.
@@ -367,7 +451,7 @@ public:
         server.o.dryRun = false; // the bridge does not come up: the file is as it was, and nothing else was done
         server.failing = "ifup";
         REQUIRE(!server.setUp(server.config(), &why));
-        UPDRAFT_COMPARE(why, std::string("ifup vmbr1: it broke"));
+        UPDRAFT_COMPARE(why, std::string("ifup vmbr1: exit 1 (it broke)"));
         UPDRAFT_COMPARE(server.interfaces(), std::string("auto lo\niface lo inet loopback\n"));
         UPDRAFT_COMPARE(server.changes.size(), std::size_t(1));
     }
@@ -387,10 +471,25 @@ public:
             REQUIRE_MESSAGE(!ProxmoxSetup::subnetFrom(bad), bad);
         }
     }
+
+private:
+    static std::optional<std::string> builds(ProxmoxSetupServer* server, const ProxmoxBuildNet::Options& o,
+                                             const std::string& config, std::string* why)
+    {
+        const auto exec = [server](const std::string& p, const std::vector<std::string>& a)
+        {
+            return server->run(p, a);
+        };
+
+        const auto log = [](const std::string&) {};
+
+        return ProxmoxBuildNet(o, exec, log).run(config, why);
+    }
 };
 
 UPDRAFT_CASE(TstProxmoxSetup, usesABridge)
 UPDRAFT_CASE(TstProxmoxSetup, adoptsOthersVms)
+UPDRAFT_CASE(TstProxmoxSetup, aNetworkForBuilds)
 UPDRAFT_CASE(TstProxmoxSetup, runsAgain)
 UPDRAFT_CASE(TstProxmoxSetup, makesAnIsolatedBridge)
 UPDRAFT_CASE(TstProxmoxSetup, refusalsChangeNothing)

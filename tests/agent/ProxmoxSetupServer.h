@@ -41,6 +41,7 @@ struct ProxmoxSetupServer
     std::string storages = "Name Type Status\nlocal-lvm lvmthin active\n";
     std::string routes = "default via 192.168.1.1 dev vmbr0 \n192.168.1.0/24 dev vmbr0 scope link \n";
     std::string address = "4: vmbr1    inet 10.20.0.1/24 scope global vmbr1\n";
+    std::string version = "pve-manager/9.3.1/0123456789abcdef (running kernel: 6.17.2-1-pve)\n";
     std::string failing;                    // the change that fails
     std::map<std::string, std::string> vms; // number -> what `qm config` says
     std::string pooled;                     // the one that is in the agent's pool

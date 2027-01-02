@@ -1,5 +1,6 @@
 #include "updraft/agent_work/ProxmoxAdopt.h"
 
+#include "PveChanges.h"
 #include "Role.h"
 #include "updraft/agent_config/AgentConfig.h"
 #include "updraft/base/Text.h"
@@ -55,20 +56,6 @@ std::optional<std::vector<std::string>> ProxmoxAdopt::numbers(const std::string&
     return out;
 }
 
-std::string ProxmoxAdopt::change(const std::string& program, const std::vector<std::string>& args)
-{
-    m_log(program + " " + Text::join(args, " "));
-
-    if (m_dryRun)
-    {
-        return {};
-    }
-
-    const auto result = m_exec(program, args);
-
-    return result.ok() ? std::string() : vm_hosts::VmHost::failure(program + " " + args[0], result);
-}
-
 // In the agent's own pool its rights to delete would reach this VM, too.
 std::string ProxmoxAdopt::look(const std::string& pool, Vm* vm) const
 {
@@ -119,47 +106,17 @@ std::string ProxmoxAdopt::look(const std::string& pool, Vm* vm) const
     return {};
 }
 
-std::string ProxmoxAdopt::makeRoles()
-{
-    const auto roles = m_exec("pveum", { "role", "list", "--output-format", "json" });
-    const auto list = roles.ok() ? Json::parse(roles.output) : std::nullopt;
-
-    if (!list || !list->isArray())
-    {
-        return vm_hosts::VmHost::failure("pveum role list", roles);
-    }
-
-    for (const Role& role : { kRun, kLook })
-    {
-        const auto isIt = [&](const Json& one)
-        {
-            return one["roleid"].asString() == role.name;
-        };
-
-        const bool have = std::ranges::any_of(list->array(), isIt);
-        const std::string why = change("pveum", { "role", have ? "modify" : "add", role.name, "--privs", role.rights });
-        if (!why.empty())
-        {
-            return why;
-        }
-    }
-
-    return {};
-}
-
 std::string ProxmoxAdopt::give(const std::string& user, const Vm& vm)
 {
-    std::string why = change("pveum", { "acl", "modify", "/vms/" + vm.number, "--users", user, "--roles", kRun.name });
+    PveChanges changes(m_exec, m_log, m_dryRun);
+    std::string why = changes.allow(kRun, "/vms/" + vm.number, user);
 
     for (const std::string& storage : vm.storages)
     {
-        if (why.empty())
-        {
-            why = change("pveum", { "acl", "modify", "/storage/" + storage, "--users", user, "--roles", kLook.name });
-        }
+        why = why.empty() ? changes.allow(kLook, "/storage/" + storage, user) : why;
     }
 
-    return why.empty() ? change("qm", { "set", vm.number, "--onboot", "1" }) : why;
+    return why.empty() ? changes.run("qm", { "set", vm.number, "--onboot", "1" }) : why;
 }
 
 std::optional<std::string> ProxmoxAdopt::run(const std::string& config, const std::string& vms, std::string* why)
@@ -208,7 +165,10 @@ std::optional<std::string> ProxmoxAdopt::run(const std::string& config, const st
         all.push_back(std::move(vm));
     }
 
-    *why = makeRoles();
+    for (const Role& role : { kRun, kLook })
+    {
+        *why = why->empty() ? PveChanges(m_exec, m_log, m_dryRun).role(role) : *why;
+    }
 
     for (const Vm& vm : all)
     {

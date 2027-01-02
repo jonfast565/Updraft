@@ -1,6 +1,7 @@
 #include "ProxmoxSetupCommand.h"
 
 #include "updraft/agent_work/ProxmoxAdopt.h"
+#include "updraft/agent_work/ProxmoxBuildNet.h"
 #include "updraft/agent_work/ProxmoxSetup.h"
 #include "updraft/base/CommandLine.h"
 #include "updraft/base/Fs.h"
@@ -36,6 +37,13 @@ base::CommandLine ProxmoxSetupCommand::options()
                 "instead: let the agent run these VMs, such as 105,106, and never delete them; they start with the server",
                 ""
             })
+        .add(
+        {
+            "builds", "bridge",
+            "instead: make a bridge for build VMs, which reach the internet (--nat) and nothing at home", ""
+        })
+        .add({ "reach", "address:port", "with --builds: the one thing at home build VMs may use", "" })
+        .add({ "dns", "addresses", "with --builds: the name servers they ask", "1.1.1.1,9.9.9.9" })
         .add({ "url", "url", "this server's address, when it has a certificate of its own", "" })
         .add({ "config", "file", "the agent's config", "/etc/updraft/agent.json" })
         .add({ "new-token", "", "replace the API token", "" })
@@ -65,6 +73,24 @@ ProxmoxSetup::Options ProxmoxSetupCommand::from(const base::CommandLine& c)
     options.url = c.value("url");
     options.newToken = c.isSet("new-token");
     options.dryRun = c.isSet("dry-run");
+
+    return options;
+}
+
+agent::ProxmoxBuildNet::Options ProxmoxSetupCommand::builds(const base::CommandLine& c)
+{
+    agent::ProxmoxBuildNet::Options options;
+    options.bridge = c.value("builds");
+    options.address = c.value("address");
+    options.natOut = c.value("nat");
+    options.reach = c.value("reach");
+    options.dns = c.value("dns");
+    options.dryRun = c.isSet("dry-run");
+
+    if (c.value("network") != "lab") // the name of the other bridge, unless somebody gives one
+    {
+        options.network = c.value("network");
+    }
 
     return options;
 }
@@ -118,8 +144,9 @@ int ProxmoxSetupCommand::run(const std::vector<std::string>& args)
 
     const auto exec = vm_hosts::VmHost::processExec(2 * 60 * 1000, {}, true);
     const std::string adopted = commandLine.value("adopt");
-    const auto made = adopted.empty()
-                          ? ProxmoxSetup(from(commandLine), exec, log).run(*text, &why)
+    const auto made =
+        commandLine.isSet("builds") ? agent::ProxmoxBuildNet(builds(commandLine), exec, log).run(*text, &why)
+        : adopted.empty() ? ProxmoxSetup(from(commandLine), exec, log).run(*text, &why)
                           : agent::ProxmoxAdopt(commandLine.isSet("dry-run"), exec, log).run(*text, adopted, &why);
 
     if (!made)

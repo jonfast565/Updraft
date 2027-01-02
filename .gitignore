@@ -1,6 +1,7 @@
 # Build output
 /build/
 build-*/
+!tools/build-templates/
 cmake-build-*/
 CMakeUserPresets.json
 compile_commands.json

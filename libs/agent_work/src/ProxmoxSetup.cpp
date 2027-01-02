@@ -1,5 +1,7 @@
 #include "updraft/agent_work/ProxmoxSetup.h"
 
+#include "NewBridge.h"
+#include "PveChanges.h"
 #include "Role.h"
 #include "updraft/agent_config/AgentConfig.h"
 #include "updraft/base/Crypto.h"
@@ -55,16 +57,6 @@ bool ProxmoxSetup::guestPort(const std::string& name)
     };
 
     return starts("tap") || starts("veth") || starts("fwpr") || starts("fwln");
-}
-
-std::string ProxmoxSetup::failure(const std::string& what, const base::Process::Outcome& o)
-{
-    const std::string said = Text::trimmed(o.errorOutput.empty() ? o.output : o.errorOutput);
-
-    return what + ": " +
-           (!o.error.empty() ? o.error
-            : said.empty()   ? "failed"
-                             : Text::leftUtf16(Text::sanitizeUtf8(said), 300));
 }
 
 std::optional<std::string> ProxmoxSetup::small(const std::string& file)
@@ -271,7 +263,7 @@ std::string ProxmoxSetup::checkServer()
 
     if (!storage.ok())
     {
-        return failure("storage " + m_opt.storage, storage);
+        return vm_hosts::VmHost::failure("storage " + m_opt.storage, storage);
     }
 
     return Text::contains(storage.output, m_opt.storage) ? "" : "storage " + m_opt.storage + " does not take VM disks";
@@ -283,8 +275,9 @@ std::string ProxmoxSetup::checkBridge()
 
     if (!Fs::existsAny(at))
     {
-        return m_opt.address.empty() ? "there is no bridge " + m_opt.bridge + "; --address makes one"
-                                     : checkNewBridge();
+        return m_opt.address.empty()
+                   ? "there is no bridge " + m_opt.bridge + "; --address makes one"
+                   : NewBridge(m_opt.bridge, m_opt.interfaces, m_opt.sysNet).check(*m_net, m_opt.natOut, m_exec);
     }
 
     if (!Fs::existsAny(at + "/bridge"))
@@ -301,7 +294,7 @@ std::string ProxmoxSetup::checkBridge()
 
     if (!shown.ok())
     {
-        return failure("ip", shown);
+        return vm_hosts::VmHost::failure("ip", shown);
     }
 
     const std::string want = " " + m_net->own + m_net->text.substr(m_net->text.find('/')) + " ";
@@ -315,62 +308,6 @@ std::string ProxmoxSetup::checkBridge()
     if (!Text::contains(shown.output, want))
     {
         return m_opt.bridge + " is there already and does not have the address " + m_opt.address;
-    }
-
-    return {};
-}
-
-// Nothing here may take an address range or a pending change away from the owner.
-std::string ProxmoxSetup::checkNewBridge()
-{
-    if (Fs::existsAny(m_opt.interfaces + ".new"))
-    {
-        return "network changes made in Proxmox's page wait to be applied: apply or drop them first";
-    }
-
-    const auto text = small(m_opt.interfaces);
-
-    if (!text)
-    {
-        return "cannot read " + m_opt.interfaces;
-    }
-
-    if (Text::contains(*text, "iface " + m_opt.bridge + " "))
-    {
-        return m_opt.bridge + " is in " + m_opt.interfaces + " but not up: bring it up first (ifup " + m_opt.bridge +
-               ")";
-    }
-
-    if (!m_opt.natOut.empty() && !Fs::existsAny(m_opt.sysNet + "/" + m_opt.natOut))
-    {
-        return "there is no bridge " + m_opt.natOut;
-    }
-
-    const auto routes = m_exec("ip", { "-o", "-4", "route", "show", "table", "main" });
-
-    if (!routes.ok())
-    {
-        return failure("ip", routes);
-    }
-
-    for (const std::string& line : Text::split(routes.output, '\n'))
-    {
-        const std::string to = line.substr(0, line.find(' '));
-        const std::size_t slash = to.find('/');
-        const auto net = boot_net::Ipv4::parse(to.substr(0, slash));
-        std::int64_t bits = 32;
-
-        if (!net || (slash != std::string::npos && !Text::toInt64(to.substr(slash + 1), &bits)) || bits < 1 ||
-            bits > 32)
-        {
-            continue;
-        }
-
-        const std::uint32_t common = m_net->mask & (~std::uint32_t(0) << (32 - bits));
-        if ((*net & common) == (m_net->address & common))
-        {
-            return m_net->text + " is in use here already (" + to + ")";
-        }
     }
 
     return {};
@@ -490,8 +427,9 @@ std::string ProxmoxSetup::checkToken()
     }
 
     std::string why;
-    const bool user = lists({ "user", "list" }, "userid", kUser, &why);
-    const bool there = why.empty() && user && lists({ "user", "token", "list", kUser }, "tokenid", kTokenName, &why);
+    const bool user = changes().lists({ "user", "list" }, "userid", kUser, &why);
+    const bool there =
+        why.empty() && user && changes().lists({ "user", "token", "list", kUser }, "tokenid", kTokenName, &why);
 
     if (!why.empty())
     {
@@ -510,88 +448,6 @@ std::string ProxmoxSetup::checkToken()
     }
 
     return {};
-}
-
-bool ProxmoxSetup::lists(const std::vector<std::string>& args, const char* key, const std::string& value,
-                         std::string* why) const
-{
-    std::vector<std::string> all = args;
-
-    all.insert(all.end(), { "--output-format", "json" });
-
-    const auto result = m_exec("pveum", all);
-    const auto list = result.ok() ? Json::parse(result.output) : std::nullopt;
-
-    if (!list || !list->isArray())
-    {
-        *why = failure("pveum " + args[0] + " list", result);
-
-        return false;
-    }
-
-    const auto matches = [&](const Json& e)
-    {
-        return e[key].asString() == value;
-    };
-
-    return std::any_of(list->array().begin(), list->array().end(), matches);
-}
-
-std::string ProxmoxSetup::change(const std::string& program, const std::vector<std::string>& args, std::string* output)
-{
-    m_log(program + " " + Text::join(args, " "));
-
-    if (m_opt.dryRun)
-    {
-        return {};
-    }
-
-    const auto result = m_exec(program, args);
-
-    if (output)
-    {
-        *output = result.output;
-    }
-
-    return result.ok() ? "" : failure(program + " " + args[0], result);
-}
-
-// Only this bridge is brought up; the file is put back when that fails.
-std::string ProxmoxSetup::makeBridge()
-{
-    if (Fs::existsAny(m_opt.sysNet + "/" + m_opt.bridge))
-    {
-        return {};
-    }
-
-    const auto text = small(m_opt.interfaces);
-
-    if (!text)
-    {
-        return "cannot read " + m_opt.interfaces;
-    }
-
-    m_log("add " + m_opt.bridge + " (" + m_net->own + ", no physical port" +
-          (m_opt.natOut.empty() ? "" : ", NAT out through " + m_opt.natOut) + ") to " + m_opt.interfaces);
-
-    std::string why;
-
-    if (!m_opt.dryRun &&
-        (!Fs::writeFileAtomic(m_opt.interfaces + ".before-updraft", *text, Fs::Access::KeepOrShared, &why) ||
-         !Fs::writeFileAtomic(m_opt.interfaces, *text + stanza(m_opt.bridge, *m_net, m_opt.natOut),
-                              Fs::Access::KeepOrShared, &why)))
-    {
-        return "cannot write " + m_opt.interfaces + ": " + why;
-    }
-
-    why = change("ifup", { m_opt.bridge });
-
-    if (!why.empty())
-    {
-        Fs::writeFileAtomic(m_opt.interfaces, *text, Fs::Access::KeepOrShared);
-    }
-
-    return why;
 }
 
 std::string ProxmoxSetup::copyLoaders()
@@ -617,18 +473,37 @@ std::string ProxmoxSetup::copyLoaders()
     return {};
 }
 
+PveChanges ProxmoxSetup::changes() const
+{
+    return { m_exec, m_log, m_opt.dryRun };
+}
+
+std::string ProxmoxSetup::makeBridge()
+{
+    if (Fs::existsAny(m_opt.sysNet + "/" + m_opt.bridge))
+    {
+        return {};
+    }
+
+    m_log("add " + m_opt.bridge + " (" + m_net->own + ", no physical port" +
+          (m_opt.natOut.empty() ? "" : ", NAT out through " + m_opt.natOut) + ") to " + m_opt.interfaces);
+
+    return NewBridge(m_opt.bridge, m_opt.interfaces, m_opt.sysNet)
+        .add(stanza(m_opt.bridge, *m_net, m_opt.natOut), changes(), m_opt.dryRun);
+}
+
 std::string ProxmoxSetup::makeRights()
 {
     std::string why;
 
-    if (!lists({ "pool", "list" }, "poolid", m_opt.pool, &why) && why.empty())
+    if (!changes().lists({ "pool", "list" }, "poolid", m_opt.pool, &why) && why.empty())
     {
-        why = change("pveum", { "pool", "add", m_opt.pool });
+        why = changes().run("pveum", { "pool", "add", m_opt.pool });
     }
 
-    if (why.empty() && !lists({ "user", "list" }, "userid", kUser, &why) && why.empty())
+    if (why.empty() && !changes().lists({ "user", "list" }, "userid", kUser, &why) && why.empty())
     {
-        why = change("pveum", { "user", "add", kUser, "--comment", "Updraft agent" });
+        why = changes().run("pveum", { "user", "add", kUser, "--comment", "Updraft agent" });
     }
 
     for (const auto& [role, path] :
@@ -643,15 +518,11 @@ std::string ProxmoxSetup::makeRights()
             return why;
         }
 
-        const bool have = lists({ "role", "list" }, "roleid", role.name, &why);
-        if (why.empty())
-        {
-            why = change("pveum", { "role", have ? "modify" : "add", role.name, "--privs", role.rights });
-        }
+        why = changes().role(role);
 
         if (why.empty())
         {
-            why = change("pveum", { "acl", "modify", path, "--users", kUser, "--roles", role.name });
+            why = changes().allow(role, path, kUser);
         }
     }
 
@@ -663,16 +534,16 @@ std::string ProxmoxSetup::makeToken(std::string* token)
     std::string why;
     std::string out;
 
-    if (m_opt.newToken && lists({ "user", "list" }, "userid", kUser, &why) &&
-        lists({ "user", "token", "list", kUser }, "tokenid", kTokenName, &why))
+    if (m_opt.newToken && changes().lists({ "user", "list" }, "userid", kUser, &why) &&
+        changes().lists({ "user", "token", "list", kUser }, "tokenid", kTokenName, &why))
     {
-        why = change("pveum", { "user", "token", "remove", kUser, kTokenName });
+        why = changes().run("pveum", { "user", "token", "remove", kUser, kTokenName });
     }
 
     if (why.empty())
     {
-        why = change("pveum",
-                     { "user", "token", "add", kUser, kTokenName, "--privsep", "0", "--output-format", "json" }, &out);
+        why = changes().run(
+            "pveum", { "user", "token", "add", kUser, kTokenName, "--privsep", "0", "--output-format", "json" }, &out);
     }
 
     if (!why.empty())

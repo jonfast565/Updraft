@@ -69,6 +69,11 @@ base::Process::Outcome ProxmoxSetupServer::run(const std::string& program, const
         return said(storages);
     }
 
+    if (program == "pveversion")
+    {
+        return said(version);
+    }
+
     if (program == "ip")
     {
         return said(a[2] == "addr" ? address : routes);
