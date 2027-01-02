@@ -66,7 +66,7 @@ ctest --preset mac-debug -E native
 
 - The console: [fleet console](docs/fleet-console.md), [software catalogue](docs/software-portal.md), [alerts](docs/alerts.md), [your key and two people](docs/approval-keys.md)
 - On machines: [commands](docs/commands.md), [screens](docs/desktop.md), [terminal](docs/terminal.md), [services and logs](docs/manage.md), [files](docs/files.md), [accounts of the machines](docs/local-accounts.md), [collecting files](docs/collect.md), [restarts](docs/restarts.md), [waking](docs/wake.md)
-- Systems: [what works on which system](docs/platforms.md), [packages and system updates](docs/packages.md), [system settings](docs/system-settings.md), [virtual machines](docs/vms.md), [network boot](docs/netboot.md), [Windows](docs/windows.md), [Haiku](docs/haiku.md), [old systems](docs/old-systems.md)
+- Systems: [what works on which system](docs/platforms.md), [packages and system updates](docs/packages.md), [system settings](docs/system-settings.md), [virtual machines](docs/vms.md), [machines nobody visits](docs/home-lab.md), [network boot](docs/netboot.md), [Windows](docs/windows.md), [Haiku](docs/haiku.md), [old systems](docs/old-systems.md)
 - Rules: [the rule language](docs/rule-language.md), [known vulnerabilities](docs/vulnerabilities.md), [days and times in words](docs/schedule-rules.md)
 - The agent: [its settings](docs/agent-settings.md), [what leaves a machine](docs/reports.md), [self-service](docs/self-service.md), [updating Updraft itself](docs/self-update.md), [packages from a machine nearby](docs/nearby.md)
 

@@ -375,11 +375,11 @@ public:
         ProvisioningWorld world;
         auto* vms = world.vms();
 
-        UPDRAFT_COMPARE(vms->choices().value("op").toList().size(), 9);
+        UPDRAFT_COMPARE(vms->choices().value("op").toList().size(), 14);
         UPDRAFT_COMPARE(vms->choices().value("hypervisor").toList().size(),
                         qsizetype(fleet::Vms::hypervisors().size()));
 
-        for (const char* op : { "start", "stop", "suspend", "resume", "delete" })
+        for (const char* op : { "start", "stop", "shutdown", "reset", "suspend", "resume", "delete" })
         {
             vms->set("op", op);
             UPDRAFT_COMPARE(vms->values().keys(), (QStringList{ "name", "op" }));
@@ -488,7 +488,7 @@ public:
                         QString("lab")); // the next is made in the same place
         vms->set("op", "stop");
         vms->set("name", "lab02");
-        UPDRAFT_COMPARE(world.desk.sentence(), QString("Create: lab07 on Proxmox VE; Stop: lab02"));
+        UPDRAFT_COMPARE(world.desk.sentence(), QString("Create: lab07 on Proxmox VE; Power off: lab02"));
 
         const fleet::Command command = world.sent();
 

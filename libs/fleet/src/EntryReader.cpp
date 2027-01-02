@@ -19,8 +19,8 @@ bool EntryReader::read(VmEntry* out, std::string* why)
     if (!op)
     {
         return refuse(
-            why,
-            m_at + ".op must be create, start, stop, suspend, resume, delete, snapshot, revert or delete-snapshot");
+            why, m_at + ".op must be create, start, stop, shutdown, reset, suspend, resume, delete, snapshot, revert, "
+                        "delete-snapshot, adopt, keep or release");
     }
 
     out->op = *op;
@@ -35,6 +35,14 @@ bool EntryReader::read(VmEntry* out, std::string* why)
     if (m_e.contains("snapshot"))
     {
         return refuse(why, m_at + ": snapshot is only for snapshot, revert and delete-snapshot");
+    }
+
+    if (out->op == VmEntry::Op::Adopt)
+    {
+        out->hypervisor = m_e["hypervisor"].asString();
+        out->fromVm = m_e["from_vm"].asString();
+
+        return only({ "op", "name", "hypervisor", "from_vm" }, "adopt names the host's VM and what to call it", why);
     }
 
     if (out->op != VmEntry::Op::Create)

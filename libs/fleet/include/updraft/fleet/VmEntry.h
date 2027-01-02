@@ -3,7 +3,7 @@
 // | Description: One thing to do with one virtual machine: create, start, stop, delete, snapshot and |
 // |              the like.                                                                           |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2027-01-02                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet/Export.h"
@@ -21,19 +21,24 @@ struct UPDRAFT_FLEET_EXPORT VmEntry
     {
         Create,
         Start,
-        Stop,
+        Stop,     // the power goes off, whatever it was doing
+        Shutdown, // the system in it is asked to shut down
+        Reset,    // as its reset button: for one that hangs
         Suspend,
         Resume,
         Delete,
         Snapshot,
         Revert,
-        DeleteSnapshot
+        DeleteSnapshot,
+        Adopt,  // a VM the host has already, by the name its hypervisor shows; it is permanent from then on
+        Keep,   // one of the agent's own is permanent: nothing deletes it
+        Release // no longer: an adopted one is left to its owner, one of the agent's own may be deleted again
     };
     Op op = Op::Create;
-    std::string name;     // the VM's label: lower case letters, digits and -, 1..40, starting with a letter
-    std::string snapshot; // snapshot, revert and delete-snapshot only: the snapshot's exact name
-    // create only
-    std::string hypervisor; // one of Vms::hypervisors()
+    std::string name;       // the VM's label: lower case letters, digits and -, 1..40, starting with a letter
+    std::string snapshot;   // snapshot, revert and delete-snapshot only: the snapshot's exact name
+    std::string hypervisor; // create and adopt only: one of Vms::hypervisors()
+    // create only, but for fromVm
     // Exactly one source: an owner-listed VM to clone, a VM this agent made to copy, or what to make from nothing.
     std::string templateName;
     std::string copyOf;

@@ -3,7 +3,7 @@
 // | Description: The space a VM's own files take, by name so what a snapshot added can be told.      |
 // |              nullopt from the host = cannot tell.                                                |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2027-01-02                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/vm_hosts/Export.h"
@@ -26,6 +26,7 @@ struct UPDRAFT_VM_HOSTS_EXPORT VmSpace
     std::int64_t freeBytes = -1;               // on the volume that holds them, -1 = not known
     // For a host that keeps snapshots inside the disks: each one's saved memory, 0 = none was saved.
     std::optional<std::map<std::string, std::int64_t>> states = std::nullopt;
+    bool measured = true; // false: the files are not the host's to see, so what a snapshot added is not known
     std::int64_t total() const;
 };
 

@@ -72,7 +72,7 @@ Json TelemetryCollector::facts(const AgentConfig& config, const Inputs& in)
         snapshotFacts(config, in, &json);
     }
 
-    if (config.vms.enabled && config.vms.copyAny)
+    if (config.vms.enabled && (config.vms.copyAny || config.vms.manageOthers))
     {
         otherVmFacts(in, &json);
     }
@@ -179,11 +179,34 @@ void TelemetryCollector::vmFacts(const AgentConfig& config, const Inputs& in, Js
         f->set("vms.images", names(config.vms.images));
     }
 
+    if (config.vms.manageOthers)
+    {
+        f->set("vms.adopting", true);
+    }
+
+    const std::string& page = config.vms.proxmox.page;
+
+    if (!page.empty())
+    {
+        f->set("vms.page.proxmox", page);
+    }
+
     std::map<std::string, std::string> on;
+    std::string permanent;
 
     for (const OwnedVm& v : in.vms)
     {
         addWord(&on[v.hypervisor], v.name);
+
+        if (v.permanent)
+        {
+            addWord(&permanent, v.name);
+        }
+    }
+
+    if (!permanent.empty())
+    {
+        f->set("vms.permanent", permanent);
     }
 
     for (const auto& [hypervisor, vms] : on)
@@ -194,6 +217,15 @@ void TelemetryCollector::vmFacts(const AgentConfig& config, const Inputs& in, Js
     for (std::size_t i = 0; i < in.vms.size() && i < kMaxVmFacts && f->size() < kServerMaxFacts; ++i)
     {
         f->set("vm." + in.vms[i].name, in.vms[i].lastOp.empty() ? std::string("unknown") : in.vms[i].lastOp);
+    }
+
+    // its number there, for a link to its page
+    for (std::size_t i = 0; i < in.vms.size() && i < kMaxVmFacts && f->size() < kServerMaxFacts && !page.empty(); ++i)
+    {
+        if (const OwnedVm& v = in.vms[i]; v.hypervisor == "proxmox")
+        {
+            f->set("vmpage." + v.name, v.id.substr(0, v.id.find('/')));
+        }
     }
 }
 

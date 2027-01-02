@@ -2,7 +2,7 @@
 // | File:        UtmHost.h                                                                           |
 // | Description: On a Mac, creates and runs UTM virtual machines through fixed AppleScripts.         |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2027-01-02                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Process.h"
@@ -48,6 +48,10 @@ public:
 
     std::string start(const std::string& id) override;
     std::string stop(const std::string& id) override;
+
+    std::string shutdownUnsupported() const override { return {}; }
+
+    std::string shutDown(const std::string& id) override;
     std::string suspend(const std::string& id) override;
     std::string resume(const std::string& id) override;
     std::string remove(const std::string& id) override;
@@ -62,6 +66,7 @@ public:
     static const char* const kClone;
     static const char* const kStart;
     static const char* const kStop;
+    static const char* const kShutDown;
     static const char* const kSuspend;
     static const char* const kDelete;
     // osascript's arguments: -e <line> for each line of a fixed script, then the values.

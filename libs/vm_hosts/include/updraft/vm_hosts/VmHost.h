@@ -2,7 +2,7 @@
 // | File:        VmHost.h                                                                            |
 // | Description: The one interface to the hypervisors that virtual machine commands drive.           |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2027-01-02                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Process.h"
@@ -54,6 +54,17 @@ public:
     // "" or why not, for a VM this agent created
     virtual std::string start(const std::string& id) = 0;
     virtual std::string stop(const std::string& id) = 0;
+
+    // Asks the system in the VM to shut down, and returns without waiting for it. A hypervisor that can't says why.
+    virtual std::string shutdownUnsupported() const { return "this hypervisor can't ask a VM to shut down here"; }
+
+    virtual std::string shutDown(const std::string&) { return shutdownUnsupported(); }
+
+    // As the reset button of a computer, for a system that hangs.
+    virtual std::string resetUnsupported() const { return "this hypervisor can't reset a VM here"; }
+
+    virtual std::string reset(const std::string&) { return resetUnsupported(); }
+
     // Its state saved and the VM no longer running; resume runs it on from there (both hypervisors' "start" does that).
     virtual std::string suspend(const std::string& id) = 0;
     virtual std::string resume(const std::string& id) = 0;
@@ -73,6 +84,17 @@ public:
         *why = "this hypervisor does not list its VMs";
 
         return std::nullopt;
+    }
+
+    // The id by which the agent knows a VM it did not make, from then on as its own; "" and *why when it can't be known
+    // for certain again.
+    virtual std::string adoptUnsupported() const { return "only VMs on Proxmox VE can be taken over"; }
+
+    virtual std::string adopt(const VmOther&, std::string* why)
+    {
+        *why = adoptUnsupported();
+
+        return {};
     }
 
     virtual VmSource source(const std::string& id); // for a VM of this agent that is off

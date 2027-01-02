@@ -489,6 +489,21 @@ std::string FusionHost::stop(const std::string& vmx)
     return result.ok() ? std::string() : withoutPaths(failure("vmrun stop", result), vmx);
 }
 
+// VMware Tools in the guest do it; without them vmrun says so.
+std::string FusionHost::shutDown(const std::string& vmx)
+{
+    const auto result = m_exec(m_vmrun, { "-T", "fusion", "stop", vmx, "soft" });
+
+    return result.ok() ? std::string() : withoutPaths(failure("vmrun stop", result), vmx);
+}
+
+std::string FusionHost::reset(const std::string& vmx)
+{
+    const auto result = m_exec(m_vmrun, { "-T", "fusion", "reset", vmx, "hard" });
+
+    return result.ok() ? std::string() : withoutPaths(failure("vmrun reset", result), vmx);
+}
+
 // Suspended to disk ("hard": without asking VMware Tools in the guest first, so a guest without them suspends too).
 std::string FusionHost::suspend(const std::string& vmx)
 {

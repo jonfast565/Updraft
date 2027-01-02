@@ -4,6 +4,7 @@
 #include "updraft/vm_hosts/VmSnapshots.h"
 #include "VmMaker.h"
 #include "VmRecord.h"
+#include "VmSourceFinder.h"
 
 #include <algorithm>
 
@@ -20,26 +21,43 @@ const SimpleOp kSimpleOps[] =
     {
         Op::Start,
         &vm_hosts::VmHost::start,
+        "started",
         "started"
     },
     {
         Op::Stop,
         &vm_hosts::VmHost::stop,
+        "stopped",
         "stopped"
+    },
+    {
+        Op::Shutdown,
+        &vm_hosts::VmHost::shutDown,
+        "shut down",
+        "stopped"
+    },
+    {
+        Op::Reset,
+        &vm_hosts::VmHost::reset,
+        "reset",
+        "started"
     },
     {
         Op::Suspend,
         &vm_hosts::VmHost::suspend,
+        "suspended",
         "suspended"
     },
     {
         Op::Resume,
         &vm_hosts::VmHost::resume,
+        "resumed",
         "resumed"
     },
     {
         Op::Delete,
         &vm_hosts::VmHost::remove,
+        "deleted",
         "deleted"
     },
 };
@@ -50,10 +68,11 @@ bool VmWork::knownLastOp(const std::string& op)
 {
     const auto matches = [&](const SimpleOp& s)
     {
-        return op == s.done && s.op != Op::Delete;
+        return op == s.state && s.op != Op::Delete;
     };
 
-    return op == "created" || op == "reverted" || std::any_of(std::begin(kSimpleOps), std::end(kSimpleOps), matches);
+    return op == "created" || op == "reverted" || op == "adopted" ||
+           std::any_of(std::begin(kSimpleOps), std::end(kSimpleOps), matches);
 }
 
 VmStep VmWork::run(const fleet::Vms& vms, OutputChunker& out)
@@ -86,9 +105,11 @@ VmStep VmWork::run(const fleet::Vms& vms, OutputChunker& out)
 
 VmStep VmWork::runEntry(const fleet::VmEntry& e, OutputChunker& out)
 {
-    const VmStep step = e.op == Op::Create               ? make(e, out)
-                        : fleet::Vms::usesSnapshot(e.op) ? snapshotOp(e, out)
-                                                         : simpleOp(e, out);
+    const VmStep step = e.op == Op::Create                        ? make(e, out)
+                        : e.op == Op::Adopt                       ? adopt(e, out)
+                        : e.op == Op::Keep || e.op == Op::Release ? hold(e, out)
+                        : fleet::Vms::usesSnapshot(e.op)          ? snapshotOp(e, out)
+                                                                  : simpleOp(e, out);
 
     if (step.outcome != "applied")
     {
@@ -206,6 +227,11 @@ VmStep VmWork::simpleOp(const fleet::VmEntry& e, OutputChunker& out)
         return { "failed", "not-ours", e.name + " was not created by this agent" };
     }
 
+    if (e.op == Op::Delete && known->permanent)
+    {
+        return { "failed", "permanent", fleet::Vms::reason("permanent") };
+    }
+
     vm_hosts::VmHost* host = m_ground.host(known->hypervisor);
 
     if (!host)
@@ -230,13 +256,101 @@ VmStep VmWork::simpleOp(const fleet::VmEntry& e, OutputChunker& out)
         return { "failed", "tool", why };
     }
 
+    if (e.op == Op::Shutdown && !wentOff(*host, known->id))
+    {
+        return { "failed", "still-on", "it was asked to shut down and still runs" };
+    }
+
     out.add("out", e.name + ": " + op->done + "\n");
 
     OwnedVm vm = *known;
-    vm.lastOp = op->done;
+    vm.lastOp = op->state;
 
     record(vm, e.op != Op::Delete);
     return { "applied", {}, {} };
+}
+
+// Nothing is changed on the host: the agent only knows the VM from now on, by what tells it from every other.
+VmStep VmWork::adopt(const fleet::VmEntry& e, OutputChunker& out)
+{
+    vm_hosts::VmHost* host = m_ground.host(e.hypervisor);
+
+    if (!host)
+    {
+        return { "failed", "hypervisor-off", e.hypervisor + " is not available here" };
+    }
+
+    vm_hosts::VmOther other;
+
+    if (const auto wrong = VmSourceFinder::named(*host, e.fromVm, "no-such-vm", &other))
+    {
+        return *wrong;
+    }
+
+    std::string why;
+
+    OwnedVm vm;
+    vm.name = e.name;
+    vm.hypervisor = e.hypervisor;
+    vm.id = host->adopt(other, &why);
+    vm.lastOp = "adopted";
+    vm.permanent = vm.adopted = true;
+
+    if (vm.id.empty())
+    {
+        return VmSourceFinder::about(e.fromVm, "tool", why);
+    }
+
+    const auto isIt = [&](const OwnedVm& v)
+    {
+        return v.hypervisor == vm.hypervisor && v.id == vm.id;
+    };
+
+    if (const auto known = std::ranges::find_if(m_view, isIt); known != m_view.end())
+    {
+        return VmSourceFinder::about(e.fromVm, "adopted-already", "the agent manages it already, as " + known->name);
+    }
+
+    record(vm, true);
+    out.add("out", e.name + ": taken over (“" + e.fromVm + "”)\n");
+
+    return { "applied", {}, {} };
+}
+
+VmStep VmWork::hold(const fleet::VmEntry& e, OutputChunker& out)
+{
+    const OwnedVm* known = VmRecord::find(m_view, e.name);
+
+    if (!known)
+    {
+        return { "failed", "not-ours", e.name + " was not created by this agent" };
+    }
+
+    OwnedVm vm = *known;
+    vm.permanent = e.op == Op::Keep;
+
+    record(vm, vm.permanent || !vm.adopted);
+    out.add("out", e.name + (vm.permanent ? ": permanent\n"
+                             : vm.adopted ? ": left to its owner\n"
+                                          : ": not permanent\n"));
+
+    return { "applied", {}, {} };
+}
+
+// The system in it takes its time, and may ask somebody first.
+bool VmWork::wentOff(vm_hosts::VmHost& host, const std::string& id) const
+{
+    for (int waited = 0; waited < m_options.shutdownSeconds && !(m_options.leave && m_options.leave()); ++waited)
+    {
+        if (host.power(id) == vm_hosts::VmPower::Stopped)
+        {
+            return true;
+        }
+
+        vm_hosts::VmHost::sleep(1000);
+    }
+
+    return host.power(id) == vm_hosts::VmPower::Stopped;
 }
 
 VmStep VmWork::make(const fleet::VmEntry& e, OutputChunker& out)

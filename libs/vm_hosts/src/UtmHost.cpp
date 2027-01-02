@@ -132,6 +132,10 @@ const char* const UtmHost::kStop = R"(on run argv
 tell application "UTM" to stop virtual machine id (item 1 of argv) by force
 end run)";
 
+const char* const UtmHost::kShutDown = R"(on run argv
+tell application "UTM" to stop virtual machine id (item 1 of argv) by request
+end run)";
+
 // To memory, then saved to disk, so the state outlives UTM; UTM's own "start" resumes a suspended VM.
 const char* const UtmHost::kSuspend = R"(on run argv
 tell application "UTM" to suspend virtual machine id (item 1 of argv) with saving
@@ -342,6 +346,11 @@ std::string UtmHost::start(const std::string& id)
 std::string UtmHost::stop(const std::string& id)
 {
     return simple(kStop, id, "UTM stop");
+}
+
+std::string UtmHost::shutDown(const std::string& id)
+{
+    return simple(kShutDown, id, "UTM stop (by request)");
 }
 
 std::string UtmHost::suspend(const std::string& id)

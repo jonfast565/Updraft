@@ -3,7 +3,7 @@
 // | Description: Each op on a VM the agent made: the host call and what the output and the record    |
 // |              say once it is done.                                                                |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2027-01-02                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet/VmEntry.h"
@@ -19,7 +19,8 @@ struct SimpleOp
 
     Op op;
     std::string (vm_hosts::VmHost::*call)(const std::string&);
-    const char* done;
+    const char* done;  // in the output
+    const char* state; // in the record
 };
 
 } // namespace updraft::agent

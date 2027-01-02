@@ -2,7 +2,7 @@
 // | File:        ProxmoxSetupServer.h                                                                |
 // | Description: A Proxmox VE server: its files in a folder, and what its tools say and do.          |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2027-01-02                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "support/RootText.h"
@@ -15,6 +15,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
 #include <set>
 #include <string>
 #include <vector>
@@ -40,7 +41,9 @@ struct ProxmoxSetupServer
     std::string storages = "Name Type Status\nlocal-lvm lvmthin active\n";
     std::string routes = "default via 192.168.1.1 dev vmbr0 \n192.168.1.0/24 dev vmbr0 scope link \n";
     std::string address = "4: vmbr1    inet 10.20.0.1/24 scope global vmbr1\n";
-    std::string failing; // the change that fails
+    std::string failing;                    // the change that fails
+    std::map<std::string, std::string> vms; // number -> what `qm config` says
+    std::string pooled;                     // the one that is in the agent's pool
     int tokensMade = 0;
     ProxmoxSetup::Options o;
 
@@ -72,6 +75,8 @@ struct ProxmoxSetupServer
     base::Process::Outcome run(const std::string& program, const std::vector<std::string>& a);
 
     std::optional<std::string> setUp(const std::string& config, std::string* why);
+
+    std::optional<std::string> adopt(const std::string& config, const std::string& numbers, std::string* why);
 
     bool did(const std::string& line) const { return std::ranges::find(changes, line) != changes.end(); }
 };

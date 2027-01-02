@@ -83,6 +83,11 @@ ProxmoxApi::Answer Proxmox::run(const std::string& method, const std::string& pa
         return ok(base::Json(base::Json::Array{ base::Json().set("type", machine) }));
     }
 
+    if (base::Text::contains(path, "/storage/"))
+    {
+        return ok(*base::Json::parse("{\"avail\":" + avail + "}"));
+    }
+
     if (base::Text::contains(path, "/tasks/"))
     {
         return poll();
@@ -118,6 +123,11 @@ ProxmoxApi::Answer Proxmox::change(const std::string& method, const std::string&
     if (!vms.contains(vmid))
     {
         return { 500, R"({"data":null,"message":"Configuration file does not exist"})", {} };
+    }
+
+    if (const auto answer = snapshot(method, parts, f))
+    {
+        return *answer;
     }
 
     if (method == "DELETE")
@@ -164,7 +174,7 @@ ProxmoxApi::Answer Proxmox::change(const std::string& method, const std::string&
         };
     }
 
-    if (verb == "stop")
+    if (verb == "stop" || verb == "shutdown")
     {
         states[vmid] =
         {
@@ -188,6 +198,52 @@ ProxmoxApi::Answer Proxmox::change(const std::string& method, const std::string&
                 "suspended"
             }
         };
+    }
+
+    return task();
+}
+
+std::optional<ProxmoxApi::Answer> Proxmox::snapshot(const std::string& method, const std::vector<std::string>& parts,
+                                                    Fields& f)
+{
+    const int vmid = std::stoi(parts[4]);
+
+    if (parts.size() > 5 && parts[5] == "feature")
+    {
+        return ok(base::Json().set("hasFeature", canSnapshot ? 1 : 0));
+    }
+
+    if (parts.size() < 6 || parts[5] != "snapshot")
+    {
+        return std::nullopt;
+    }
+
+    auto& mine = shots[vmid];
+
+    if (method == "GET")
+    {
+        base::Json all = base::Json::Array{};
+
+        for (const auto& [name, memory] : mine)
+        {
+            all.push(base::Json().set("name", name).set("vmstate", memory ? 1 : 0));
+        }
+
+        return ok(all.push(base::Json().set("name", "current")));
+    }
+
+    if (method == "DELETE")
+    {
+        const auto isIt = [&](const auto& s)
+        {
+            return s.first == parts[6];
+        };
+
+        std::erase_if(mine, isIt);
+    }
+    else if (parts.back() == "snapshot")
+    {
+        mine.emplace_back(f["snapname"], f["vmstate"] == "1");
     }
 
     return task();

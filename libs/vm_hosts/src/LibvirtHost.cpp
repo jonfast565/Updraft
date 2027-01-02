@@ -314,6 +314,16 @@ std::string LibvirtHost::stop(const std::string& uuid)
     return simple("destroy", uuid);
 } // the power, not the VM
 
+std::string LibvirtHost::shutDown(const std::string& uuid)
+{
+    return simple("shutdown", uuid);
+}
+
+std::string LibvirtHost::reset(const std::string& uuid)
+{
+    return simple("reset", uuid);
+}
+
 std::string LibvirtHost::suspend(const std::string& uuid)
 {
     return simple("managedsave", uuid);

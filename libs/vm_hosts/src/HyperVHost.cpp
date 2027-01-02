@@ -57,6 +57,13 @@ Start-VM -VM (Get-VM -Id $env:UPDRAFT_VM_ID))";
 const char* const HyperVHost::kStop = R"($ErrorActionPreference = 'Stop'
 Stop-VM -VM (Get-VM -Id $env:UPDRAFT_VM_ID) -TurnOff -Force)";
 
+// Without -Force it would ask when somebody is signed in, and with it Windows closes what is open.
+const char* const HyperVHost::kShutDown = R"($ErrorActionPreference = 'Stop'
+Stop-VM -VM (Get-VM -Id $env:UPDRAFT_VM_ID) -Force)";
+
+const char* const HyperVHost::kReset = R"($ErrorActionPreference = 'Stop'
+Restart-VM -VM (Get-VM -Id $env:UPDRAFT_VM_ID) -Force)";
+
 const char* const HyperVHost::kSuspend = R"($ErrorActionPreference = 'Stop'
 Save-VM -VM (Get-VM -Id $env:UPDRAFT_VM_ID))";
 
@@ -231,6 +238,16 @@ std::string HyperVHost::start(const std::string& id)
 std::string HyperVHost::stop(const std::string& id)
 {
     return simple(kStop, id, "Stop-VM");
+}
+
+std::string HyperVHost::shutDown(const std::string& id)
+{
+    return simple(kShutDown, id, "Stop-VM (shut down)");
+}
+
+std::string HyperVHost::reset(const std::string& id)
+{
+    return simple(kReset, id, "Restart-VM");
 }
 
 std::string HyperVHost::suspend(const std::string& id)

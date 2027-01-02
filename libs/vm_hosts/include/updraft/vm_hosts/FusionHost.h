@@ -2,7 +2,7 @@
 // | File:        FusionHost.h                                                                        |
 // | Description: Creates and runs virtual machines in VMware Fusion with vmcli and vmrun.            |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2027-01-02                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet/VmSpec.h"
@@ -52,6 +52,14 @@ public:
 
     std::string start(const std::string& vmx) override;
     std::string stop(const std::string& vmx) override;
+
+    std::string shutdownUnsupported() const override { return {}; }
+
+    std::string shutDown(const std::string& vmx) override;
+
+    std::string resetUnsupported() const override { return {}; }
+
+    std::string reset(const std::string& vmx) override;
     std::string suspend(const std::string& vmx) override;
     std::string resume(const std::string& vmx) override;
     std::string remove(const std::string& vmx) override;

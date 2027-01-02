@@ -576,6 +576,9 @@ How it works: [central-control.md](central-control.md#at-the-computer).
   that many machines and few days: whoever reads it on the lab network can join in a machine's place, which shows as a code used up too early.
 - **Any VM of the host** (`vms.copy_any`). Off by default and Protected, so a fleet can't switch it on. With it, whoever may sign VM commands can copy a VM the owner made and start the copy,
   so they get at all that is in it. The original is only read, must be off, and never becomes the agent's own. The names of the host's VMs are reported only while the switch is on.
+- **VMs somebody else made** (`vms.manage_others`). Off by default and Protected. With it, whoever may approve VM commands can take over a VM that the agent's token may see, and then stop it, reset it or take it back
+  to a snapshot, which loses what came after. Nobody can delete it by way of the agent: the agent refuses, and after `proxmox-setup --adopt` the token has no right to. That second lock holds only where the VM is
+  outside the agent's pool and the token isn't one of `root@pam`.
 - **Disk images** (`vms.images`, Protected). `qemu-img` reads them with the format the owner named, never a guessed one. Every file name in its answer has to be the image itself, which refuses backing
   files, data files and VMware extents elsewhere. `qemu-img` still parses a file from outside as the agent's user: take images only from where you would take an installer. Its messages are sent without paths.
 - **Seed disks** may hold a password's hash or a code to join: readable by the agent's user only, and left out of copies.

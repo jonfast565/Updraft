@@ -2,7 +2,7 @@
 // | File:        FakeHost.h                                                                          |
 // | Description: Records every call; a VM gets the MAC it asked for unless `mac` says otherwise.     |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2027-01-02                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/vm_hosts/ProxmoxHost.h"
@@ -32,6 +32,9 @@ public:
     std::string format;
     std::vector<VmOther> there;
     bool likeUtm = false; // a VM it saved to disk looks stopped
+    bool hard = false;    // it knows neither shutdown nor reset
+    bool hangs = false;   // the system in its VMs never shuts down
+    VmPower now = VmPower::Unknown;
     bool volumes = false; // its images are the ones of a Proxmox server
 
     std::optional<std::vector<VmOther>> others(std::string*) override { return there; }
@@ -39,6 +42,10 @@ public:
     std::string diskFormat() const override { return format; }
 
     bool savedLooksStopped() const override { return likeUtm; }
+
+    std::string adoptUnsupported() const override { return volumes ? "" : "not here"; }
+
+    std::string adopt(const VmOther& vm, std::string*) override { return "id-" + vm.templateRef; }
 
     std::string imageRefusal(const VmSettings::Image& image) const override
     {
@@ -63,6 +70,25 @@ public:
         calls.push_back("stop " + id);
         return {};
     }
+
+    std::string shutdownUnsupported() const override { return hard ? "only hard" : ""; }
+
+    std::string shutDown(const std::string& id) override
+    {
+        calls.push_back("shutdown " + id);
+        now = hangs ? VmPower::Running : VmPower::Stopped;
+        return {};
+    }
+
+    std::string resetUnsupported() const override { return hard ? "only hard" : ""; }
+
+    std::string reset(const std::string& id) override
+    {
+        calls.push_back("reset " + id);
+        return {};
+    }
+
+    VmPower power(const std::string&) override { return now; }
 
     std::string suspend(const std::string& id) override
     {

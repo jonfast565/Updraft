@@ -1127,7 +1127,7 @@ public:
 
         world.report(
             FleetWindowWorld::kLow, "Build Mac",
-            R"({"vms.count":2,"vm.lab01":"started","vm.lab02":"suspended","vms.networks":"lab office","vms.templates":"base","vms.on.fusion":"lab01 lab02","vmsnaps.lab01":"1","vmsnap.lab01.clean":"2026-12-01T10:00:00Z 100 without"})");
+            R"({"vms.count":2,"vm.lab01":"started","vm.lab02":"suspended","vms.networks":"lab office","vms.templates":"base","vms.on.fusion":"lab01 lab02","vms.permanent":"lab02","vms.page.proxmox":"https://pve.lab:8006","vmpage.lab01":"105","vms.adopting":true,"vms.others.proxmox":"Windows XP/files","vmsnaps.lab01":"1","vmsnap.lab01.clean":"2026-12-01T10:00:00Z 100 without"})");
         world.raw(
             R"({"type":"install_log","machine":")" + id +
             R"(","log":"job-00000000000000b2","product":"acme-app","version":"2.1.0","kind":"update","state":"running"})");
@@ -1174,6 +1174,37 @@ public:
         UPDRAFT_COMPARE(one->vms()->one(), QString("lab01"));
         REQUIRE(QuickLook::item(world.w(), "snapshot-clean"));
         world.look("console-14-vms");
+        REQUIRE((act(fleet::VmEntry::Op::Keep)->isEnabled() && !act(fleet::VmEntry::Op::Release)->isEnabled()));
+
+        QUrl opened;
+
+        const auto browser = [&](const QUrl& u)
+        {
+            opened = u;
+            return true;
+        };
+
+        one->vms()->setBrowser(browser);
+        REQUIRE(QuickLook::click(world.w(), "openVmPage"));
+        UPDRAFT_TRY(QuickLook::item(world.w(), "yes"), 5000);
+        REQUIRE(opened.isEmpty()); // the address is shown first
+        world.look("console-14-page");
+        REQUIRE(QuickLook::click(world.w(), "yes"));
+        UPDRAFT_COMPARE(opened.toString(QUrl::FullyEncoded),
+                        QString("https://pve.lab:8006/#v1:0:=qemu%2F105:4:::::::"));
+        QuickLook::settle();
+        REQUIRE(QuickLook::click(world.w(), "adoptVm"));
+        UPDRAFT_TRY(QuickLook::item(world.w(), "adoptOffer"), 5000);
+        REQUIRE(!QuickLook::enabled(world.w(), "yes")); // none is chosen
+        QMetaObject::invokeMethod(QuickLook::item(world.w(), "adoptOffer"), "activated", Q_ARG(int, 0));
+        QuickLook::item(world.w(), "adoptOffer")->setProperty("currentIndex", 0);
+        QuickLook::settle();
+        UPDRAFT_COMPARE(QuickLook::text(world.w(), "adoptLabel"), QString("windows-xp"));
+        REQUIRE(QuickLook::enabled(world.w(), "yes"));
+        world.look("console-14-adopt");
+        world.type("adoptLabel", "lab01");
+        REQUIRE(!QuickLook::enabled(world.w(), "yes")); // there is one
+        REQUIRE(QuickLook::click(world.w(), "no"));
         REQUIRE(QuickLook::click(world.w(), "newSnapshot"));
         UPDRAFT_TRY(QuickLook::item(world.w(), "snapshotName"), 5000);
         REQUIRE(QuickLook::enabled(world.w(), "yes"));
@@ -1197,7 +1228,7 @@ public:
         one->vms()->toggle("lab02");
         QuickLook::settle();
         UPDRAFT_COMPARE(act(fleet::VmEntry::Op::Stop)->property("text").toString(), QString("1 of 2"));
-        UPDRAFT_COMPARE(act(fleet::VmEntry::Op::Stop)->property("tip").toString(), QString("Stop 1 of 2…"));
+        UPDRAFT_COMPARE(act(fleet::VmEntry::Op::Stop)->property("tip").toString(), QString("Power off 1 of 2…"));
         world.look("console-14-vms-two");
         REQUIRE(!QuickLook::item(world.w(), "newSnapshot"));
         REQUIRE(!QuickLook::enabled(world.w(), "copyVm")); // one at a time
@@ -1566,7 +1597,7 @@ public:
         QTest::keyClick(window, Qt::Key_Space);
         QuickLook::settle();
         UPDRAFT_COMPARE(send->step(), int(SendDesk::Review));
-        UPDRAFT_COMPARE(send->sentence(), QString("Stop: lab01"));
+        UPDRAFT_COMPARE(send->sentence(), QString("Power off: lab01"));
     }
 
     void anEndedSessionAsksAgain()

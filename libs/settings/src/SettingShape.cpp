@@ -104,6 +104,7 @@ SettingShape proxmox()
     return filled(
     {
         Make::text("url", "Address", &ProxmoxRules::url, "https://<host>:8006", true),
+        Make::text("page", "Address for browsers", &ProxmoxRules::page, "Empty: the fleet isn't told one."),
         Make::text("node", "Node", &ProxmoxRules::id, "", true),
         Make::text("storage", "Storage", &ProxmoxRules::id, "", true),
         Make::text("pool", "Pool", &ProxmoxRules::id, "Empty: none."),

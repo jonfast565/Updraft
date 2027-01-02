@@ -2,7 +2,7 @@
 // | File:        VmPush.h                                                                            |
 // | Description: vm: virtual machines on a VM host, from a file or by --op.                          |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-02                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "push/PushAction.h"
@@ -22,6 +22,7 @@ public:
 private:
     // --op copy --vm NAME --as NEW ... --hypervisor NAME --network NAME: new VMs from one the agent made.
     bool readCopy();
+    bool readAdopt();
     // --op start|stop|suspend|resume|delete --vm NAME ..., or snapshot|revert|delete-snapshot with --snapshot NAME too:
     // one op on VMs the agent made, with no file.
     bool readOp();

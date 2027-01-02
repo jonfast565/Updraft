@@ -2,6 +2,8 @@
 
 #include "VmRecord.h"
 
+#include <algorithm>
+
 namespace updraft::agent
 {
 
@@ -17,7 +19,7 @@ std::string VmRefusals::command(const fleet::Vms& vms) const
     int creates = 0;
     for (const fleet::VmEntry& e : vms.vms)
     {
-        const std::string why = e.op == Op::Create ? create(e, &creates) : owned(e);
+        const std::string why = e.op == Op::Create ? create(e, &creates) : e.op == Op::Adopt ? adopt(e) : owned(e);
         if (!why.empty())
         {
             return why;
@@ -103,6 +105,11 @@ std::string VmRefusals::source(const fleet::VmEntry& e) const
         return "no-source";
     }
 
+    if (from->adopted && !m_options.config.copyAny)
+    {
+        return "copy-off"; // what is in it is not the agent's
+    }
+
     return from->hypervisor == e.hypervisor ? "" : "source-hypervisor";
 }
 
@@ -142,7 +149,7 @@ std::string VmRefusals::create(const fleet::VmEntry& e, int* creates) const
         return "limit";
     }
 
-    if (int(m_owned.size()) + ++*creates > vms.maxVms)
+    if (int(std::ranges::count(m_owned, false, &OwnedVm::adopted)) + ++*creates > vms.maxVms)
     {
         return "limit";
     }
@@ -162,6 +169,49 @@ std::string VmRefusals::create(const fleet::VmEntry& e, int* creates) const
     return {};
 }
 
+std::string VmRefusals::adopt(const fleet::VmEntry& e) const
+{
+    if (!m_options.config.manageOthers)
+    {
+        return "adopt-off";
+    }
+
+    if (!m_ground.mayDrive(e.hypervisor))
+    {
+        return "needs-user";
+    }
+
+    const vm_hosts::VmHost* host = m_ground.host(e.hypervisor);
+
+    if (!host || !m_ground.isOn(e.hypervisor))
+    {
+        return "hypervisor-off";
+    }
+
+    if (!host->adoptUnsupported().empty())
+    {
+        return "adopt-unsupported";
+    }
+
+    return VmRecord::find(m_owned, e.name) ? "exists" : "";
+}
+
+// What being permanent, or somebody else's, keeps from being done. To let go of a VM is always allowed.
+std::string VmRefusals::kept(const fleet::VmEntry& e, const OwnedVm& vm) const
+{
+    if (e.op == Op::Release)
+    {
+        return vm.permanent ? "" : "not-permanent";
+    }
+
+    if (vm.adopted && !m_options.config.manageOthers)
+    {
+        return "adopt-off";
+    }
+
+    return e.op == Op::Delete && vm.permanent ? "permanent" : "";
+}
+
 std::string VmRefusals::owned(const fleet::VmEntry& e) const
 {
     const OwnedVm* vm = VmRecord::find(m_owned, e.name);
@@ -176,7 +226,13 @@ std::string VmRefusals::owned(const fleet::VmEntry& e) const
         return "needs-user";
     }
 
-    if (!fleet::Vms::usesSnapshot(e.op))
+    if (const std::string why = kept(e, *vm); !why.empty())
+    {
+        return why;
+    }
+
+    const bool power = e.op == Op::Shutdown || e.op == Op::Reset;
+    if (!power && !fleet::Vms::usesSnapshot(e.op))
     {
         return {};
     }
@@ -186,6 +242,16 @@ std::string VmRefusals::owned(const fleet::VmEntry& e) const
     if (!host || !m_ground.isOn(vm->hypervisor))
     {
         return "hypervisor-off";
+    }
+
+    if (e.op == Op::Shutdown)
+    {
+        return host->shutdownUnsupported().empty() ? "" : "shutdown-unsupported";
+    }
+
+    if (e.op == Op::Reset)
+    {
+        return host->resetUnsupported().empty() ? "" : "reset-unsupported";
     }
 
     if (m_options.config.maxSnapshots == 0)

@@ -49,6 +49,24 @@ void MachineOrders::vmOp(const QString& machine, fleet::VmEntry::Op op, const QS
                              QString::fromStdString(fleet::Vms::warning(entry)));
 }
 
+void MachineOrders::adoptVm(const QString& machine, const QString& hypervisor, const QString& vm, const QString& name)
+{
+    fleet::CommandTarget target;
+    target.machines = { machine.toStdString() };
+
+    fleet::VmEntry entry;
+    entry.op = fleet::VmEntry::Op::Adopt;
+    entry.name = name.toStdString();
+    entry.hypervisor = hypervisor.toStdString();
+    entry.fromVm = vm.toStdString();
+
+    m_sender->requestControl(
+        fleet::CommandBuilder::buildVms({ { entry } }, target, base::Time::now(), m_sender->lastSerial(), 60),
+        QStringLiteral("Take over the VM “%1” on %2, as “%3”. It can then be started, powered off and reset from here, "
+                       "and is never deleted.")
+            .arg(vm, MachinesModel::displayName(m_calls->machineById(machine)), name));
+}
+
 void MachineOrders::vmCopies(const QString& machine, const fleet::Vms& copies)
 {
     if (copies.vms.empty())
@@ -124,6 +142,34 @@ QString MachineOrders::vmSummary(const fleet::VmEntry& e, const QString& machine
         return QStringLiteral(
                    "Delete the snapshot “%1” of the VM “%2” on %3. The VM must be stopped or suspended; its other snapshots stay.")
             .arg(snapshot, vm, machineName);
+    }
+
+    if (e.op == Op::Stop)
+    {
+        return QStringLiteral("Power off the VM “%1” on %2. What isn't saved in it is lost.").arg(vm, machineName);
+    }
+
+    if (e.op == Op::Reset)
+    {
+        return QStringLiteral("Reset the VM “%1” on %2. What isn't saved in it is lost.").arg(vm, machineName);
+    }
+
+    if (e.op == Op::Keep)
+    {
+        return QStringLiteral("Make the VM “%1” on %2 permanent: nobody can delete it until it is released.")
+            .arg(vm, machineName);
+    }
+
+    if (e.op == Op::Release)
+    {
+        return QStringLiteral("Release the VM “%1” on %2. One that was taken over is no longer managed; one the agent "
+                              "made can be deleted again.")
+            .arg(vm, machineName);
+    }
+
+    if (e.op == Op::Shutdown)
+    {
+        return QStringLiteral("Shut down the VM “%1” on %2.").arg(vm, machineName);
     }
 
     QString verb = QString::fromStdString(fleet::Vms::opName(e.op));

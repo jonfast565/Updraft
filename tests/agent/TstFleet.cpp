@@ -2598,6 +2598,12 @@ public:
         has(ctl(push(copy), &fixture), "--op copy needs");
         has(ctl(push(with(copy, { "--as", "lab01" })), &fixture), "is the new VM itself");
 
+        const auto adopt = ctl(
+            push({ "--action", "vm", "--op", "adopt", "--vm", "Windows XP", "--hypervisor", "proxmox", "--dry-run" }),
+            &fixture);
+
+        has(adopt, "--op adopt needs"); // what it is called here
+
         // the agents' side: each new command answered once, as `answers` says for its action
         std::map<std::string, std::string> answers;
         std::vector<std::string> order;
@@ -2649,7 +2655,7 @@ public:
         result = ctlWith(push(install), fixture, agent);
         UPDRAFT_COMPARE(result.first, 1);
         has(result, "the push was not sent");
-        has(result, "snapshots work on VMware Fusion and libvirt only");
+        has(result, "snapshots work on VMware Fusion, libvirt and Proxmox VE only");
         UPDRAFT_COMPARE(order, (std::vector<std::string>{ "vm" }));
         order.clear();
 

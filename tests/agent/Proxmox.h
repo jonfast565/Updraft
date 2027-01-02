@@ -3,7 +3,7 @@
 // | Description: Proxmox: keeps each VM's description and state, and answers a change with a task    |
 // |              that takes one look to end.                                                         |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2027-01-02                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/vm_hosts/ProxmoxHost.h"
@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -30,6 +31,9 @@ struct Proxmox
     std::vector<std::string> calls;
     std::map<int, Fields> vms;
     std::map<int, Fields> states;
+    std::map<int, std::vector<std::pair<std::string, bool>>> shots; // name, and whether the memory is in it
+    bool canSnapshot = true;
+    std::string avail = "500000000000";
     std::string machine = "q35";
     std::string exit = "OK";
     std::string failing;
@@ -81,6 +85,10 @@ struct Proxmox
     ProxmoxApi::Answer poll();
 
     ProxmoxApi::Answer change(const std::string& method, const std::string& path, Fields f);
+
+    // What is under /snapshot and /feature; nullopt = something else was asked.
+    std::optional<ProxmoxApi::Answer> snapshot(const std::string& method, const std::vector<std::string>& parts,
+                                               Fields& f);
 
     std::string line(const std::string& start) const;
 

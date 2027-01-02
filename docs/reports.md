@@ -77,10 +77,12 @@ A VM host also sends, with `vms` on:
 
 | Facts | |
 |---|---|
-| `vms.count`, `vm.<name>` | up to 16 VMs that commands made there, and what was last done to each. Never the hypervisor's own number or a path |
+| `vms.count`, `vm.<name>` | up to 16 VMs that commands made there, and what was last done to each. Never a path |
 | `vmsnaps.<name>`, `vmsnap.<name>.<snapshot>` | how many snapshots, and time and size of up to 12. Those made by hand are only counted |
 | `vms.on.<hypervisor>`, `vms.networks`, `vms.templates`, `vms.images` | the names the owner gave them, not what is behind them |
-| `vms.others.<hypervisor>` | with `vms.copy_any`: names of up to 32 other VMs of the host |
+| `vms.permanent`, `vms.adopting` | which of them are permanent; that `vms.manage_others` is on |
+| `vms.page.proxmox`, `vmpage.<name>` | only with `vms.proxmox.page` set: that address, and the VMs' numbers there |
+| `vms.others.<hypervisor>` | with `vms.copy_any` or `vms.manage_others`: names of up to 32 other VMs of the host |
 
 ## Security posture
 

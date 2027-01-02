@@ -3,7 +3,7 @@
 // | Description: What a machine reports about the VMs its agent made: its vm.<name>, vmsnaps.<name>  |
 // |              and vmsnap.<name>.* facts.                                                          |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2027-01-02                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet/VmEntry.h"
@@ -28,6 +28,7 @@ public:
     {
         QString name;
         QString lastOp;
+        bool permanent = false;
     };
 
     struct Allowed
@@ -36,6 +37,8 @@ public:
         bool stop = false;
         bool suspend = false;
         bool resume = false;
+        bool keep = true;
+        bool release = false;
     };
 
     struct Snapshot
@@ -53,6 +56,9 @@ public:
     static QString snapshotNote(const QString& state, int listed);            // `state`: the vmsnaps.<vm> fact
     static QStringList words(const QJsonObject& facts, const QString& key);   // names in one fact
     static QString hypervisorOf(const QJsonObject& facts, const QString& vm); // "" = not said
+    static Allowed allowed(const Vm& vm);
+    // The host's own VMs, by name: of one hypervisor, or of all with "".
+    static QStringList othersIn(const QJsonObject& facts, const std::string& hypervisor);
     static QList<Vm> vmsOf(const QJsonObject& facts);
     static Allowed allowed(const QString& lastOp);
     static QString lastOpText(const QString& lastOp);

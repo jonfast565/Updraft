@@ -31,6 +31,14 @@ const VmsOpName kOps[] =
         "stop"
     },
     {
+        VmEntry::Op::Shutdown,
+        "shutdown"
+    },
+    {
+        VmEntry::Op::Reset,
+        "reset"
+    },
+    {
         VmEntry::Op::Suspend,
         "suspend"
     },
@@ -53,6 +61,18 @@ const VmsOpName kOps[] =
     {
         VmEntry::Op::DeleteSnapshot,
         "delete-snapshot"
+    },
+    {
+        VmEntry::Op::Adopt,
+        "adopt"
+    },
+    {
+        VmEntry::Op::Keep,
+        "keep"
+    },
+    {
+        VmEntry::Op::Release,
+        "release"
     }
 };
 
@@ -279,7 +299,7 @@ std::string Vms::snapshotReason(std::string_view code)
     {
         {
             "snapshots-unsupported",
-            "snapshots work on VMware Fusion and libvirt only"
+            "snapshots work on VMware Fusion, libvirt and Proxmox VE only"
         },
         {
             "snapshots-off",
@@ -320,11 +340,75 @@ std::string Vms::snapshotReason(std::string_view code)
     return it == reasons.end() ? std::string() : it->second;
 }
 
+std::string Vms::powerReason(std::string_view code)
+{
+    static const std::map<std::string_view, const char*> reasons
+    {
+        {
+            "shutdown-unsupported",
+            "this hypervisor can't ask the system in a VM to shut down; power it off"
+        },
+        {
+            "reset-unsupported",
+            "this hypervisor can't reset a VM; power it off and start it"
+        },
+        {
+            "still-on",
+            "the system in the VM was asked to shut down and still runs; it may be waiting for somebody, or hang"
+        },
+    };
+
+    const auto it = reasons.find(code);
+
+    return it == reasons.end() ? std::string() : it->second;
+}
+
+std::string Vms::keepReason(std::string_view code)
+{
+    static const std::map<std::string_view, const char*> reasons
+    {
+        {
+            "permanent",
+            "the VM is permanent and can't be deleted; release it first"
+        },
+        {
+            "not-permanent",
+            "the VM is not permanent, so there is nothing to release"
+        },
+        {
+            "adopt-off",
+            "the host's owner does not let the agent manage VMs it did not make (vms.manage_others)"
+        },
+        {
+            "adopt-unsupported",
+            "only VMs on Proxmox VE can be taken over"
+        },
+        {
+            "adopted-already",
+            "the agent manages this VM already, under another name"
+        },
+        {
+            "no-such-vm",
+            "the host shows the agent no VM of that name"
+        },
+    };
+
+    const auto it = reasons.find(code);
+
+    return it == reasons.end() ? std::string() : it->second;
+}
+
 std::string Vms::reason(std::string_view code)
 {
-    const std::string snapshot = snapshotReason(code);
+    for (const auto& known : { &Vms::snapshotReason, &Vms::powerReason, &Vms::keepReason })
+    {
+        if (std::string text = known(code); !text.empty())
+        {
+            return text;
+        }
+    }
 
-    return snapshot.empty() ? copyReason(code) : snapshot;
+    return copyReason(code);
 }
 
 bool Vms::validMac(std::string_view hypervisor, std::string_view mac)
@@ -399,6 +483,11 @@ std::string Vms::describe(const VmEntry& e)
         return "delete-snapshot " + e.snapshot + " of " + e.name;
     }
 
+    if (e.op == VmEntry::Op::Adopt)
+    {
+        return "adopt “" + e.fromVm + "” as " + e.name;
+    }
+
     return opName(e.op) + " " + e.name;
 }
 
@@ -461,6 +550,11 @@ Json Vms::toJson(const Vms& v)
         if (e.op == VmEntry::Op::Create)
         {
             setNew(e, &json);
+        }
+
+        if (e.op == VmEntry::Op::Adopt)
+        {
+            json.set("hypervisor", e.hypervisor).set("from_vm", e.fromVm);
         }
 
         list.push(std::move(json));

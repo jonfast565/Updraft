@@ -590,6 +590,16 @@ std::string VirtualBoxHost::stop(const std::string& uuid)
     return call(m_exec, { "controlvm", uuid, "poweroff" });
 }
 
+std::string VirtualBoxHost::shutDown(const std::string& uuid)
+{
+    return call(m_exec, { "controlvm", uuid, "acpipowerbutton" });
+}
+
+std::string VirtualBoxHost::reset(const std::string& uuid)
+{
+    return call(m_exec, { "controlvm", uuid, "reset" });
+}
+
 std::string VirtualBoxHost::suspend(const std::string& uuid)
 {
     return call(m_exec, { "controlvm", uuid, "savestate" });

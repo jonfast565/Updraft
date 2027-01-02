@@ -33,11 +33,25 @@ const QList<MachineVms::Act>& MachineVms::all()
             quick_style::IconItem::Play
         },
         {
+            Op::Shutdown,
+            QT_TR_NOOP("Shut down"),
+            &A::stop,
+            true,
+            quick_style::IconItem::Power
+        },
+        {
             Op::Stop,
-            QT_TR_NOOP("Stop"),
+            QT_TR_NOOP("Power off"),
             &A::stop,
             true,
             quick_style::IconItem::Stop
+        },
+        {
+            Op::Reset,
+            QT_TR_NOOP("Reset"),
+            &A::stop,
+            true,
+            quick_style::IconItem::Refresh
         },
         {
             Op::Suspend,
@@ -52,6 +66,20 @@ const QList<MachineVms::Act>& MachineVms::all()
             &A::resume,
             false,
             quick_style::IconItem::Resume
+        },
+        {
+            Op::Keep,
+            QT_TR_NOOP("Make permanent"),
+            &A::keep,
+            true,
+            quick_style::IconItem::Lock
+        },
+        {
+            Op::Release,
+            QT_TR_NOOP("Release"),
+            &A::release,
+            true,
+            quick_style::IconItem::Back
         }
     };
 
@@ -143,7 +171,7 @@ QList<QVariantMap> MachineVms::rowsOf(const QList<VmFacts::Vm>& vms) const
             },
             {
                 "line",
-                VmFacts::lastOpText(vm.lastOp)
+                VmFacts::lastOpText(vm.lastOp) + (vm.permanent ? tr(" · permanent") : QString())
             },
             {
                 "ticked",
@@ -161,7 +189,7 @@ QStringList MachineVms::fit(bool VmFacts::Allowed::* can) const
 
     for (const auto& vm : VmFacts::vmsOf(m_facts))
     {
-        if (m_ticked.contains(vm.name) && VmFacts::allowed(vm.lastOp).*can)
+        if (m_ticked.contains(vm.name) && VmFacts::allowed(vm).*can)
         {
             out << vm.name;
         }
@@ -207,8 +235,10 @@ QVariantList MachineVms::acts() const
             },
             {
                 "why",
-                ticked == 0 ? tr("Tick a virtual machine first.")
-                            : tr("Not after what the agent last did.")
+                ticked == 0           ? tr("Tick a virtual machine first.")
+                : a.op == Op::Keep    ? tr("It is permanent already.")
+                : a.op == Op::Release ? tr("It is not permanent.")
+                                      : tr("Not after what the agent last did.")
             }
         };
     }
@@ -264,6 +294,90 @@ void MachineVms::picture()
     if (pictures())
     {
         m_core->orders()->requestPicture(m_machine, one());
+    }
+}
+
+// Of Proxmox only: no other hypervisor lets the agent take one over.
+QStringList MachineVms::offers() const
+{
+    return m_facts.value(u"vms.adopting").toBool() ? VmFacts::othersIn(m_facts, "proxmox") : QStringList();
+}
+
+// The VM's own place in Proxmox's pages, behind Proxmox's sign-in. What the machine says of it is checked: only https,
+// only a host and a port, and only a number go into it.
+QUrl MachineVms::pageUrl() const
+{
+    const QUrl at(m_facts.value(u"vms.page.proxmox").toString(), QUrl::StrictMode);
+    bool ok = false;
+    const int number = m_facts.value(QStringLiteral("vmpage.") + one()).toString().toInt(&ok);
+
+    if (one().isEmpty() || !ok || number <= 0 || !at.isValid() || at.scheme() != u"https" || at.host().isEmpty() ||
+        !at.userInfo().isEmpty())
+    {
+        return {};
+    }
+
+    QUrl out;
+
+    out.setScheme(QStringLiteral("https"));
+    out.setHost(at.host());
+    out.setPort(at.port());
+    out.setPath(QStringLiteral("/"));
+    out.setFragment(QStringLiteral("v1:0:=qemu%2F%1:4:::::::").arg(number), QUrl::StrictMode);
+    return out;
+}
+
+QString MachineVms::pageHost() const
+{
+    const QUrl at = pageUrl();
+
+    return at.port() < 0 ? at.host() : QStringLiteral("%1:%2").arg(at.host()).arg(at.port());
+}
+
+void MachineVms::openPage()
+{
+    if (const QUrl at = pageUrl(); !at.isEmpty())
+    {
+        m_browser(at);
+    }
+}
+
+QString MachineVms::labelFor(const QString& offer) const
+{
+    QString out;
+
+    for (const QChar c : offer.toLower())
+    {
+        const bool plain = (c >= u'a' && c <= u'z') || (c >= u'0' && c <= u'9');
+        if (plain || (!out.isEmpty() && !out.endsWith(u'-')))
+        {
+            out += plain ? c : QChar(u'-');
+        }
+    }
+
+    while (out.endsWith(u'-'))
+    {
+        out.chop(1);
+    }
+
+    return out.isEmpty() || out.front().isDigit() ? QStringLiteral("vm-") + out.left(37) : out.left(40);
+}
+
+QString MachineVms::labelProblem(const QString& label) const
+{
+    if (!fleet::Vms::validName(label.toStdString()))
+    {
+        return tr("At most 40 lower-case letters, digits and dashes, starting with a letter.");
+    }
+
+    return m_rows.rowOf(label) >= 0 ? tr("There is one with this name.") : QString();
+}
+
+void MachineVms::adopt(const QString& offer, const QString& label)
+{
+    if (offers().contains(offer) && labelProblem(label).isEmpty())
+    {
+        m_core->orders()->adoptVm(m_machine, QStringLiteral("proxmox"), offer, label);
     }
 }
 

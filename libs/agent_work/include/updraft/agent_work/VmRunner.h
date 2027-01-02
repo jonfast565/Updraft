@@ -3,7 +3,7 @@
 // | Description: Runs signed virtual machine commands one at a time, touching only machines the      |
 // |              agent created.                                                                      |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-02                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent_run/OutputChunker.h"
@@ -63,6 +63,8 @@ public:
         // hypervisor -> its host; empty = every known one through its tools
         std::map<std::string, std::shared_ptr<vm_hosts::VmHost>> hosts;
         vm_hosts::VmHost::Exec imageTool; // runs qemu-img; empty = the real one
+        int shutdownSeconds = 5 * 60;     // how long the system in a VM may take to shut down
+        std::function<bool()> leave;      // once true the agent quits, and nobody waits any longer; the runner sets it
     };
 
     struct Boot

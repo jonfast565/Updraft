@@ -718,6 +718,122 @@ public:
         REQUIRE(!rig.runner->runs("c4"));
     }
 
+    // Somebody's VM, taken over by the name its host shows: run like the agent's own, never deleted, and left alone
+    // again once it is released or the owner takes the setting back.
+    void takesOverAndKeeps()
+    {
+        vm_hosts::VmSettings vms = VmsRig::gate();
+
+        vms.hypervisors.push_back("proxmox");
+        vms.maxVms = 1;
+
+        VmsRig off(vms);
+
+        VmEntry adopt = named(VmEntry::Op::Adopt, "xp");
+        adopt.hypervisor = "proxmox";
+        adopt.fromVm = "Windows XP";
+
+        UPDRAFT_COMPARE(off.runner->refusal({ { adopt } }), std::string("adopt-off"));
+
+        vms.manageOthers = true;
+
+        VmsRig rig(vms);
+        rig.proxmox->there =
+        {
+            {
+                "Windows XP",
+                "200",
+                {},
+                VmPower::Running
+            },
+            {
+                "twin",
+                "201",
+                {},
+                VmPower::Running
+            },
+            {
+                "twin",
+                "202",
+                {},
+                VmPower::Running
+            }
+        };
+
+        VmEntry wrong = adopt;
+        wrong.hypervisor = "fusion";
+
+        UPDRAFT_COMPARE(rig.runner->refusal({ { wrong } }), std::string("adopt-unsupported"));
+        wrong = adopt;
+        wrong.fromVm = "nobody";
+        UPDRAFT_COMPARE(rig.run("w1", { wrong })[1], std::string("no-such-vm"));
+        wrong.fromVm = "twin";
+        UPDRAFT_COMPARE(rig.run("w2", { wrong })[1], std::string("source-ambiguous"));
+
+        UPDRAFT_COMPARE(rig.run("c1", { adopt })[0], std::string("applied"));
+        UPDRAFT_TRY(rig.runner->owned().size() == 1, 5000);
+        REQUIRE((rig.runner->owned()[0].permanent && rig.runner->owned()[0].adopted));
+        REQUIRE(rig.proxmox->calls.empty());
+
+        wrong = adopt;
+        wrong.name = "again";
+        UPDRAFT_COMPARE(rig.run("w3", { wrong })[1], std::string("adopted-already"));
+        UPDRAFT_COMPARE(rig.runner->refusal({ { adopt } }), std::string("exists"));
+        UPDRAFT_COMPARE(rig.runner->refusal({ { named(VmEntry::Op::Delete, "xp") } }), std::string("permanent"));
+        UPDRAFT_COMPARE(rig.run("c2", { named(VmEntry::Op::Stop, "xp") })[0], std::string("applied"));
+        UPDRAFT_COMPARE(rig.proxmox->calls.back(), std::string("stop id-200"));
+
+        // it takes none of the places for the agent's own, which can be permanent, too
+        UPDRAFT_COMPARE(rig.run("c3", { createEntry("lab01") })[0], std::string("applied"));
+        UPDRAFT_COMPARE(rig.runner->refusal({ { named(VmEntry::Op::Release, "lab01") } }),
+                        std::string("not-permanent"));
+        UPDRAFT_COMPARE(rig.run("c4", { named(VmEntry::Op::Keep, "lab01") })[0], std::string("applied"));
+        UPDRAFT_COMPARE(rig.runner->refusal({ { named(VmEntry::Op::Delete, "lab01") } }), std::string("permanent"));
+        UPDRAFT_COMPARE(rig.run("c5", { named(VmEntry::Op::Release, "lab01") })[0], std::string("applied"));
+        UPDRAFT_COMPARE(rig.runner->refusal({ { named(VmEntry::Op::Delete, "lab01") } }), std::string());
+
+        // the record survives a restart, and the owner's word counts for what was taken over before
+        vms.manageOthers = false;
+
+        VmsRig later(vms, true, rig.registry);
+
+        UPDRAFT_COMPARE(later.runner->refusal({ { named(VmEntry::Op::Stop, "xp") } }), std::string("adopt-off"));
+        UPDRAFT_COMPARE(later.run("c6", { named(VmEntry::Op::Release, "xp") })[0], std::string("applied"));
+        UPDRAFT_COMPARE(later.runner->refusal({ { named(VmEntry::Op::Stop, "xp") } }), std::string("not-ours"));
+        UPDRAFT_COMPARE(later.proxmox->calls.size(), std::size_t(0));
+    }
+
+    // Asked to shut down, a VM counts as stopped only once it is off. One that hangs is said to run still.
+    void shutsDownAndResets()
+    {
+        VmsRig rig;
+
+        rig.run("c1", { createEntry("lab01") });
+
+        auto result = rig.run("c2", { named(VmEntry::Op::Shutdown, "lab01") });
+
+        UPDRAFT_COMPARE(result[0], std::string("applied"));
+        UPDRAFT_COMPARE(rig.fusion->calls.back(), std::string("shutdown id-lab01"));
+        UPDRAFT_TRY(rig.runner->owned()[0].lastOp == "stopped", 5000);
+        REQUIRE(base::Text::contains(rig.output["c2"], "lab01: shut down\n"));
+
+        result = rig.run("c3", { named(VmEntry::Op::Reset, "lab01") });
+        UPDRAFT_COMPARE(rig.fusion->calls.back(), std::string("reset id-lab01"));
+        UPDRAFT_TRY(rig.runner->owned()[0].lastOp == "started", 5000);
+
+        rig.fusion->hangs = true;
+        result = rig.run("c4", { named(VmEntry::Op::Shutdown, "lab01") });
+        UPDRAFT_COMPARE(result[0], std::string("failed"));
+        UPDRAFT_COMPARE(result[1], std::string("still-on"));
+        UPDRAFT_COMPARE(rig.runner->owned()[0].lastOp, std::string("started"));
+
+        rig.fusion->hard = true;
+        UPDRAFT_COMPARE(rig.runner->refusal({ { named(VmEntry::Op::Shutdown, "lab01") } }),
+                        std::string("shutdown-unsupported"));
+        UPDRAFT_COMPARE(rig.runner->refusal({ { named(VmEntry::Op::Reset, "lab01") } }),
+                        std::string("reset-unsupported"));
+    }
+
     // A hypervisor that picks another MAC fails the entry (the VM is kept, as its own, so it can be deleted); the
     // first failure stops the rest.
     void failuresStopTheRest()
@@ -2042,6 +2158,8 @@ UPDRAFT_CASE(TstVms, anyVmIsCopiedOnlyWhereAllowed)
 UPDRAFT_CASE(TstVms, anImageBecomesADisk)
 UPDRAFT_CASE(TstVms, createsStartsAndDeletesItsOwn)
 UPDRAFT_CASE(TstVms, suspendsAndResumesItsOwn)
+UPDRAFT_CASE(TstVms, takesOverAndKeeps)
+UPDRAFT_CASE(TstVms, shutsDownAndResets)
 UPDRAFT_CASE(TstVms, failuresStopTheRest)
 UPDRAFT_CASE(TstVms, fusionArguments)
 UPDRAFT_CASE(TstVms, copiesAreValidCommands)

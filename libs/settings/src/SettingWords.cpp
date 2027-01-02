@@ -470,6 +470,10 @@ const std::map<std::string, Named>& names()
             { "Virtual machines", "Copy any VM of the host" }
         },
         {
+            "vms.manage_others",
+            { "Virtual machines", "Take over VMs of the host" }
+        },
+        {
             "vms.networks",
             { "Virtual machines", "Networks" }
         },

@@ -35,6 +35,12 @@ FieldProblems EntryCheck::run()
         create();
     }
 
+    if (m_e.op == VmEntry::Op::Adopt)
+    {
+        need(Vms::knownHypervisor(m_e.hypervisor), "hypervisor", "must be " + Vms::hypervisorList());
+        otherName();
+    }
+
     return std::move(m_out);
 }
 
@@ -44,8 +50,7 @@ void EntryCheck::create()
 
     if (!m_e.fromVm.empty())
     {
-        need(Vms::validOtherName(m_e.fromVm), "from_vm",
-             "must be the name of a VM on the host, one line of up to 200 characters");
+        otherName();
     }
     else if (!m_e.copyOf.empty())
     {

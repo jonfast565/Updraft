@@ -11,7 +11,9 @@
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
 #include "updraft/machine_facts/OwnedVm.h"
+#include "updraft/vm_hosts/ProxmoxConfig.h"
 #include "updraft/vm_hosts/ProxmoxHost.h"
+#include "updraft/vm_hosts/VmSnapshots.h"
 
 #include <cstdlib>
 #include <string>
@@ -85,7 +87,90 @@ public:
         UPDRAFT_COMPARE(proxmox.line("DELETE"),
                         std::string("DELETE /nodes/pve2/qemu/105 purge=1&destroy-unreferenced-disks=0"));
         REQUIRE((proxmox.host.power(made.id) == VmPower::Unknown));
-        REQUIRE(!proxmox.host.snapshotsUnsupported().empty());
+    }
+
+    // Through the same checks as on the other hypervisors: the memory goes with the snapshot of a running VM, and what
+    // the storage can't do is said.
+    void takesSnapshotsAndGoesBack()
+    {
+        Proxmox proxmox;
+        const std::string id = proxmox.host.create(request()).id;
+        VmSettings settings;
+        settings.maxSnapshots = 2;
+
+        const auto does = [&](fleet::VmEntry::Op op, const std::string& name)
+        {
+            fleet::VmEntry entry;
+            entry.op = op;
+            entry.name = "lab01";
+            entry.snapshot = name;
+
+            return VmSnapshots(proxmox.host, settings, id, std::nullopt).run(entry);
+        };
+
+        using Op = fleet::VmEntry::Op;
+        auto step = does(Op::Snapshot, "clean");
+
+        UPDRAFT_COMPARE(step.code + step.detail, std::string());
+        REQUIRE(!proxmox.line("POST /nodes/pve/qemu/105/snapshot snapname=clean&vmstate=0").empty());
+        REQUIRE((step.list && step.list->total == 1));
+        REQUIRE((step.list->taken[0].memory == VmSnapshot::Memory::Without && step.list->taken[0].bytes == -1));
+
+        UPDRAFT_COMPARE(proxmox.host.start(id), std::string());
+        step = does(Op::Snapshot, "busy");
+        UPDRAFT_COMPARE(step.code + step.detail, std::string());
+        REQUIRE(!proxmox.line("POST /nodes/pve/qemu/105/snapshot snapname=busy&vmstate=1").empty());
+        REQUIRE(Text::contains(step.said, "with its memory"));
+        UPDRAFT_COMPARE(does(Op::Snapshot, "third").code, std::string("snapshot-limit"));
+        UPDRAFT_COMPARE(does(Op::DeleteSnapshot, "clean").code, std::string("vm-running"));
+
+        step = does(Op::Revert, "clean");
+        UPDRAFT_COMPARE(step.code + step.detail, std::string());
+        REQUIRE(step.stopped);
+        REQUIRE(!proxmox.line("POST /nodes/pve/qemu/105/snapshot/clean/rollback").empty());
+
+        UPDRAFT_COMPARE(does(Op::DeleteSnapshot, "busy").code, std::string());
+        UPDRAFT_COMPARE(proxmox.line("DELETE"), std::string("DELETE /nodes/pve/qemu/105/snapshot/busy"));
+
+        proxmox.canSnapshot = false;
+        REQUIRE(Text::contains(does(Op::Snapshot, "other").detail, "makes no snapshots"));
+        proxmox.avail = "1000";
+        UPDRAFT_COMPARE(does(Op::Snapshot, "other").code, std::string("disk-space"));
+    }
+
+    // By its number and its hardware UUID together; what can't be told from others for certain is left alone.
+    void adoptsSomebodysVm()
+    {
+        Proxmox proxmox;
+
+        proxmox.add(200, { { "name", "xp" }, { "smbios1", "uuid=99999999-1111-2222-3333-444444444444" } });
+        proxmox.add(201, { { "name", "bare" } });
+        proxmox.add(
+            202, { { "name", "t" }, { "template", "1" }, { "smbios1", "uuid=99999999-1111-2222-3333-444444444445" } });
+
+        std::string why;
+        const auto all = proxmox.host.others(&why);
+
+        REQUIRE((all && all->size() == 3));
+        UPDRAFT_COMPARE(proxmox.host.adopt((*all)[0], &why), std::string("200/99999999-1111-2222-3333-444444444444"));
+        UPDRAFT_COMPARE(proxmox.host.adopt((*all)[1], &why), std::string());
+        REQUIRE(Text::contains(why, "no hardware UUID"));
+        UPDRAFT_COMPARE(proxmox.host.adopt((*all)[2], &why), std::string());
+        REQUIRE(Text::contains(why, "template"));
+        REQUIRE(!proxmox.changed());
+    }
+
+    void shutsDownAndResets()
+    {
+        Proxmox proxmox;
+        const std::string id = proxmox.host.create(request()).id;
+
+        UPDRAFT_COMPARE(proxmox.host.start(id), std::string());
+        UPDRAFT_COMPARE(proxmox.host.reset(id), std::string());
+        REQUIRE(!proxmox.line("POST /nodes/pve/qemu/105/status/reset").empty());
+        UPDRAFT_COMPARE(proxmox.host.shutDown(id), std::string());
+        REQUIRE(!proxmox.line("POST /nodes/pve/qemu/105/status/shutdown timeout=240&forceStop=0").empty());
+        REQUIRE((proxmox.host.power(id) == VmPower::Stopped));
     }
 
     // Its number belongs to somebody's VM now.
@@ -100,7 +185,9 @@ public:
         for (const std::string& why :
         {
             proxmox.host.start(id), proxmox.host.stop(id), proxmox.host.suspend(id), proxmox.host.resume(id),
-            proxmox.host.remove(id)
+            proxmox.host.remove(id), proxmox.host.shutDown(id), proxmox.host.reset(id),
+            proxmox.host.takeSnapshot(id, "one"), proxmox.host.revertTo(id, "one"),
+            proxmox.host.deleteSnapshot(id, "one")
         })
         {
             REQUIRE_MESSAGE(Text::contains(why, "belongs to another VM"), why);
@@ -247,7 +334,7 @@ public:
     {
         const auto size = [](const std::string& disk)
         {
-            return ProxmoxHost::diskBytes(
+            return ProxmoxConfig::diskBytes(
                 base::Json().set("scsi0", disk).set("efidisk0", "a:1,size=900G").set("memory", 5));
         };
 
@@ -356,9 +443,9 @@ public:
             REQUIRE_MESSAGE(!ProxmoxApi::validToken(bad), bad);
         }
 
-        UPDRAFT_COMPARE(ProxmoxHost::macFrom("virtio=BC:24:11:00:00:01,bridge=vmbr0"),
+        UPDRAFT_COMPARE(ProxmoxConfig::macFrom("virtio=BC:24:11:00:00:01,bridge=vmbr0"),
                         std::string("bc:24:11:00:00:01"));
-        UPDRAFT_COMPARE(ProxmoxHost::macFrom("bridge"), std::string());
+        UPDRAFT_COMPARE(ProxmoxConfig::macFrom("bridge"), std::string());
 
         const auto refused = ProxmoxApi::read(
             "x", { 400, R"({"errors":{"net0":"bad\nvalue"},"message":"Parameter verification failed."})", {} });
@@ -438,8 +525,20 @@ public:
         REQUIRE_MESSAGE(good, err);
         UPDRAFT_COMPARE(good->vms.proxmox.url, std::string("https://pve.lab:8006"));
 
+        REQUIRE(good->vms.proxmox.page.empty()); // told to nobody unless the owner says it
+        UPDRAFT_COMPARE(config(with(R"(,"page":"https://10.0.0.2:8006/")"), &err)->vms.proxmox.page,
+                        std::string("https://10.0.0.2:8006"));
+
         const std::vector<std::pair<std::string, std::string>> bad =
         {
+            {
+                with(R"(,"page":"http://127.0.0.1:8006")"),
+                "proxmox.page"
+            },
+            {
+                with(R"(,"page":"https://pve.lab/x")"),
+                "proxmox.page"
+            },
             {
                 R"({"hypervisors":["proxmox"]})",
                 "which server"
@@ -673,6 +772,9 @@ public:
 };
 
 UPDRAFT_CASE(TstProxmox, makesRunsAndDeletes)
+UPDRAFT_CASE(TstProxmox, takesSnapshotsAndGoesBack)
+UPDRAFT_CASE(TstProxmox, adoptsSomebodysVm)
+UPDRAFT_CASE(TstProxmox, shutsDownAndResets)
 UPDRAFT_CASE(TstProxmox, aUsedAgainNumberIsLeftAlone)
 UPDRAFT_CASE(TstProxmox, copiesATemplate)
 UPDRAFT_CASE(TstProxmox, copiesItsOwn)

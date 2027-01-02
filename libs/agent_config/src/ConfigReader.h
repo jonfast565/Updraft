@@ -2,12 +2,13 @@
 // | File:        ConfigReader.h                                                                      |
 // | Description: The parser, one section per method.                                                 |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-02                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent_config/AgentConfig.h"
 #include "updraft/agent_config/ProductConfig.h"
 #include "updraft/base/Json.h"
+#include "updraft/base/Url.h"
 #include "Value.h"
 
 namespace updraft::agent
@@ -57,6 +58,7 @@ private:
 
     bool vms();
 
+    static bool serverOnly(const std::optional<base::Url>& url);
     bool proxmox(const base::Json& o);
 
     bool desktop();

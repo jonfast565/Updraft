@@ -3,7 +3,7 @@
 // | Description: On Linux, creates and runs QEMU/KVM virtual machines through libvirt's per-user     |
 // |              session.                                                                            |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2027-01-02                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/vm_hosts/Export.h"
@@ -48,6 +48,14 @@ public:
 
     std::string start(const std::string& uuid) override;
     std::string stop(const std::string& uuid) override;
+
+    std::string shutdownUnsupported() const override { return {}; }
+
+    std::string shutDown(const std::string& uuid) override;
+
+    std::string resetUnsupported() const override { return {}; }
+
+    std::string reset(const std::string& uuid) override;
     std::string suspend(const std::string& uuid) override;
     std::string resume(const std::string& uuid) override;
     std::string remove(const std::string& uuid) override;

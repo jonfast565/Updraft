@@ -76,6 +76,8 @@ TTY it names.
 - The boot disk's loader is the netboot `ipxe` pin for the VM's architecture, taken from the downloads folder only while
   it still has the pinned hash.
 
+- `manage_others`: approved commands may take over VMs that somebody else made, on Proxmox only. Off by default. See [Permanent VMs](#permanent-vms).
+
 The agent keeps a record of the VMs it created: the `.vmx` path for Fusion, the VM's name and a random mark in its folder for Tart, the VM's number and hardware UUID for Proxmox, the VM's id for the others. It starts, stops and deletes only
 those (`not-ours` otherwise). Template VMs and anything else on the machine are never touched.
 
@@ -88,10 +90,12 @@ then makes the VMs and installs them; tried with Debian 13 on an arm64 server.
 
 ```json
 "proxmox": {"url": "https://pve.lab:8006", "node": "pve", "storage": "local-lvm", "pool": "updraft",
-            "ca_file": "/Users/me/.updraft/pve-root-ca.pem", "token": "agent@pve!updraft=SECRET"}
+            "page": "https://192.168.1.10:8006", "ca_file": "/Users/me/.updraft/pve-root-ca.pem", "token": "agent@pve!updraft=SECRET"}
 ```
 
 - `node` and `storage` are where new VMs go. `pool` (optional) is a pool they are put in, so the token needs rights on nothing else.
+- `page` (optional) is the address at which a browser reaches Proxmox's pages. Only when it is set does the agent tell it to the fleet, with the numbers of its VMs there, and the console has
+  **Open in Proxmox…**: the VM's own page in the browser, with its screen, also while its system doesn't start. Proxmox asks for its own sign-in.
 - `ca_file`: a server that still has Proxmox's own certificate needs its `/etc/pve/pve-root-ca.pem` here. An untrusted
   certificate is always refused; there is no setting to skip the check. The `url` has to use a name the certificate holds.
 - `token` is a secret: keep the config readable by the agent's user only (root for the system agent). Use a token of its own
@@ -101,7 +105,7 @@ then makes the VMs and installs them; tried with Debian 13 on an arm64 server.
 ```
 pveum pool add updraft
 pveum user add agent@pve
-pveum role add UpdraftVms -privs "VM.Allocate VM.Audit VM.Clone VM.Config.CPU VM.Config.Disk VM.Config.HWType VM.Config.Memory VM.Config.Network VM.Config.Options VM.PowerMgmt"
+pveum role add UpdraftVms -privs "VM.Allocate VM.Audit VM.Clone VM.Config.CPU VM.Config.Disk VM.Config.HWType VM.Config.Memory VM.Config.Network VM.Config.Options VM.PowerMgmt VM.Snapshot"
 pveum role add UpdraftStore -privs "Datastore.AllocateSpace"
 pveum role add UpdraftNet -privs "SDN.Use"
 pveum acl modify /pool/updraft -user agent@pve -role UpdraftVms
@@ -165,16 +169,47 @@ write the same `vms.json`.
   `updraftctl fleet push ... --action vm --op copy --vm lab01 --as lab02 --as lab03 --hypervisor fusion --network lab`.
 - After creating a VM, the agent reads its MAC back. If the hypervisor gave it another one, the entry fails with `mac` and
   the VM is kept (as the agent's own) so it can be deleted. The netboot profile would never match it.
-- `start`, `stop`, `suspend`, `resume` and `delete` name a VM the agent made, nothing else. The agent records what it
+- `shutdown` asks the system in the VM to shut down and counts as done once the VM is off: up to 5 minutes, then it fails with `still-on`. `stop` takes the power away
+  (the console says **Power off**), and `reset` is the reset button, for one that hangs. What isn't saved in the VM is lost with both.
+  UTM has no `reset` (`reset-unsupported`), Tart neither of the two (`shutdown-unsupported`).
+- `start`, `stop`, `shutdown`, `reset`, `suspend`, `resume` and `delete` name a VM the agent made or took over, nothing else. The agent records what it
   last did to each VM (shown on the host in the console through the `vm.<name>` telemetry fact); that is not the
   VM's state, since someone may have used the hypervisor since.
 - `snapshot`, `revert` and `delete-snapshot` name a VM and a snapshot: see [Snapshots](#snapshots).
 - Entries run in order, one command at a time. The first failure stops the rest (`skipped`). There is one output line per
   VM, then the result.
 
+## Permanent VMs
+
+A VM that is to stay is made permanent, and then no command deletes it (`permanent`) until somebody releases it. A VM you made yourself, on Proxmox, is taken over and is
+permanent from the start:
+
+```json
+{"vms": [{"op": "adopt", "name": "xp", "hypervisor": "proxmox", "from_vm": "Windows XP"}]}
+{"vms": [{"op": "keep", "name": "lab01"}]}
+{"vms": [{"op": "release", "name": "xp"}]}
+```
+
+- On the command line: `updraftctl fleet push ... --action vm --op adopt --vm "Windows XP" --as xp --hypervisor proxmox`, and `--op keep`, `--op release`, `--op shutdown`, `--op reset` with `--vm xp`.
+- On the Proxmox server, as root, first give the agent the rights to it, by its number: `updraftd proxmox-setup --adopt 105` (several: `105,106`), then `systemctl restart updraftd`.
+  The role `UpdraftKept` lets the agent see, start, stop and snapshot this VM. It has no right to delete or change it, so **Proxmox itself refuses that**, whoever asks with the agent's token.
+  The command also makes the VM start with the server, and turns `manage_others` on. A VM in the agent's own pool is refused, since the agent may delete what is in there.
+- Then take it over: in the console **Take over…** under the machine's virtual machines. `from_vm` is the name Proxmox shows, `name` what it is called here. Nothing is changed on the VM.
+- The agent knows it by its number and its hardware UUID together, so a number that is used again never leads to another VM. One without a UUID, and a template, can't be taken over.
+- It counts toward no limit for new VMs. It can be copied only while `copy_any` is on.
+- `release` leaves a VM that was taken over to you. One the agent made stays its own and can be deleted again.
+- When the owner turns `manage_others` off, nothing but `release` is done to the VMs that were taken over (`adopt-off`).
+- Old Windows needs nothing special here: starting, powering off and snapshots are Proxmox's. A system without ACPI (Windows 95, NT 4) doesn't hear `shutdown`.
+
+| Code | Means |
+|---|---|
+| `adopt-off`, `adopt-unsupported` | the owner's `manage_others` is off; not on Proxmox (refused) |
+| `no-such-vm`, `source-ambiguous`, `adopted-already` | no VM of that name that the token may see; several; the agent has it already |
+| `permanent`, `not-permanent` | it can't be deleted; there is nothing to release (refused) |
+
 ## Snapshots
 
-Take one before a risky push, and go back to it if the push goes wrong. **Fusion and libvirt only**; a command that names another VM is
+Take one before a risky push, and go back to it if the push goes wrong. **Fusion, libvirt and Proxmox only**; a command that names another VM is
 refused with `snapshots-unsupported`.
 
 ```json
@@ -228,7 +263,7 @@ updraftctl fleet push ... --machine GUEST_ID --action install --product app --ve
 
 | Code | Means |
 |---|---|
-| `snapshots-off`, `snapshots-unsupported` | the owner's `max_snapshots` is 0; the VM is not on Fusion or libvirt (refused) |
+| `snapshots-off`, `snapshots-unsupported` | the owner's `max_snapshots` is 0; the VM is not on Fusion, libvirt or Proxmox (refused) |
 | `snapshot-exists`, `no-snapshot`, `snapshot-ambiguous` | the name is taken; missing; there twice |
 | `snapshot-limit`, `disk-space` | an owner's limit; too little free space |
 | `vm-running`, `vm-state` | stop or suspend it first; the VM's state or its list of snapshots could not be read |
@@ -241,7 +276,9 @@ asked for; make it anew. Deleting a snapshot frees room inside the files, which 
 
 **Why not Tart.** It has no snapshot command.
 
-**Why not Proxmox.** It has snapshots, but the limits here are measured in the VM's files, which Proxmox may keep on LVM, ZFS or Ceph.
+**Proxmox** takes them where the storage of every disk can: LVM-thin, ZFS, Ceph, or qcow2 files. Otherwise it says so and nothing is taken. The memory of a running VM goes along. Proxmox doesn't
+say how large a snapshot is, so its size is "not known", `max_snapshot_gib` counts only saved memory, and the free space is that of the storage of the VM's first disk.
+A server set up before needs `updraftd proxmox-setup` once more, for the right `VM.Snapshot`.
 
 **Why not UTM.** UTM 4.7.5's scripting dictionary and `utmctl --help` have no snapshot command (UTM saves and loads QEMU
 snapshots inside, for its own suspend, but offers none of it to scripts). Taking one with `qemu-img` in the VM's qcow2

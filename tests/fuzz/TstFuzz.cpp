@@ -104,6 +104,7 @@
 #include "updraft/uds/Target.h"
 #include "updraft/vm_hosts/DiskImage.h"
 #include "updraft/vm_hosts/FusionHost.h"
+#include "updraft/vm_hosts/ProxmoxConfig.h"
 #include "updraft/vm_hosts/ProxmoxHost.h"
 #include "updraft/vm_hosts/QemuHost.h"
 #include "updraft/vm_hosts/VirtualBoxHost.h"
@@ -1782,8 +1783,8 @@ public:
             REQUIRE((i % 2 || !reply.ok()));
             (void)vm_hosts::ProxmoxHost::powerFrom(reply.data);
 
-            const std::string uuid = vm_hosts::ProxmoxHost::uuidFrom(reply.data["smbios1"].asString());
-            const std::string mac = vm_hosts::ProxmoxHost::macFrom(reply.data["net0"].asString());
+            const std::string uuid = vm_hosts::ProxmoxConfig::uuidFrom(reply.data["smbios1"].asString());
+            const std::string mac = vm_hosts::ProxmoxConfig::macFrom(reply.data["net0"].asString());
 
             REQUIRE((uuid.empty() || vm_hosts::ProxmoxHost::idFrom(vm_hosts::ProxmoxHost::idText(105, uuid))));
             REQUIRE((mac.empty() || fleet::Vms::validMac("proxmox", mac)));

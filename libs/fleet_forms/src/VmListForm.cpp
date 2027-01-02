@@ -93,7 +93,15 @@ QString VmListForm::opName(Op op)
         },
         {
             "stop",
-            tr("Stop")
+            tr("Power off")
+        },
+        {
+            "shutdown",
+            tr("Shut down")
+        },
+        {
+            "reset",
+            tr("Reset")
         },
         {
             "suspend",
@@ -118,6 +126,18 @@ QString VmListForm::opName(Op op)
         {
             "delete-snapshot",
             tr("Delete a snapshot")
+        },
+        {
+            "adopt",
+            tr("Take over")
+        },
+        {
+            "keep",
+            tr("Make permanent")
+        },
+        {
+            "release",
+            tr("Release")
         }
     };
 
@@ -156,6 +176,12 @@ VmEntry VmListForm::entryOf(const Draft& d)
     if (Vms::usesSnapshot(entry.op))
     {
         entry.snapshot = d.e.snapshot;
+    }
+
+    if (entry.op == Op::Adopt)
+    {
+        entry.hypervisor = d.e.hypervisor;
+        entry.fromVm = d.e.fromVm;
     }
 
     if (entry.op != Op::Create)
@@ -221,6 +247,11 @@ QVariantMap VmListForm::valuesOf(const Draft& d)
     if (Vms::usesSnapshot(d.e.op))
     {
         out.insert(QStringLiteral("snapshot"), q(d.e.snapshot));
+    }
+
+    if (d.e.op == Op::Adopt)
+    {
+        out.insert({ { "hypervisor", q(d.e.hypervisor) }, { "from_vm", q(d.e.fromVm) } });
     }
 
     if (d.e.op != Op::Create)
@@ -548,28 +579,11 @@ QStringList VmListForm::othersOn(const std::string& hypervisor) const
 
     for (const QJsonValue& machine : m_machines)
     {
-        out += othersIn(machine[u"facts"].toObject(), hypervisor);
+        out += VmFacts::othersIn(machine[u"facts"].toObject(), hypervisor);
     }
 
     out.removeDuplicates();
     out.sort(Qt::CaseInsensitive);
-    return out;
-}
-
-QStringList VmListForm::othersIn(const QJsonObject& facts, const std::string& hypervisor)
-{
-    const QString key = QStringLiteral("vms.others.") + q(hypervisor);
-    const QString start = hypervisor.empty() ? key : key + QLatin1Char('.');
-    QStringList out;
-
-    for (auto it = facts.begin(); it != facts.end(); ++it)
-    {
-        if (it.key() == key || it.key().startsWith(start))
-        {
-            out += it.value().toString().split(QLatin1Char('/'), Qt::SkipEmptyParts);
-        }
-    }
-
     return out;
 }
 
@@ -595,6 +609,11 @@ QVariantMap VmListForm::offers() const
             { "from_vm", othersOn(draft->e.hypervisor) },
             { "network", PushPlanner::factWords(m_machines, QStringLiteral("vms.networks")) }
         };
+    }
+
+    if (draft->e.op == Op::Adopt)
+    {
+        return { { "from_vm", othersOn(draft->e.hypervisor) } };
     }
 
     QVariantMap out

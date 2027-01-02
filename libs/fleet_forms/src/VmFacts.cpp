@@ -123,11 +123,14 @@ QList<VmFacts::Vm> VmFacts::vmsOf(const QJsonObject& facts)
 {
     QList<Vm> vms;
 
+    const QStringList permanent = words(facts, QStringLiteral("vms.permanent"));
     for (auto it = facts.constBegin(); it != facts.constEnd(); ++it)
     {
         if (it.key().startsWith(u"vm.") && it.value().isString())
         {
-            vms.push_back({ it.key().mid(3), it.value().toString() });
+            const QString name = it.key().mid(3);
+
+            vms.push_back({ name, it.value().toString(), permanent.contains(name) });
         }
     }
 
@@ -137,6 +140,23 @@ QList<VmFacts::Vm> VmFacts::vmsOf(const QJsonObject& facts)
 QStringList VmFacts::words(const QJsonObject& facts, const QString& key)
 {
     return facts.value(key).toString().split(u' ', Qt::SkipEmptyParts);
+}
+
+QStringList VmFacts::othersIn(const QJsonObject& facts, const std::string& hypervisor)
+{
+    const QString key = QStringLiteral("vms.others.") + QString::fromStdString(hypervisor);
+    const QString start = hypervisor.empty() ? key : key + QLatin1Char('.');
+    QStringList out;
+
+    for (auto it = facts.begin(); it != facts.end(); ++it)
+    {
+        if (it.key() == key || it.key().startsWith(start))
+        {
+            out += it.value().toString().split(QLatin1Char('/'), Qt::SkipEmptyParts);
+        }
+    }
+
+    return out;
 }
 
 QString VmFacts::hypervisorOf(const QJsonObject& facts, const QString& vm)
@@ -188,6 +208,15 @@ VmFacts::Allowed VmFacts::allowed(const QString& lastOp)
     });
 }
 
+VmFacts::Allowed VmFacts::allowed(const Vm& vm)
+{
+    Allowed can = allowed(vm.lastOp);
+    can.keep = !vm.permanent;
+    can.release = vm.permanent;
+
+    return can;
+}
+
 QString VmFacts::lastOpText(const QString& lastOp)
 {
     static const QHash<QString, QString> text
@@ -215,6 +244,10 @@ QString VmFacts::lastOpText(const QString& lastOp)
         {
             "reverted",
             "Reverted to a snapshot"
+        },
+        {
+            "adopted",
+            "Taken over"
         }
     };
 

@@ -18,17 +18,15 @@ VmRunner::VmRunner(io::Scheduler& scheduler, Options options, Host host, const s
       m_host(std::move(host)),
       m_owned(VmRecord::fromJson(registryJson))
 {
-    if (!m_opt.hosts.empty())
-    {
-        return;
-    }
-
-    const auto quitting = [flag = m_quitting]
+    m_opt.leave = [flag = m_quitting]
     {
         return flag->load();
     };
 
-    m_opt.hosts = vm_hosts::VmHosts::allReal(m_opt.config, quitting);
+    if (m_opt.hosts.empty())
+    {
+        m_opt.hosts = vm_hosts::VmHosts::allReal(m_opt.config, m_opt.leave);
+    }
 }
 
 std::vector<std::string> VmRunner::othersOn(vm_hosts::VmHost& host)
@@ -50,7 +48,7 @@ std::vector<std::string> VmRunner::othersOn(vm_hosts::VmHost& host)
 // The names of the host's own VMs, for whoever may copy them: read aside, since a hypervisor may take its time.
 void VmRunner::look()
 {
-    if (!m_opt.config.enabled || !m_opt.config.copyAny || m_looking)
+    if (!m_opt.config.enabled || !(m_opt.config.copyAny || m_opt.config.manageOthers) || m_looking)
     {
         return;
     }

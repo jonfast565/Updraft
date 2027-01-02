@@ -3,7 +3,7 @@
 // | Description: Why the owner's settings, or what this agent made so far, keep something from being |
 // |              done: "" when nothing does.                                                         |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-02                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent_work/VmRunner.h"
@@ -30,7 +30,9 @@ public:
 
 private:
     std::string create(const fleet::VmEntry& e, int* creates) const;
+    std::string adopt(const fleet::VmEntry& e) const;
     std::string owned(const fleet::VmEntry& e) const;
+    std::string kept(const fleet::VmEntry& e, const OwnedVm& vm) const;
     std::string source(const fleet::VmEntry& e) const; // of the template or the VM to copy
     std::string image(const fleet::VmEntry& e) const;
 

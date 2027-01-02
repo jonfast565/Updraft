@@ -516,6 +516,35 @@ std::string QemuHost::stop(const std::string& id)
     return "QEMU did not end";
 }
 
+std::string QemuHost::shutDown(const std::string& id)
+{
+    return tell(id, "system_powerdown");
+}
+
+std::string QemuHost::reset(const std::string& id)
+{
+    return tell(id, "system_reset");
+}
+
+std::string QemuHost::tell(const std::string& id, const std::string& command)
+{
+    const std::string folder = ownedFolder(id);
+
+    if (folder.empty())
+    {
+        return kNotOurs;
+    }
+
+    const auto said = m_ask(VmFolder::file(folder, kSocket), command, {});
+
+    if (said.state == QmpClient::Answer::Gone)
+    {
+        return "the VM is not running";
+    }
+
+    return said.error.empty() ? std::string() : "QEMU: " + withoutPaths(said.error, folder);
+}
+
 std::string QemuHost::remove(const std::string& id)
 {
     const std::string folder = ownedFolder(id);

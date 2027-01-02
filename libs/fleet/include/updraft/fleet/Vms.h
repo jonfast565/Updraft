@@ -3,7 +3,7 @@
 // | Description: The virtual machine part of a command, with the checks on everything that reaches a |
 // |              hypervisor.                                                                         |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2027-01-02                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
@@ -76,7 +76,9 @@ struct UPDRAFT_FLEET_EXPORT Vms
     // others.
     static std::string snapshotReason(std::string_view code);
     static std::string copyReason(std::string_view code);
-    static std::string reason(std::string_view code); // of either
+    static std::string keepReason(std::string_view code);  // of adopt, keep, release and what they forbid
+    static std::string powerReason(std::string_view code); // of shutdown and reset
+    static std::string reason(std::string_view code);      // of any of them
     // Copies of the VM `original` that the agent made, each with a MAC of its own that the hypervisor takes.
     static Vms copies(const std::string& original, const std::string& hypervisor, const std::vector<std::string>& names,
                       const std::string& network, bool start);

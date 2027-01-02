@@ -163,6 +163,7 @@ What whoever sits there may do: [self-service.md](self-service.md).
 | `vms.dir` **P** | `<state_dir>/vms` | |
 | `vms.templates`, `vms.images`, `vms.networks` **P** | none | what new VMs are made from, and their networks |
 | `vms.copy_any` **P** | off | copy any VM of the host, with all that is in it |
+| `vms.manage_others` **P** | off | [take over](vms.md#permanent-vms) VMs of a Proxmox server that the agent did not make |
 | `vms.proxmox` **F** | none | the Proxmox server and its token |
 | `vms.vmcli`, `vms.vmrun`, `vms.virsh`, `vms.qemu_img`, `vms.powershell`, `vms.tart`, `vms.vboxmanage`, `vms.qemu` **F** | the usual places | where the hypervisors' programs are |
 | `guest_tools.auto` **P** | off | an agent in a VM installs its [guest tools](packages.md#the-owners-settings) |

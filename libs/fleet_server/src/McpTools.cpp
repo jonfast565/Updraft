@@ -562,11 +562,13 @@ std::vector<McpTools::Entry> McpTools::made()
               "", E::draftOf<Packages>));
     entries.push_back(entry(
         K::Changes, "draft_vm", "Draft an action on virtual machines",
-        "Proposes to start, stop or snapshot virtual machines that a machine hosts. People make, revert and delete them in the console.",
+        "Proposes to start, shut down, reset or snapshot virtual machines that a machine hosts; stop powers them off. People make, revert and delete them in the console.",
         post, drafts,
         draft(
         {
-            body("op", S::choice("What to do", { "start", "stop", "suspend", "resume", "snapshot" }).needed()),
+            body("op",
+                 S::choice("What to do", { "start", "shutdown", "stop", "reset", "suspend", "resume", "snapshot" })
+                     .needed()),
             body("names", names("Names of the virtual machines", 32).needed()),
             body("snapshot", S::text("For snapshot: its name", 100))
         }),

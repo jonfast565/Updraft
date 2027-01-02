@@ -2,7 +2,7 @@
 // | File:        EntryCheck.h                                                                        |
 // | Description: The rules for one entry, field by field.                                            |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2027-01-02                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet/VmEntry.h"
@@ -36,6 +36,12 @@ private:
     }
 
     void create();
+
+    void otherName()
+    {
+        need(Vms::validOtherName(m_e.fromVm), "from_vm",
+             "must be the name of a VM on the host, one line of up to 200 characters");
+    }
 
     void copy()
     {

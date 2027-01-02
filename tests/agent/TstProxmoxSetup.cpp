@@ -58,6 +58,47 @@ public:
         }
     }
 
+    // Somebody else's VM: rights to run it and none to delete it, and it starts with the server.
+    void adoptsOthersVms()
+    {
+        ProxmoxSetupServer server;
+        server.o.bridge = "vmbr0";
+        server.vms["105"] = "boot: order=sata0\nide2: local:iso/xp.iso,media=cdrom,size=600M\n"
+                            "sata0: tank:vm-105-disk-0,size=40G\nsmbios1: uuid=1\n";
+        std::string why;
+
+        REQUIRE(!server.adopt(server.config(), "105", &why));
+        REQUIRE(Text::contains(why, "--bridge first"));
+
+        const auto config = server.setUp(server.config(), &why);
+
+        REQUIRE_MESSAGE(config, why);
+        server.changes.clear();
+
+        for (const char* wrong : { "", "5", "105,x", "105 --onboot", "106" })
+        {
+            REQUIRE(!server.adopt(*config, wrong, &why));
+        }
+
+        server.pooled = "105";
+        REQUIRE(!server.adopt(*config, "105", &why));
+        REQUIRE(Text::contains(why, "take it out of the pool"));
+        REQUIRE(server.changes.empty());
+        server.pooled.clear();
+
+        const auto made = server.adopt(*config, "105", &why);
+
+        REQUIRE_MESSAGE(made, why);
+        REQUIRE(AgentConfig::fromJson(*made, &why)->vms.manageOthers);
+        UPDRAFT_COMPARE(server.changes, (std::vector<std::string>
+        {
+            "pveum role add UpdraftKept --privs VM.Audit VM.PowerMgmt VM.Snapshot",
+            "pveum role add UpdraftLook --privs Datastore.Audit",
+            "pveum acl modify /vms/105 --users agent@pve --roles UpdraftKept",
+            "pveum acl modify /storage/tank --users agent@pve --roles UpdraftLook", "qm set 105 --onboot 1"
+        }));
+    }
+
     // Run again it keeps the token, adds nothing twice and gives the same config.
     void runsAgain()
     {
@@ -349,6 +390,7 @@ public:
 };
 
 UPDRAFT_CASE(TstProxmoxSetup, usesABridge)
+UPDRAFT_CASE(TstProxmoxSetup, adoptsOthersVms)
 UPDRAFT_CASE(TstProxmoxSetup, runsAgain)
 UPDRAFT_CASE(TstProxmoxSetup, makesAnIsolatedBridge)
 UPDRAFT_CASE(TstProxmoxSetup, refusalsChangeNothing)

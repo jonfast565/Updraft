@@ -558,7 +558,8 @@ public:
 
         world.vouched(ring);
         world.core.orders()->vmOp(ConsoleCoreWorld::kId, VmOp::Stop, { "lab02" }, {});
-        UPDRAFT_COMPARE(world.asked, QStringList{ "Stop the VM “lab02” on Lab host." });
+        UPDRAFT_COMPARE(world.asked,
+                        QStringList{ "Power off the VM “lab02” on Lab host. What isn't saved in it is lost." });
         world.core.orders()->vmOp(ConsoleCoreWorld::kId, VmOp::Stop, { "lab01", "lab02" }, {});
         REQUIRE_MESSAGE(world.asked.last().contains("the VMs “lab01”, “lab02” on Lab host"),
                         qPrintable(world.asked.last()));

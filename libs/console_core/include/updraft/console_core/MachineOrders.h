@@ -3,7 +3,7 @@
 // | Description: What a click on a machine, a job or a VM asks for: makes the command and the        |
 // |              question about it.                                                                  |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2027-01-01                                                                          |
+// | Modified:    2027-01-02                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/console_core/Export.h"
@@ -56,6 +56,8 @@ public:
     // The question before it is approved: what it does and, for a revert or a deleted snapshot, what is lost (""
     // otherwise).
     static QString vmSummary(const fleet::VmEntry& e, const QString& machineName);
+    // One of the host's own VMs, by the name its hypervisor shows, and what it is called here.
+    void adoptVm(const QString& machine, const QString& hypervisor, const QString& vm, const QString& name);
     void vmCopies(const QString& machine, const fleet::Vms& copies); // all of one VM
     void vmOp(const QString& machine, fleet::VmEntry::Op op, const QStringList& vms, const QString& snapshot);
     void requestPicture(const QString& machine, const QString& vm);

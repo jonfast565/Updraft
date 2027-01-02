@@ -90,8 +90,9 @@ const char* const kUsageText =
     "                                 | --upgrade | --system-update | --force-update KB ... | (--hold-update KB ... | --hold-updates) --until DAY\n"
     "                                 | --release-update KB ... | --release-updates | --refresh)\n"
     "       updraftctl fleet push ... --action vm --vms FILE                 (create, start, stop, suspend, resume or delete VMs on a VM host)\n"
-    "       updraftctl fleet push ... --action vm --op start|stop|suspend|resume|delete --vm NAME ...   (VMs the agent made)\n"
+    "       updraftctl fleet push ... --action vm --op start|shutdown|stop|reset|suspend|resume|keep|release|delete --vm NAME ...\n"
     "       updraftctl fleet push ... --action vm --op copy --vm NAME --as NEW ... --hypervisor NAME --network NAME [--no-start]\n"
+    "       updraftctl fleet push ... --action vm --op adopt --vm NAME --as NEW --hypervisor proxmox\n"
     "       updraftctl fleet push ... --action vm --op snapshot|revert|delete-snapshot --vm NAME ... --snapshot NAME [--confirm NAME]\n"
     "                             (revert loses everything in the VM since the snapshot, and asks first)\n"
     "       updraftctl fleet push ... --snapshot-first NAME --snapshot-vm VM ... [--vm-host ID]   (a snapshot before any push that changes something)\n"
@@ -244,8 +245,8 @@ CommandLine FleetCommand::options()
             })
         .add({ "account", "name", "push local-account: the account on the machines", "" })
         .add({ "for", "minutes", "push local-account --op admin: for how long, in minutes, or good", "" })
-        .add({ "as", "name", "push vm --op copy: the name of a copy (repeatable)", "", {}, true })
-        .add({ "hypervisor", "name", "push vm --op copy: the one the VM is on", "" })
+        .add({ "as", "name", "push vm --op copy or adopt: the new name (repeatable for copies)", "", {}, true })
+        .add({ "hypervisor", "name", "push vm --op copy or adopt: the one the VM is on", "" })
         .add({ "network", "name", "push vm --op copy: a network the host's owner named (vms.networks)", "" })
         .add({ "no-start", "", "push vm --op copy: leave the copies off", "" })
         .add(

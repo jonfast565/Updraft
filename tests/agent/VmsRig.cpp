@@ -59,6 +59,7 @@ VmsRig::VmsRig(vm_hosts::VmSettings config, bool user, const std::string& saved,
     options.config = std::move(config);
     options.config.dir = dir.path();
     options.userScope = user;
+    options.shutdownSeconds = 1;
 
     options.imageTool = [this](const std::string&, const std::vector<std::string>& a)
     {

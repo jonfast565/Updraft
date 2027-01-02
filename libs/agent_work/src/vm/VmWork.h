@@ -3,7 +3,7 @@
 // | Description: What a command does, on the worker's thread: one entry after the other, up to the   |
 // |              first that fails.                                                                   |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-02                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent_run/OutputChunker.h"
@@ -46,6 +46,9 @@ private:
     VmStep make(const fleet::VmEntry& e, OutputChunker& out);
     VmStep snapshotOp(const fleet::VmEntry& e, OutputChunker& out);
     VmStep simpleOp(const fleet::VmEntry& e, OutputChunker& out);
+    VmStep adopt(const fleet::VmEntry& e, OutputChunker& out);
+    VmStep hold(const fleet::VmEntry& e, OutputChunker& out); // permanent, or no longer
+    bool wentOff(vm_hosts::VmHost& host, const std::string& id) const;
     void record(const OwnedVm& vm, bool add);
 
     const VmRunner::Options& m_options;

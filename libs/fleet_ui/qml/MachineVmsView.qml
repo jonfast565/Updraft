@@ -22,7 +22,7 @@ Column {
         Keys.onReturnPressed: wanted()
     }
     GroupHeading {
-        text: view.vms.total > view.vms.rows.count ? qsTr("%1 of %2 listed").arg(view.vms.rows.count).arg(view.vms.total) : qsTr("Made by this agent")
+        text: view.vms.total > view.vms.rows.count ? qsTr("%1 of %2 listed").arg(view.vms.rows.count).arg(view.vms.total) : qsTr("Run by this agent")
     }
     Repeater {
         model: view.vms.rows
@@ -65,6 +65,24 @@ Column {
                 view.vms.beginCopy();
                 copying.open();
             }
+        }
+        UButton {
+            objectName: "adoptVm"
+            visible: view.vms.offers.length > 0
+            glyph: UIcon.Add
+            tip: qsTr("Take over…")
+            enabled: view.why === ""
+            why: view.why
+            onClicked: adopting.open()
+        }
+        UButton {
+            objectName: "openVmPage"
+            visible: view.vms.pageHost !== ""
+            glyph: UIcon.Screen
+            tip: qsTr("Open in Proxmox…")
+            enabled: view.why === ""
+            why: view.why
+            onClicked: page.open()
         }
         UButton {
             objectName: "picture"
@@ -190,6 +208,58 @@ Column {
             text: qsTr("Start afterwards")
             on: copying.form.start
             onClicked: copying.form.start = !on
+        }
+    }
+    USheet {
+        id: page
+        objectName: "pageSheet"
+        title: qsTr("Open %1 in Proxmox?").arg(view.vms.one)
+        words: view.vms.pageHost
+        verb: qsTr("Open")
+        onAccepted: view.vms.openPage()
+    }
+    USheet {
+        id: adopting
+        objectName: "adoptSheet"
+        readonly property string problem: visible ? view.vms.labelProblem(nameHere.text) : ""
+        title: qsTr("Take over a virtual machine")
+        verb: qsTr("Take over")
+        first: offer
+        ready: offer.currentIndex >= 0 && problem === ""
+        onAboutToShow: {
+            offer.currentIndex = -1;
+            nameHere.text = "";
+        }
+        onAccepted: view.vms.adopt(offer.currentText, nameHere.text)
+        FormField {
+            width: parent.width
+            label: qsTr("Virtual machine")
+            USelect {
+                id: offer
+                objectName: "adoptOffer"
+                width: parent.width
+                model: view.vms.offers
+                displayText: currentIndex < 0 ? qsTr("Choose") : currentText
+                Accessible.name: qsTr("Virtual machine")
+                onActivated: index => nameHere.text = view.vms.labelFor(view.vms.offers[index])
+            }
+        }
+        FormField {
+            width: parent.width
+            label: qsTr("Name here")
+            problem: offer.currentIndex >= 0 ? adopting.problem : ""
+            UField {
+                id: nameHere
+                objectName: "adoptLabel"
+                width: parent.width
+                wrong: offer.currentIndex >= 0 && adopting.problem !== ""
+                Accessible.name: qsTr("Name here")
+                onAccepted: {
+                    if (adopting.ready) {
+                        adopting.accept();
+                    }
+                }
+            }
         }
     }
     USheet {

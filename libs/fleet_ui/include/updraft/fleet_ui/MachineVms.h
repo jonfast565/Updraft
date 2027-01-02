@@ -3,7 +3,7 @@
 // | Description: The virtual machines a machine's agent made, those ticked, and what can be done     |
 // |              with them.                                                                          |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-02                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet_ui/Export.h"
@@ -12,9 +12,14 @@
 #include "updraft/fleet_ui/VmCopy.h"
 #include "updraft/fleet_forms/VmFacts.h"
 
+#include <QDesktopServices>
+#include <QUrl>
 #include <QSet>
 #include <QtQml/qqmlregistration.h>
 #include <QObject>
+
+#include <functional>
+#include <utility>
 
 namespace updraft::fleet_ui
 {
@@ -32,7 +37,9 @@ class UPDRAFT_FLEET_UI_EXPORT MachineVms : public QObject
     Q_PROPERTY(updraft::quick_style::RowsModel* snapshots READ snapshots CONSTANT FINAL) // name, line, ticked
     Q_PROPERTY(QVariantList acts READ acts NOTIFY changed FINAL) // [{op, text, reach, glyph, on, why}]
     Q_PROPERTY(int total READ total NOTIFY changed FINAL)
-    Q_PROPERTY(QString one READ one NOTIFY changed FINAL) // the only one ticked, or ""
+    Q_PROPERTY(QStringList offers READ offers NOTIFY changed FINAL) // VMs of the host to take over
+    Q_PROPERTY(QString pageHost READ pageHost NOTIFY changed FINAL) // where the chosen one has a page, or ""
+    Q_PROPERTY(QString one READ one NOTIFY changed FINAL)           // the only one ticked, or ""
     Q_PROPERTY(updraft::fleet_ui::VmCopy* copy READ copy CONSTANT FINAL)
     Q_PROPERTY(QString whyNotCopy READ whyNotCopy NOTIFY changed FINAL)
     Q_PROPERTY(bool pictures READ pictures NOTIFY changed FINAL)
@@ -59,6 +66,12 @@ public:
     QString one() const { return m_ticked.size() == 1 ? *m_ticked.begin() : QString(); }
 
     bool pictures() const;
+    QStringList offers() const;
+    QUrl pageUrl() const;
+    QString pageHost() const;
+
+    void setBrowser(std::function<bool(const QUrl&)> browser) { m_browser = std::move(browser); }
+
     QString snapshotNote() const;
     bool snapshotable() const;
 
@@ -69,6 +82,10 @@ public:
     Q_INVOKABLE void chooseSnapshot(const QString& name);
     Q_INVOKABLE void act(int op);
     Q_INVOKABLE void picture();
+    Q_INVOKABLE void openPage();
+    Q_INVOKABLE QString labelFor(const QString& offer) const;
+    Q_INVOKABLE QString labelProblem(const QString& label) const;
+    Q_INVOKABLE void adopt(const QString& offer, const QString& label);
     Q_INVOKABLE void beginCopy();
     Q_INVOKABLE void makeCopy();
     Q_INVOKABLE QString suggestedName() const;
@@ -95,6 +112,7 @@ private:
     void rebuild();
     QList<QVariantMap> rowsOf(const QList<VmFacts::Vm>& vms) const;
     ConsoleCore* m_core;
+    std::function<bool(const QUrl&)> m_browser = &QDesktopServices::openUrl;
     QString m_machine;
     QString m_snapshot;
     QJsonObject m_facts;

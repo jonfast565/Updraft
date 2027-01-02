@@ -406,7 +406,7 @@ public:
         };
 
         output->feed()->setJob(unsupported);
-        REQUIRE(output->feed()->note().contains("work on VMware Fusion and libvirt only"));
+        REQUIRE(output->feed()->note().contains("work on VMware Fusion, libvirt and Proxmox VE only"));
     }
 
     void aScriptIsSentAgainOnlyThroughItsReview()

@@ -1,5 +1,6 @@
 #include "ProxmoxSetupServer.h"
 
+#include "updraft/agent_work/ProxmoxAdopt.h"
 #include "updraft/agent_work/ProxmoxSetup.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Json.h"
@@ -93,6 +94,23 @@ base::Process::Outcome ProxmoxSetupServer::run(const std::string& program, const
         return users.contains(a[3]) ? said(json(tokens, "tokenid")) : said("no such user", 2);
     }
 
+    if (line.starts_with("qm config"))
+    {
+        return vms.contains(a[1]) ? said(vms.at(a[1])) : said("Configuration file does not exist", 2);
+    }
+
+    if (program == "pvesh")
+    {
+        base::Json all = base::Json::Array{};
+
+        for (const auto& [number, text] : vms)
+        {
+            all.push(base::Json().set("vmid", std::stoi(number)).set("pool", pooled == number ? "updraft" : ""));
+        }
+
+        return said(all.dump());
+    }
+
     changes.push_back(line);
 
     if (!failing.empty() && line.starts_with(failing))
@@ -150,4 +168,20 @@ std::optional<std::string> ProxmoxSetupServer::setUp(const std::string& config, 
     ProxmoxSetup setup(o, exec, keepLine);
 
     return setup.run(config, why);
+}
+
+std::optional<std::string> ProxmoxSetupServer::adopt(const std::string& config, const std::string& numbers,
+                                                     std::string* why)
+{
+    const auto exec = [this](const std::string& p, const std::vector<std::string>& a)
+    {
+        return run(p, a);
+    };
+
+    const auto keepLine = [this](const std::string& l)
+    {
+        log.push_back(l);
+    };
+
+    return ProxmoxAdopt(o.dryRun, exec, keepLine).run(config, numbers, why);
 }

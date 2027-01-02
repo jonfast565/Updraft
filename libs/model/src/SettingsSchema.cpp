@@ -655,6 +655,11 @@ const std::vector<SettingsSchema::Entry>& SettingsSchema::entries()
             T::Flag
         },
         {
+            "vms.manage_others",
+            P,
+            T::Flag
+        },
+        {
             "vms.networks",
             P,
             T::Object

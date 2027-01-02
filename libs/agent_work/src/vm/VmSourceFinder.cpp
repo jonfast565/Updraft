@@ -72,41 +72,49 @@ std::optional<VmStep> VmSourceFinder::problem(vm_hosts::VmPower power, const vm_
     };
 }
 
-// The hypervisor's own list is asked each time, right before the copy: names are not the agent's to keep.
-std::optional<VmStep> VmSourceFinder::other(vm_hosts::VmHost& host, const fleet::VmEntry& e,
-                                            vm_hosts::VmCreate* c) const
+// The hypervisor's own list is asked each time, right before it is needed: names are not the agent's to keep.
+std::optional<VmStep> VmSourceFinder::named(vm_hosts::VmHost& host, const std::string& name, const std::string& none,
+                                            vm_hosts::VmOther* out)
 {
-    const auto no = [&](const std::string& code, const std::string& detail = {})
-    {
-        return VmStep
-        {
-            "failed",
-            code,
-            "“" + e.fromVm + "”: " + (detail.empty() ? fleet::Vms::copyReason(code) : detail)
-        };
-    };
-
     std::string why;
     auto all = host.others(&why);
 
     if (!all)
     {
-        return no("tool", why);
+        return about(name, "tool", why);
     }
 
-    const auto matches = [&](const vm_hosts::VmOther& o)
+    const auto isAnother = [&](const vm_hosts::VmOther& o)
     {
-        return o.name != e.fromVm;
+        return o.name != name;
     };
 
-    std::erase_if(*all, matches);
+    std::erase_if(*all, isAnother);
 
     if (all->size() != 1)
     {
-        return no(all->empty() ? "no-source" : "source-ambiguous");
+        return about(name, all->empty() ? none : "source-ambiguous");
     }
 
-    const vm_hosts::VmOther& vm = all->front();
+    *out = all->front();
+
+    return std::nullopt;
+}
+
+VmStep VmSourceFinder::about(const std::string& name, const std::string& code, const std::string& detail)
+{
+    return { "failed", code, "“" + name + "”: " + (detail.empty() ? fleet::Vms::reason(code) : detail) };
+}
+
+std::optional<VmStep> VmSourceFinder::other(vm_hosts::VmHost& host, const fleet::VmEntry& e,
+                                            vm_hosts::VmCreate* c) const
+{
+    vm_hosts::VmOther vm;
+
+    if (const auto wrong = named(host, e.fromVm, "no-source", &vm))
+    {
+        return wrong;
+    }
 
     c->templateRef = vm.templateRef;
     c->sourceId = vm.sourceId;
@@ -115,7 +123,7 @@ std::optional<VmStep> VmSourceFinder::other(vm_hosts::VmHost& host, const fleet:
     const vm_hosts::VmPower power = vm.power == vm_hosts::VmPower::Unknown ? host.power(id) : vm.power;
     const auto wrong = problem(power, vm.size.diskBytes < 0 ? host.source(id) : vm.size);
 
-    return wrong ? std::optional(no(wrong->code, wrong->detail)) : std::nullopt;
+    return wrong ? std::optional(about(e.fromVm, wrong->code, wrong->detail)) : std::nullopt;
 }
 
 std::optional<VmStep> VmSourceFinder::find(vm_hosts::VmHost& host, const fleet::VmEntry& entry,

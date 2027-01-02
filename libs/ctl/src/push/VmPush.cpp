@@ -59,6 +59,30 @@ bool VmPush::readCopy()
     return wrong(why);
 }
 
+// One VM of the host: --vm is its name there, --as what it is called from now on.
+bool VmPush::readAdopt()
+{
+    using updraft::fleet::Vms;
+
+    if (m_p.values("vm").size() != 1 || m_p.values("as").size() != 1 || !m_p.isSet("hypervisor"))
+    {
+        return wrong(
+            "--op adopt needs one --vm NAME as the hypervisor shows it, one --as NEW and --hypervisor proxmox");
+    }
+
+    updraft::fleet::VmEntry entry;
+    entry.op = updraft::fleet::VmEntry::Op::Adopt;
+    entry.name = m_p.value("as");
+    entry.hypervisor = m_p.value("hypervisor");
+    entry.fromVm = m_p.value("vm");
+
+    m_vms.vms.push_back(std::move(entry));
+
+    std::string why;
+
+    return Vms::read(Vms::toJson(m_vms), &m_vms, &why) || wrong(why);
+}
+
 bool VmPush::readOp()
 {
     using updraft::fleet::VmEntry;
@@ -69,12 +93,17 @@ bool VmPush::readOp()
         return readCopy();
     }
 
+    if (m_p.value("op") == "adopt")
+    {
+        return readAdopt();
+    }
+
     const auto op = Vms::opFromName(m_p.value("op"));
 
     if (!op || *op == VmEntry::Op::Create || m_p.values("vm").empty())
     {
         return wrong(
-            "vm needs --vms FILE, or --op copy|start|stop|suspend|resume|delete|snapshot|revert|delete-snapshot and --vm NAME");
+            "vm needs --vms FILE, or --op adopt|copy|start|shutdown|stop|reset|suspend|resume|keep|release|delete|snapshot|revert|delete-snapshot and --vm NAME");
     }
 
     if (Vms::usesSnapshot(*op) != m_p.isSet("snapshot"))

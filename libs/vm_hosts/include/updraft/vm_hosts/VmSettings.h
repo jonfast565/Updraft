@@ -3,7 +3,7 @@
 // | Description: What the owner of a machine lets signed commands do with virtual machines, and      |
 // |              where its hypervisors are.                                                          |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2027-01-02                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/vm_hosts/Export.h"
@@ -58,7 +58,8 @@ struct UPDRAFT_VM_HOSTS_EXPORT VmSettings
     // Signed vm commands may copy any VM the agent can see, with all the data in it, and start the copy. The
     // original is only read.
     bool copyAny = false;
-    bool pictures = false; // signed collect commands may ask what a VM's screen shows
+    bool manageOthers = false; // approved commands may take over VMs the agent did not make
+    bool pictures = false;     // signed collect commands may ask what a VM's screen shows
     std::string vmcli = "/Applications/VMware Fusion.app/Contents/Library/vmcli";
     std::string vmrun = "/Applications/VMware Fusion.app/Contents/Public/vmrun";
     // qemuImg: "" = DiskImage::defaultTool()
@@ -78,6 +79,7 @@ struct UPDRAFT_VM_HOSTS_EXPORT VmSettings
         std::string pool;   // new VMs go in here, so the token needs rights on nothing else; "" = none
         std::string caFile; // PEM: trust these certificates instead of the system's ("" = the system's)
         std::string token;  // user@realm!name=secret; a secret, never logged
+        std::string page;   // its pages as a browser reaches them, told to the fleet; "" = told to nobody
     } proxmox;
 };
 

@@ -1996,7 +1996,7 @@ public:
         UPDRAFT_COMPARE(fields(Vms::check(entry)), std::string("snapshot"));
         entry.snapshot = "s1";
         UPDRAFT_COMPARE(fields(Vms::check(Vms{ { entry, entry } }, 0)), std::string("name"));
-        UPDRAFT_COMPARE(Vms::ops().size(), std::size_t(9));
+        UPDRAFT_COMPARE(Vms::ops().size(), std::size_t(14));
 
         Vms back;
         std::string why;

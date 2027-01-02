@@ -1,5 +1,6 @@
 #include "ProxmoxSetupCommand.h"
 
+#include "updraft/agent_work/ProxmoxAdopt.h"
 #include "updraft/agent_work/ProxmoxSetup.h"
 #include "updraft/base/CommandLine.h"
 #include "updraft/base/Fs.h"
@@ -29,6 +30,12 @@ base::CommandLine ProxmoxSetupCommand::options()
         .add({ "storage", "name", "where VM disks go", "local-lvm" })
         .add({ "pool", "name", "the pool new VMs are in", "updraft" })
         .add({ "network", "name", "the bridge's name in vm commands", "lab" })
+        .add(
+            {
+                "adopt", "numbers",
+                "instead: let the agent run these VMs, such as 105,106, and never delete them; they start with the server",
+                ""
+            })
         .add({ "url", "url", "this server's address, when it has a certificate of its own", "" })
         .add({ "config", "file", "the agent's config", "/etc/updraft/agent.json" })
         .add({ "new-token", "", "replace the API token", "" })
@@ -109,8 +116,11 @@ int ProxmoxSetupCommand::run(const std::vector<std::string>& args)
         std::cout << line << "\n";
     };
 
-    ProxmoxSetup setup(from(commandLine), vm_hosts::VmHost::processExec(2 * 60 * 1000, {}, true), log);
-    const auto made = setup.run(*text, &why);
+    const auto exec = vm_hosts::VmHost::processExec(2 * 60 * 1000, {}, true);
+    const std::string adopted = commandLine.value("adopt");
+    const auto made = adopted.empty()
+                          ? ProxmoxSetup(from(commandLine), exec, log).run(*text, &why)
+                          : agent::ProxmoxAdopt(commandLine.isSet("dry-run"), exec, log).run(*text, adopted, &why);
 
     if (!made)
     {

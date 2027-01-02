@@ -3,6 +3,7 @@
 #include "updraft/base/Text.h"
 #include "updraft/base/Url.h"
 #include "updraft/vm_hosts/LibvirtHost.h"
+#include "updraft/vm_hosts/ProxmoxConfig.h"
 
 #include <algorithm>
 #include <charconv>
@@ -18,59 +19,12 @@ using base::Text;
 namespace
 {
 
-constexpr int kLowestVmid = 100;
-constexpr int kHighestVmid = 999999999;
 constexpr int kPollMs = 1000;
 constexpr int kLostPolls = 30;
 constexpr int kMinutes = 5;
 constexpr int kCopyMinutes = 120;
 
 } // namespace
-
-std::optional<int> ProxmoxHost::number(std::string_view s, int low, int high)
-{
-    int n = 0;
-
-    const auto [end, bad] = std::from_chars(s.data(), s.data() + s.size(), n);
-    if (s.empty() || s.front() == '0' || bad != std::errc() || end != s.data() + s.size() || n < low || n > high)
-    {
-        return std::nullopt;
-    }
-
-    return n;
-}
-
-// Proxmox writes numbers as numbers or as text.
-std::string ProxmoxHost::textOf(const Json& v)
-{
-    if (v.isString())
-    {
-        return v.asString();
-    }
-
-    const auto number = v.integer();
-
-    return number ? std::to_string(*number) : std::string();
-}
-
-bool ProxmoxHost::isUuid(std::string_view s)
-{
-    if (s.size() != 36)
-    {
-        return false;
-    }
-
-    for (std::size_t i = 0; i < s.size(); ++i)
-    {
-        const bool dash = i == 8 || i == 13 || i == 18 || i == 23;
-        if (dash ? s[i] != '-' : !((s[i] >= '0' && s[i] <= '9') || (s[i] >= 'a' && s[i] <= 'f')))
-        {
-            return false;
-        }
-    }
-
-    return true;
-}
 
 std::string ProxmoxHost::idText(int vmid, const std::string& uuid)
 {
@@ -81,52 +35,15 @@ std::optional<ProxmoxHost::Id> ProxmoxHost::idFrom(std::string_view text)
 {
     const std::size_t slash = text.find('/');
 
-    if (slash == std::string_view::npos || !isUuid(text.substr(slash + 1)))
+    if (slash == std::string_view::npos || !ProxmoxConfig::isUuid(text.substr(slash + 1)))
     {
         return std::nullopt;
     }
 
-    const auto vmid = number(text.substr(0, slash), kLowestVmid, kHighestVmid);
+    const auto vmid =
+        ProxmoxConfig::number(text.substr(0, slash), ProxmoxConfig::kLowestVmid, ProxmoxConfig::kHighestVmid);
 
     return vmid ? std::optional<Id>({ *vmid, std::string(text.substr(slash + 1)) }) : std::nullopt;
-}
-
-std::string ProxmoxHost::uuidFrom(const std::string& smbios1)
-{
-    for (const std::string& part : Text::split(smbios1, ','))
-    {
-        if (part.starts_with("uuid="))
-        {
-            const std::string uuid = Text::lower(part.substr(5));
-
-            return isUuid(uuid) ? uuid : std::string();
-        }
-    }
-
-    return {};
-}
-
-std::string ProxmoxHost::macFrom(const std::string& net)
-{
-    const std::string card = Text::split(net, ',').front();
-    const std::size_t equals = card.find('=');
-    const std::string mac = equals == std::string::npos ? std::string() : Text::lower(card.substr(equals + 1));
-
-    return fleet::Vms::validMac("proxmox", mac) ? mac : std::string();
-}
-
-std::string ProxmoxHost::modelFrom(const std::string& net)
-{
-    const std::string model = net.substr(0, net.find('='));
-    for (const char* known : { "virtio", "e1000", "e1000e", "rtl8139", "vmxnet3" })
-    {
-        if (model == known)
-        {
-            return model;
-        }
-    }
-
-    return "virtio";
 }
 
 bool ProxmoxHost::validNetwork(std::string_view network)
@@ -139,7 +56,7 @@ bool ProxmoxHost::validNetwork(std::string_view network)
         return false;
     }
 
-    return colon == std::string_view::npos || number(network.substr(colon + 1), 1, 4094).has_value();
+    return colon == std::string_view::npos || ProxmoxConfig::number(network.substr(colon + 1), 1, 4094).has_value();
 }
 
 // It goes into a list of options, so nothing that could start another one.
@@ -165,14 +82,6 @@ bool ProxmoxHost::validImage(std::string_view volume)
 
     return plain && file.size() <= 128 && file.find_first_not_of(".-") == 0 &&
            (file.ends_with(".qcow2") || file.ends_with(".raw") || file.ends_with(".vmdk"));
-}
-
-std::string ProxmoxHost::netValue(const std::string& model, const std::string& mac, const std::string& network)
-{
-    const std::size_t colon = network.find(':');
-
-    return model + "=" + mac + ",bridge=" + network.substr(0, colon) +
-           (colon == std::string::npos ? "" : ",tag=" + network.substr(colon + 1));
 }
 
 // A VM suspended to disk is stopped with the lock "suspended". A paused one still holds its memory: it runs, as here.
@@ -214,7 +123,7 @@ ProxmoxHost::Place ProxmoxHost::find(const std::string& text) const
     {
         const std::string node = vm["node"].asString();
 
-        if (textOf(vm["vmid"]) != std::to_string(id->vmid) || vm["type"].asString() != "qemu" ||
+        if (ProxmoxConfig::textOf(vm["vmid"]) != std::to_string(id->vmid) || vm["type"].asString() != "qemu" ||
             !ProxmoxApi::validId(node))
         {
             continue;
@@ -228,7 +137,7 @@ ProxmoxHost::Place ProxmoxHost::find(const std::string& text) const
             return { {}, {}, config.error, {} };
         }
 
-        if (uuidFrom(config.data["smbios1"].asString()) != id->uuid)
+        if (ProxmoxConfig::uuidFrom(config.data["smbios1"].asString()) != id->uuid)
         {
             return { {}, {}, "this number now belongs to another VM, so it was not touched", {} };
         }
@@ -315,45 +224,158 @@ VmPower ProxmoxHost::power(const std::string& id)
     return current.ok() ? powerFrom(current.data) : VmPower::Unknown;
 }
 
-// "local-lvm:vm-105-disk-1,iothread=1,size=20G"
-std::int64_t ProxmoxHost::diskBytes(const Json& config)
+std::optional<std::vector<Json>> ProxmoxHost::snapshotsAt(const std::string& path, std::string* why) const
 {
-    std::int64_t most = -1;
+    const auto all = m_api.get(path + "/snapshot");
 
-    for (const auto& [key, value] : config.object())
+    if (!all.ok() || !all.data.isArray())
     {
-        const std::string kind = key.substr(0, key.find_first_of("0123456789"));
-        if (kind != "scsi" && kind != "sata" && kind != "virtio" && kind != "ide")
+        if (why)
         {
-            continue;
+            *why = all.ok() ? "Proxmox did not list its snapshots" : all.error;
         }
 
-        most = std::max(most, sizeOf(value.asString()));
+        return std::nullopt;
     }
 
-    return most;
+    std::vector<Json> out;
+
+    for (const Json& one : all.data.array())
+    {
+        if (one["name"].asString() != "current")
+        {
+            out.push_back(one);
+        }
+    }
+
+    return out;
 }
 
-std::int64_t ProxmoxHost::sizeOf(const std::string& disk)
+std::optional<std::vector<std::string>> ProxmoxHost::snapshots(const std::string& id, std::string* why)
 {
-    std::int64_t most = -1;
+    const Place vm = find(id);
 
-    for (const std::string& part : Text::split(disk, ','))
+    if (!vm.error.empty())
     {
-        if (!part.starts_with("size=") || part.size() < 7)
+        if (why)
         {
-            continue;
+            *why = vm.error;
         }
 
-        const auto amount = number(std::string_view(part).substr(5, part.size() - 6), 1, kHighestVmid);
-        const std::size_t unit = std::string_view("KMGT").find(part.back());
-        if (amount && unit != std::string_view::npos && (unit < 3 || *amount < 1024))
-        {
-            most = std::max(most, std::int64_t(*amount) << (10 * (unit + 1)));
-        }
+        return std::nullopt;
     }
 
-    return most;
+    const auto all = snapshotsAt(vm.path, why);
+
+    if (!all)
+    {
+        return std::nullopt;
+    }
+
+    std::vector<std::string> names;
+
+    for (const Json& one : *all)
+    {
+        names.push_back(one["name"].asString());
+    }
+
+    return names;
+}
+
+// The memory of a running VM goes with it, so that going back to it goes on from there.
+std::string ProxmoxHost::takeSnapshot(const std::string& id, const std::string& name)
+{
+    const Place vm = find(id);
+
+    if (!vm.error.empty())
+    {
+        return vm.error;
+    }
+
+    const auto can = m_api.get(vm.path + "/feature", { { "feature", "snapshot" } });
+
+    if (!can.ok())
+    {
+        return can.error;
+    }
+
+    if (const Json& has = can.data["hasFeature"]; !has.asBool() && ProxmoxConfig::textOf(has) != "1")
+    {
+        return "the storage of one of its disks makes no snapshots (LVM-thin, ZFS, Ceph and qcow2 files do)";
+    }
+
+    const auto current = m_api.get(vm.path + "/status/current");
+
+    if (!current.ok())
+    {
+        return current.error;
+    }
+
+    const bool runs = powerFrom(current.data) == VmPower::Running;
+
+    return finished(m_api.post(vm.path + "/snapshot", { { "snapname", name }, { "vmstate", runs ? "1" : "0" } }),
+                    "snapshot", kCopyMinutes);
+}
+
+std::string ProxmoxHost::revertTo(const std::string& id, const std::string& name)
+{
+    const Place vm = find(id);
+
+    return vm.error.empty()
+               ? finished(m_api.post(vm.path + "/snapshot/" + base::Url::percentEncode(name) + "/rollback"), "rollback",
+                          kCopyMinutes)
+               : vm.error;
+}
+
+std::string ProxmoxHost::deleteSnapshot(const std::string& id, const std::string& name)
+{
+    const Place vm = find(id);
+
+    return vm.error.empty() ? finished(m_api.remove(vm.path + "/snapshot/" + base::Url::percentEncode(name), {}),
+                                       "delete snapshot", kCopyMinutes)
+                            : vm.error;
+}
+
+// Proxmox says what is free on the storage, and not what a VM's disks really take there.
+std::optional<VmSpace> ProxmoxHost::space(const std::string& id)
+{
+    const Place vm = find(id);
+    const std::string storage = vm.error.empty() ? ProxmoxConfig::storageOf(vm.config) : std::string();
+
+    if (storage.empty())
+    {
+        return std::nullopt;
+    }
+
+    const auto room = m_api.get("/nodes/" + vm.node + "/storage/" + storage + "/status");
+    const auto all = snapshotsAt(vm.path, nullptr);
+    const auto free = room.data["avail"].integer();
+
+    if (!room.ok() || !all || !free)
+    {
+        return std::nullopt;
+    }
+
+    VmSpace out;
+    out.measured = false;
+    out.freeBytes = *free;
+    out.memoryBytes =
+        std::int64_t(ProxmoxConfig::number(ProxmoxConfig::textOf(vm.config["memory"]), 1, ProxmoxConfig::kHighestVmid)
+                         .value_or(0)) *
+        1024 * 1024;
+
+    out.states.emplace();
+
+    for (const Json& one : *all)
+    {
+        const bool with = one["vmstate"].asBool() || ProxmoxConfig::textOf(one["vmstate"]) == "1";
+        const std::int64_t state = with ? std::max<std::int64_t>(out.memoryBytes, 1) : 0;
+
+        (*out.states)[one["name"].asString()] = state;
+        out.snapshotBytes += state;
+    }
+
+    return out;
 }
 
 // How much is free is for the storage to say, which refuses a copy that does not fit.
@@ -373,7 +395,8 @@ std::optional<std::vector<VmOther>> ProxmoxHost::others(std::string* why)
 
     for (const Json& vm : api.data.array())
     {
-        const auto vmid = number(textOf(vm["vmid"]), kLowestVmid, kHighestVmid);
+        const auto vmid = ProxmoxConfig::number(ProxmoxConfig::textOf(vm["vmid"]), ProxmoxConfig::kLowestVmid,
+                                                ProxmoxConfig::kHighestVmid);
         if (vmid)
         {
             all.push_back({ vm["name"].asString(), std::to_string(*vmid), {}, powerFrom(vm) });
@@ -383,11 +406,43 @@ std::optional<std::vector<VmOther>> ProxmoxHost::others(std::string* why)
     return all;
 }
 
+// Its number alone would fit another VM once this one is gone, so one without a hardware UUID is left alone.
+std::string ProxmoxHost::adopt(const VmOther& vm, std::string* why)
+{
+    const auto vmid = ProxmoxConfig::number(vm.templateRef, ProxmoxConfig::kLowestVmid, ProxmoxConfig::kHighestVmid);
+    const auto config = m_api.get(nodePath() + "/qemu/" + (vmid ? std::to_string(*vmid) : "0") + "/config");
+
+    if (!vmid || !config.ok())
+    {
+        *why = vmid ? config.error : "Proxmox did not say its number";
+
+        return {};
+    }
+
+    if (ProxmoxConfig::textOf(config.data["template"]) == "1")
+    {
+        *why = "it is a template, which never runs";
+
+        return {};
+    }
+
+    const std::string uuid = ProxmoxConfig::uuidFrom(config.data["smbios1"].asString());
+
+    if (uuid.empty())
+    {
+        *why = "it has no hardware UUID (smbios1), so it can't be told from others";
+
+        return {};
+    }
+
+    return idText(*vmid, uuid);
+}
+
 VmSource ProxmoxHost::source(const std::string& id)
 {
     const Place vm = find(id);
 
-    return vm.error.empty() ? VmSource{ diskBytes(vm.config), -1, -1 } : VmSource{};
+    return vm.error.empty() ? VmSource{ ProxmoxConfig::diskBytes(vm.config), -1, -1 } : VmSource{};
 }
 
 std::string ProxmoxHost::remove(const std::string& id)
@@ -494,7 +549,8 @@ std::string ProxmoxHost::freeNumber(int* vmid) const
         return next.error;
     }
 
-    const auto currentNumber = number(textOf(next.data), kLowestVmid, kHighestVmid);
+    const auto currentNumber = ProxmoxConfig::number(ProxmoxConfig::textOf(next.data), ProxmoxConfig::kLowestVmid,
+                                                     ProxmoxConfig::kHighestVmid);
 
     if (!currentNumber)
     {
@@ -541,7 +597,10 @@ ProxmoxApi::Form ProxmoxHost::specForm(const VmCreate& c, const std::string& uui
             disk, m_server.storage + ":" +
                       (c.image.empty() ? std::to_string(spec.diskGib) : "0,import-from=" + c.image)
         },
-        { "net0", netValue(windows ? "e1000e" : "virtio", c.entry.mac, c.network.on("proxmox")) },
+        {
+            "net0", ProxmoxConfig::netValue(windows ? "e1000e" : "virtio", c.entry.mac,
+                                            c.network.on("proxmox"))
+        },
         { "serial0", "socket" },
         { "boot", "order=" + disk + ";net0" }
     };
@@ -604,7 +663,7 @@ VmCreated ProxmoxHost::fromSpec(const VmCreate& c)
         return { id, {}, "tool", why, unfinished };
     }
 
-    return { id, macFrom(made.config["net0"].asString()), {}, {} };
+    return { id, ProxmoxConfig::macFrom(made.config["net0"].asString()), {}, {} };
 }
 
 std::string ProxmoxHost::notATemplate(const std::string& path) const
@@ -625,7 +684,8 @@ std::string ProxmoxHost::setCard(const std::string& path, const Json& config, co
     ProxmoxApi::Form set
     {
         {
-            "net0", netValue(modelFrom(config["net0"].asString()), c.entry.mac, c.network.on("proxmox"))
+            "net0", ProxmoxConfig::netValue(ProxmoxConfig::modelFrom(config["net0"].asString()),
+                                            c.entry.mac, c.network.on("proxmox"))
         }
     };
 
@@ -657,7 +717,7 @@ std::string ProxmoxHost::original(const VmCreate& c, std::string* path) const
         return vm.error;
     }
 
-    const auto source = number(c.templateRef, kLowestVmid, kHighestVmid);
+    const auto source = ProxmoxConfig::number(c.templateRef, ProxmoxConfig::kLowestVmid, ProxmoxConfig::kHighestVmid);
 
     if (!source)
     {
@@ -730,8 +790,9 @@ VmCreated ProxmoxHost::fromTemplate(const VmCreate& c)
     const std::string path = node + "/" + std::to_string(vmid);
     const bool unfinished = goesOn(why);
     const auto made = m_api.get(path + "/config");
-    const std::string uuid =
-        made.data["name"].asString() == c.entry.name ? uuidFrom(made.data["smbios1"].asString()) : std::string();
+    const std::string uuid = made.data["name"].asString() == c.entry.name
+                                 ? ProxmoxConfig::uuidFrom(made.data["smbios1"].asString())
+                                 : std::string();
 
     if (uuid.empty())
     {
@@ -758,8 +819,11 @@ VmCreated ProxmoxHost::fromTemplate(const VmCreate& c)
     }
 
     const auto now = m_api.get(path + "/config");
-
-    return { idText(vmid, uuid), macFrom(now.data["net0"].asString()), now.ok() ? "" : "tool", now.error, false };
+    return
+    {
+        idText(vmid, uuid), ProxmoxConfig::macFrom(now.data["net0"].asString()), now.ok() ? "" : "tool", now.error,
+        false
+    };
 }
 
 std::shared_ptr<VmHost> ProxmoxHost::real(const VmSettings& settings, const std::function<bool()>& leave)

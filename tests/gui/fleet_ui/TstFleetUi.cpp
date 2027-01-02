@@ -557,8 +557,9 @@ public:
         };
 
         UPDRAFT_COMPARE(ResultText::outcome(unsupported), QString("Refused (snapshots-unsupported)"));
-        REQUIRE(ResultText::reason(unsupported).startsWith("Snapshots work on VMware Fusion and libvirt only"));
-        REQUIRE(JobControls::of(unsupported).note.contains("work on VMware Fusion and libvirt only"));
+        REQUIRE(
+            ResultText::reason(unsupported).startsWith("Snapshots work on VMware Fusion, libvirt and Proxmox VE only"));
+        REQUIRE(JobControls::of(unsupported).note.contains("work on VMware Fusion, libvirt and Proxmox VE only"));
         REQUIRE(ResultText::reason(O{ { "outcome", "refused" }, { "code", "busy" } }).isEmpty());
 
         const auto vm = [](const VmFacts::Allowed& a)
@@ -573,6 +574,12 @@ public:
         UPDRAFT_COMPARE(
             VmFacts::vmsOf(O{ { "vm.lab01", "suspended" }, { "vms.count", 1 }, { "cpu.percent", 3 } }).size(),
             qsizetype(1));
+
+        const auto kept =
+            VmFacts::vmsOf(O{ { "vm.xp", "adopted" }, { "vm.ci", "started" }, { "vms.permanent", "xp" } });
+
+        REQUIRE((!kept[0].permanent && VmFacts::allowed(kept[0]).keep && !VmFacts::allowed(kept[0]).release));
+        REQUIRE((kept[1].permanent && !VmFacts::allowed(kept[1]).keep && VmFacts::allowed(kept[1]).release));
         UPDRAFT_COMPARE(ResultText::outcome(O{ { "outcome", "applied" }, { "code", "paused" } }), QString("Paused"));
         UPDRAFT_COMPARE(ResultText::install("paused"), QString("Paused"));
 
@@ -633,7 +640,7 @@ public:
         REQUIRE(VmFacts::snapshotsOf(facts, "").isEmpty());
         REQUIRE(VmFacts::snapshotNote("unknown", 0).contains("are unknown"));
         REQUIRE(VmFacts::snapshotNote("", 0).contains("are unknown"));
-        REQUIRE(VmFacts::snapshotNote("unsupported", 0).contains("VMware Fusion and libvirt only"));
+        REQUIRE(VmFacts::snapshotNote("unsupported", 0).contains("VMware Fusion, libvirt and Proxmox VE only"));
         REQUIRE(VmFacts::snapshotNote("off", 0).contains("owner"));
         REQUIRE(VmFacts::snapshotNote("3", 2).contains("1 more are not listed"));
     }

@@ -3,7 +3,7 @@
 // | Description: What a VM host does to its virtual machines: a list of operations, each with only   |
 // |              its own fields.                                                                     |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2027-01-02                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet/VmsFile.h"
@@ -100,7 +100,6 @@ private:
     static QVariantMap valuesOf(const Draft& d);
     static std::vector<std::string> bootsOf(const Draft& d);
     QStringList othersOn(const std::string& hypervisor) const;
-    static QStringList othersIn(const QJsonObject& facts, const std::string& hypervisor); // on one host
 
     static QVariantList listed(const std::vector<std::string>& all); // as choices
     static QVariantList sources(const std::string& hypervisor);      // what a new one can be made from

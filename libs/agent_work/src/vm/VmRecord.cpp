@@ -26,8 +26,11 @@ std::vector<OwnedVm> VmRecord::fromJson(const std::string& json)
         OwnedVm v
         {
             e["name"].asString(), e["hypervisor"].asString(), e["id"].asString(), e["last"].asString(),
-            vm_hosts::VmSnapshotList::fromJson(e["snapshots"]), e["boot_disk"].asBool(false), e["seeded"].asBool(false)
+            vm_hosts::VmSnapshotList::fromJson(e["snapshots"]), e["boot_disk"].asBool(false), e["seeded"].asBool(false),
+            e["permanent"].asBool(false), e["adopted"].asBool(false)
         };
+
+        v.permanent |= v.adopted;
 
         if (!VmRunner::knownLastOp(v.lastOp))
         {
@@ -66,6 +69,16 @@ std::string VmRecord::toJson(const std::vector<OwnedVm>& owned)
         if (v.seeded)
         {
             json.set("seeded", true);
+        }
+
+        if (v.permanent)
+        {
+            json.set("permanent", true);
+        }
+
+        if (v.adopted)
+        {
+            json.set("adopted", true);
         }
 
         if (v.snapshots)

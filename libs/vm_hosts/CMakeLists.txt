@@ -40,7 +40,7 @@ updraft_add_library(vm_hosts
           src/NetworkKind.h
           src/OsType.h
           src/ProxmoxApi.cpp
-          src/ProxmoxHost.cpp
+          src/ProxmoxConfig.cpp src/ProxmoxHost.cpp
           src/QemuHost.cpp
           src/QmpClient.cpp
           src/TartHost.cpp

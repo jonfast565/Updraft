@@ -258,7 +258,7 @@ An agent makes and runs VMs with these ([vms.md](vms.md)). Haiku and the old sys
 | QEMU | macOS, Linux | No | No | Yes | Yes | tried on a Mac |
 | libvirt | Linux | Yes | Yes | Yes | Yes | tried without KVM |
 | Hyper-V | Windows | Untried | No | No | Part (2) | **no VM made yet** |
-| Proxmox VE | any agent but Haiku's, over the network | Yes | No | No | Yes | tried on ARM, in a VM |
+| Proxmox VE | any agent but Haiku's, over the network | Yes | Yes | No | Yes | tried on ARM, in a VM |
 
 (1) Tart copies a template. (2) `.vhdx` only. A Windows host makes no boot disks and no seed disks.
 

@@ -533,6 +533,13 @@ bool ConfigReader::vms()
     return vmImages(json["images"]) && vmNetworks(json["networks"]) && vmLimits(json) && proxmox(json["proxmox"]);
 }
 
+// An address with a host and a port, and nothing else.
+bool ConfigReader::serverOnly(const std::optional<base::Url>& url)
+{
+    return url && url->userInfo().empty() && !url->hasQuery() && !url->hasFragment() &&
+           (url->path().empty() || url->path() == "/");
+}
+
 bool ConfigReader::proxmox(const base::Json& o)
 {
     vm_hosts::VmSettings& vms = m_c.vms;
@@ -546,9 +553,7 @@ bool ConfigReader::proxmox(const base::Json& o)
     vm_hosts::VmSettings::Proxmox& proxmox = vms.proxmox;
     const auto url = base::Url::parse(Value::str(o["url"]));
 
-    const bool plain = url && url->userInfo().empty() && !url->hasQuery() && !url->hasFragment() &&
-                       (url->path().empty() || url->path() == "/");
-    if (!plain || !(url->scheme() == "https" || Urls::loopbackHttp(*url)))
+    if (!serverOnly(url) || !(url->scheme() == "https" || Urls::loopbackHttp(*url)))
     {
         return fail("vms.proxmox.url must be https://<host>:8006 and nothing more");
     }
@@ -558,6 +563,17 @@ bool ConfigReader::proxmox(const base::Json& o)
     if (proxmox.url.ends_with('/'))
     {
         proxmox.url.pop_back();
+    }
+
+    if (const std::string page = Value::str(o["page"]); !page.empty())
+    {
+        const auto at = base::Url::parse(page);
+        if (!serverOnly(at) || at->scheme() != "https")
+        {
+            return fail("vms.proxmox.page must be https://<host>:8006 and nothing more");
+        }
+
+        proxmox.page = page.ends_with('/') ? page.substr(0, page.size() - 1) : page;
     }
 
     proxmox.node = Value::str(o["node"]);
@@ -841,6 +857,7 @@ bool ConfigReader::vmLimits(const base::Json& o)
 
     vms.pictures = Value::flag(o["pictures"], vms.pictures);
     vms.copyAny = Value::flag(o["copy_any"], vms.copyAny);
+    vms.manageOthers = Value::flag(o["manage_others"], vms.manageOthers);
     vms.maxSnapshots = Value::whole(o["max_snapshots"], vms.maxSnapshots);
     vms.maxSnapshotGib = Value::whole(o["max_snapshot_gib"], vms.maxSnapshotGib);
 

@@ -2,7 +2,7 @@
 // | File:        VirtualBoxHost.h                                                                    |
 // | Description: Creates and runs VirtualBox virtual machines with VBoxManage.                       |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2027-01-02                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 // VirtualBox through VBoxManage, on macOS, Windows and Linux. Every value is an argument of its own, and what a VM is
@@ -48,6 +48,14 @@ public:
 
     std::string start(const std::string& uuid) override;
     std::string stop(const std::string& uuid) override;
+
+    std::string shutdownUnsupported() const override { return {}; }
+
+    std::string shutDown(const std::string& uuid) override;
+
+    std::string resetUnsupported() const override { return {}; }
+
+    std::string reset(const std::string& uuid) override;
     std::string suspend(const std::string& uuid) override;
 
     std::string resume(const std::string& uuid) override { return start(uuid); }

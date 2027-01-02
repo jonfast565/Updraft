@@ -5,6 +5,7 @@ updraft_add_library(agent_work
 
 
 
-          src/ProxmoxSetup.cpp include/updraft/agent_work/ProxmoxSetup.h
+          src/ProxmoxAdopt.cpp
+    src/ProxmoxSetup.cpp include/updraft/agent_work/ProxmoxSetup.h
   PUBLIC_LIBS Updraft::base Updraft::agent_run Updraft::machine_facts Updraft::agent_config Updraft::fleet Updraft::os_packages Updraft::vm_hosts Updraft::model Updraft::state
               Updraft::ipc Updraft::boot_net Updraft::io Updraft::httpserver)

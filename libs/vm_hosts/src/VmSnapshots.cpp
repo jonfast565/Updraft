@@ -257,7 +257,7 @@ VmSnapshot VmSnapshots::added(const std::string& name, const VmSpace& before, co
             snapshot.memory = state->second > 0 ? Memory::With : Memory::Without;
         }
 
-        snapshot.bytes = std::max<std::int64_t>(0, after->total() - before.total());
+        snapshot.bytes = after->measured ? std::max<std::int64_t>(0, after->total() - before.total()) : -1;
         return snapshot;
     }
 

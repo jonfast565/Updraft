@@ -2,7 +2,7 @@
 // | File:        QemuHost.h                                                                          |
 // | Description: On a Mac, runs plain QEMU virtual machines, each kept in a folder of the agent's.   |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2027-01-02                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 // QEMU by itself, on a Mac (Homebrew's). A running VM is the `qemu-system-…` process, started apart from the agent so
@@ -57,6 +57,14 @@ public:
     std::string start(const std::string& id) override;
     std::string stop(const std::string& id) override;
 
+    std::string shutdownUnsupported() const override { return {}; }
+
+    std::string shutDown(const std::string& id) override;
+
+    std::string resetUnsupported() const override { return {}; }
+
+    std::string reset(const std::string& id) override;
+
     std::string suspend(const std::string&) override
     {
         return "a plain QEMU VM cannot be suspended here; stop it instead";
@@ -105,7 +113,8 @@ private:
     std::string fill(const VmCreate& c, const std::string& folder, Vm* vm);
     std::string fillFromOriginal(const VmCreate& c, const std::string& folder, Vm* vm);
     std::string waitUntilRunning(const std::string& folder);
-    static std::string ownedFolder(const std::string& id); // "" = not a VM this agent made
+    std::string tell(const std::string& id, const std::string& command); // one that QEMU answers at once
+    static std::string ownedFolder(const std::string& id);               // "" = not a VM this agent made
     static std::optional<Vm> at(const std::string& folder);
     static std::string option(const std::string& value); // inside QEMU's comma-separated options
     static std::string withoutPaths(const std::string& said, const std::string& folder);

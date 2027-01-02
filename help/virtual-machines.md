@@ -6,7 +6,7 @@ A machine that runs VMware Fusion, UTM, Tart, VirtualBox, Hyper-V, libvirt or Pr
 
 1. On that machine, switch on virtual machines in its [settings](help:machine-settings).
 2. In Updraft Fleet, open **Machines**, choose the machine and then **Virtual machines**.
-3. Tick one, and start, stop or copy it.
+3. Tick one, and start it, shut it down or copy it. **Power off** and **Reset** are for one that hangs: what isn't saved in it is lost.
 4. For a new one, press **Send…** and choose **Virtual machines**.
 
 **New snapshot…** keeps how one is now. **Revert…** goes back to that, and what came after is lost.
@@ -15,11 +15,17 @@ A machine that runs VMware Fusion, UTM, Tart, VirtualBox, Hyper-V, libvirt or Pr
 
 ### It isn't on the list
 
-The list has those that Updraft made there.
+The list has those that Updraft made there or took over.
 
 ### What about those I made myself?
 
-Updraft can copy one that is shut down. It never starts, stops or deletes it.
+Updraft can copy one that is shut down.
+
+On Proxmox VE it can also take one over: press **Take over…** and choose it. The machine's owner has to allow that first. You can then start it, shut it down and take snapshots from here.
+
+### One of them must never be deleted
+
+Tick it and press **Make permanent**. Those you took over are permanent already. **Release** ends it.
 
 ## See also
 

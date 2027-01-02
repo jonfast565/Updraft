@@ -29,7 +29,7 @@ constexpr Role kVms
 {
     "UpdraftVms",
     "VM.Allocate VM.Audit VM.Clone VM.Config.CPU VM.Config.Disk VM.Config.HWType VM.Config.Memory "
-    "VM.Config.Network VM.Config.Options VM.PowerMgmt"
+    "VM.Config.Network VM.Config.Options VM.PowerMgmt VM.Snapshot"
 };
 
 constexpr Role kStore

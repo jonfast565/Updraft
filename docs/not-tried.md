@@ -39,6 +39,7 @@ Guides with a list of their own are at the end.
 - [Sound](desktop.md#sound) in a screen session, with real devices: only made-up ones have been heard. The code for Linux and Windows was only compiled.
 - [Files on machines](files.md) on Windows NT, Windows 3.1 and a 68K Mac, and by people in an everyday fleet. Fifty machines at once were made-up ones on one computer.
 - Hyper-V. Copies of Windows machines. Suspending a machine on Fusion and UTM: [vms.md](vms.md#what-is-verified).
+- Permanent VMs, shutdown, reset and snapshots on a Proxmox server with KVM, and [all of the basement guide](home-lab.md) on real hardware.
 - Starting a real computer over the network: [netboot.md](netboot.md).
 
 ## In their guides

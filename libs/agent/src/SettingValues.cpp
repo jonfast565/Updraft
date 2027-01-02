@@ -739,6 +739,13 @@ const std::map<std::string, Read>& table()
             }
         },
         {
+            "vms.manage_others",
+            [](const C& c) -> Json
+            {
+                return c.vms.manageOthers;
+            }
+        },
+        {
             "vms.hypervisors",
             [](const C& c)
             {

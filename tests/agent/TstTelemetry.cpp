@@ -374,6 +374,17 @@ public:
         UPDRAFT_COMPARE(facts["vms.templates"].asString(), std::string("base"));
         UPDRAFT_COMPARE(facts["vms.images"].asString(), std::string("debian-13"));
 
+        in.vms.push_back({ "xp", "proxmox", "105/0f0f", "started" });
+        in.vms.back().permanent = true;
+        facts = TelemetryCollector::collect(cfg, in)["facts"];
+        UPDRAFT_COMPARE(facts["vms.permanent"].asString(), std::string("xp"));
+        REQUIRE((!facts.contains("vms.page.proxmox") && !facts.contains("vmpage.xp"))); // the owner named no page
+        cfg.vms.proxmox.page = "https://10.0.0.2:8006";
+        facts = TelemetryCollector::collect(cfg, in)["facts"];
+        UPDRAFT_COMPARE(facts["vms.page.proxmox"].asString(), std::string("https://10.0.0.2:8006"));
+        UPDRAFT_COMPARE(facts["vmpage.xp"].asString(), std::string("105")); // not its UUID
+        REQUIRE(!facts.contains("vmpage.lab01"));
+
         in.otherVms =
         {
             {

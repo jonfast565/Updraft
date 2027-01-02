@@ -2,7 +2,7 @@
 // | File:        ProxmoxHost.h                                                                       |
 // | Description: Creates and runs virtual machines on a Proxmox VE server through its API.           |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2027-01-02                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 // Proxmox VE, the first host that is another machine: its REST API with a token of the owner's. A VM's number can be
@@ -18,12 +18,14 @@
 #include "updraft/vm_hosts/VmPower.h"
 #include "updraft/vm_hosts/VmSettings.h"
 #include "updraft/vm_hosts/VmSource.h"
+#include "updraft/vm_hosts/VmSpace.h"
 
 #include <functional>
 #include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace updraft::vm_hosts
 {
@@ -52,6 +54,18 @@ public:
 
     std::string stop(const std::string& id) override { return act(id, "stop"); }
 
+    std::string shutdownUnsupported() const override { return {}; }
+
+    // Its task ends with the VM off, or after the time it was given.
+    std::string shutDown(const std::string& id) override
+    {
+        return act(id, "shutdown", { { "timeout", "240" }, { "forceStop", "0" } });
+    }
+
+    std::string resetUnsupported() const override { return {}; }
+
+    std::string reset(const std::string& id) override { return act(id, "reset"); }
+
     std::string suspend(const std::string& id) override;
 
     std::string resume(const std::string& id) override { return act(id, "start"); }
@@ -61,7 +75,18 @@ public:
     VmSource source(const std::string& id) override;
     std::optional<std::vector<VmOther>> others(std::string* why) override;
 
-    std::string snapshotsUnsupported() const override { return "snapshots on Proxmox are not supported yet"; }
+    std::string adoptUnsupported() const override { return {}; }
+
+    std::string adopt(const VmOther& vm, std::string* why) override;
+
+    // Whether a VM's own storage can do it is asked when one is taken.
+    std::string snapshotsUnsupported() const override { return {}; }
+
+    std::optional<std::vector<std::string>> snapshots(const std::string& id, std::string* why) override;
+    std::string takeSnapshot(const std::string& id, const std::string& name) override;
+    std::string revertTo(const std::string& id, const std::string& name) override;
+    std::string deleteSnapshot(const std::string& id, const std::string& name) override;
+    std::optional<VmSpace> space(const std::string& id) override;
 
     std::string picturesUnsupported() const override { return "Proxmox gives no pictures to an API token"; }
 
@@ -73,12 +98,6 @@ public:
 
     static std::optional<Id> idFrom(std::string_view text); // "105/<uuid>"
     static std::string idText(int vmid, const std::string& uuid);
-    static std::string uuidFrom(const std::string& smbios1); // lower case; "" when there is none
-    static std::string
-    macFrom(const std::string& net); // of "virtio=BC:24:11:00:00:01,bridge=vmbr0"; "" when there is none
-    static std::string netValue(const std::string& model, const std::string& mac, const std::string& network);
-    static std::string modelFrom(const std::string& net);    // the card's kind; virtio when it is not one of Proxmox's
-    static std::int64_t diskBytes(const base::Json& config); // its largest disk; -1 = not said
     static VmPower powerFrom(const base::Json& current);
     static bool validNetwork(std::string_view network); // <bridge> | <bridge>:<vlan tag>
     static bool validImage(std::string_view volume);    // <storage>:import/<file>.qcow2, .raw or .vmdk
@@ -92,12 +111,9 @@ private:
         base::Json config;
     }; // path: /nodes/<node>/qemu/<vmid>
 
-    static std::optional<int> number(std::string_view s, int low, int high);
-    static std::int64_t sizeOf(const std::string& disk); // of one line of a VM's config; -1 = it doesn't say
-    static std::string textOf(const base::Json& v);
-    static bool isUuid(std::string_view s);
-
     Place find(const std::string& id) const;
+    // Every snapshot of the VM at `path`, without "current", which is how Proxmox lists the VM itself.
+    std::optional<std::vector<base::Json>> snapshotsAt(const std::string& path, std::string* why) const;
     std::string act(const std::string& id, const std::string& verb, const ProxmoxApi::Form& form = {});
     std::string finished(const ProxmoxApi::Reply& started, const std::string& what, int minutes) const;
 
