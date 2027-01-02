@@ -3,7 +3,7 @@
 // | Description: The file operations of this machine, whoever asked for them, and what may be        |
 // |              touched here.                                                                       |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2027-01-01                                                                          |
+// | Modified:    2027-01-02                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent_config/FilesConfig.h"
@@ -40,6 +40,7 @@ public:
         FilesConfig config;
         std::string store;              // the file its operations are kept in
         std::vector<std::string> never; // Updraft's own, which nobody gets at
+        std::string buildFolder;        // automation.build_folder: all that commands without a person reach
     };
 
     struct Host
@@ -56,6 +57,8 @@ public:
     MachineFiles& operator=(const MachineFiles&) = delete;
 
     const FilesConfig& config() const { return m_opt.config; }
+
+    const std::string& buildFolder() const { return m_opt.buildFolder; }
 
     const files::Disk& disk() const { return *m_disk; }
 

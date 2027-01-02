@@ -24,12 +24,16 @@ FileWork::FileWork(Host& host, DiskCalls& calls, const Config::Files& config, st
     const auto around = [this](const Operation& op)
     {
         constexpr std::uint64_t kGib = std::uint64_t(1) << 30;
+        const auto reach = files::Reach::of(op, m_disk, { m_disk.names().path(m_folder) },
+                                            std::shared_ptr<const files::Reach>(std::shared_ptr<void>(), &m_reach));
         return files::Task::Around
         {
             m_disk,
-            m_reach,
+            *reach,
             courierFor(op),
-            std::uint64_t(m_config.maxGib) * kGib
+            std::uint64_t(m_config.maxGib) * kGib,
+            false,
+            reach
         };
     };
 

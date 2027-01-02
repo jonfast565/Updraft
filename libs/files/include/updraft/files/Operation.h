@@ -2,7 +2,7 @@
 // | File:        Operation.h                                                                         |
 // | Description: One thing to be done with files of a machine, whoever asked for it.                 |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2027-01-01                                                                          |
+// | Modified:    2027-01-02                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
@@ -47,6 +47,7 @@ struct UPDRAFT_FILES_EXPORT Operation
     std::string by;          // a person's name
     std::string account;     // theirs
     std::string command;     // the approved command's id, "" = from a session
+    std::string within;      // it stays in this folder, whatever else the settings open; "" = what they say
     base::TimePoint asked{};
 
     bool changes() const { return kind != Kind::Get; }

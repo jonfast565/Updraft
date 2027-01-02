@@ -1,9 +1,7 @@
 // Commands that no person signs: who may ask for one, what the server signs, what a real machine makes of it, and that
 // Stop means stop.
 #include "../../libs/fleet_server/src/AutomationApprover.h"
-#include "OldBench.h"
-#include "OldPc.h"
-#include "OrdersBench.h"
+#include "AutomationBench.h"
 #include "support/CtlSession.h"
 #include "support/TestUtil.h"
 #include "updraft/base/Process.h"
@@ -23,195 +21,9 @@ using test::OldPc;
 class TstAutomationApprover
 {
     static constexpr const char* kStranger = "8899aabbccddeeff";
-    static constexpr const char* kSaid = "all quiet\r\n";
+    using Bench = test::AutomationBench;
 
-    static Json json(const std::string& text)
-    {
-        std::string why;
-        const auto parsed = Json::parse(text, &why);
-
-        REQUIRE_MESSAGE(parsed, (why + text));
-        return *parsed;
-    }
-
-    // A fleet whose server has automation for one real machine, which a person vouched for, and an admin's access key
-    // that may use it.
-    struct Bench : test::OrdersBench
-    {
-        OldPc pc;
-        std::string eve;
-        std::string key;
-        int ran = 0;
-
-        explicit Bench(bool ownerTakesThem = true, bool vouched = true)
-            : pc(*this, "OLDPC", code(), settings(ownerTakesThem))
-        {
-            Json config = json(*Fs::readFile(pc.folder + "/config.jsn", 1 << 20));
-
-            config.set("report", Json(config["report"]).set("identify", true)); // the server knows its name
-            REQUIRE(Fs::writeFileAtomic(pc.folder + "/config.jsn", config.dump()));
-            REQUIRE_MESSAGE(pc.run() == Cli::Ok, pc.error);
-            machine = OldBench::machine().machine;
-
-            if (vouched)
-            {
-                vouch();
-            }
-
-            pc.m.onRun = [this](const legacy::RunRequest& r)
-            {
-                ++ran;
-                REQUIRE(Fs::writeFileAtomic(r.output, kSaid));
-            };
-
-            automateAs = "bot";
-            mcp = true;
-            again();
-            s->add("eve", Role::Admin);
-            eve = s->token("eve");
-            s->enroll(eve);
-            key = accessKey("read private change run");
-        }
-
-        void again() // at the address that the machine knows
-        {
-            oldClientsPort = s->server().oldClientsPort();
-            open();
-        }
-
-        static Json settings(bool automation)
-        {
-            return Json()
-                .set("scripts", Json().set("enabled", true).set("interpreters", Json(Json::Array{ "cmd" })))
-                .set("automation", Json().set("enabled", automation));
-        }
-
-        Json listed()
-        {
-            const Json all = s->call("GET", "/admin/machines", admin).body;
-            for (const Json& m : all["machines"].array())
-            {
-                if (m["id"].asString() == machine)
-                {
-                    return m;
-                }
-            }
-
-            return {};
-        }
-
-        void vouch()
-        {
-            const auto otherMachine = OldBench::machine();
-            const auto mine = certs::Certificate::parse(now().file()->find("sam")->certificates.back().x509, nullptr);
-
-            REQUIRE(mine);
-
-            const auto answer = post("/admin/machines/" + machine + "/vouch",
-                                     Json().set("vouch", certs::MachineVouch::make(machine, otherMachine.key,
-                                                                                   MachineName::reported(listed()),
-                                                                                   *mine, sam, Time::now())));
-
-            REQUIRE_MESSAGE(answer.status == 200, answer.text);
-        }
-
-        std::string accessKey(const std::string& scopes, const std::string& name = "bot")
-        {
-            Json list = Json::Array{};
-
-            for (const std::string& w : Text::split(scopes, ' '))
-            {
-                list.push(w);
-            }
-
-            const auto answer = s->call("POST", "/admin/access-keys", eve,
-                                        Json()
-                                            .set("password", test::AccountsServer::kPassword)
-                                            .set("name", name)
-                                            .set("scopes", list)
-                                            .set("days", 30));
-
-            REQUIRE_MESSAGE(answer.status == 200, answer.text);
-            return answer.body["key"].asString();
-        }
-
-        void grant(std::vector<std::string> may =
-        {
-            "command:run-script", "command:check-now", "command:restart", "command:job"
-        },
-                   Account::Kind kind = Account::Kind::Automation)
-        {
-            const auto approveRequest = [&](const certs::RenewalRound& r, certs::TrustEditor& e)
-            {
-                REQUIRE(r.requests.size() == 1);
-                UPDRAFT_COMPARE(r.requests[0].account(), std::string("bot"));
-                UPDRAFT_COMPARE(e.add(r.requests[0].request(), { kind, "", may, { machine } }, days(30)),
-                                std::string());
-            };
-
-            const auto one = atTheRoot(approveRequest);
-
-            REQUIRE_MESSAGE(one.status == 200, one.text);
-        }
-
-        struct Said
-        {
-            std::string failure;
-            Json value;
-        };
-
-        Said tool(const std::string& name, const Json& arguments, const std::string& with = {})
-        {
-            s->clock += 2;
-
-            const auto answer = s->call("POST", "/mcp", with.empty() ? key : with,
-                                        Json()
-                                            .set("jsonrpc", "2.0")
-                                            .set("id", 1)
-                                            .set("method", "tools/call")
-                                            .set("params", Json().set("name", name).set("arguments", arguments)));
-
-            if (answer.body.contains("error"))
-            {
-                return { answer.body["error"]["message"].asString(), {} };
-            }
-
-            const Json& result = answer.body["result"];
-
-            REQUIRE_MESSAGE(result.isObject(), answer.text);
-
-            if (result["isError"].asBool())
-            {
-                return { result["content"][0]["text"].asString(), {} };
-            }
-
-            return { {}, result["structuredContent"] };
-        }
-
-        Json args(const std::string& body = "dir\n", const std::string& on = {}) const
-        {
-            Json machines = Json::Array{};
-
-            machines.push(on.empty() ? machine : on);
-            return Json()
-                .set("interpreter", "cmd")
-                .set("body", body)
-                .set("reason", "to see what is there")
-                .set("machines", machines);
-        }
-
-        std::string runs(const Json& a)
-        {
-            const auto currentTool = tool("run_script", a);
-
-            REQUIRE_MESSAGE(currentTool.failure.empty(), currentTool.failure);
-            return currentTool.value["id"].asString();
-        }
-
-        std::size_t queued() { return s->call("GET", "/admin/commands", admin).body["commands"].size(); }
-
-        Json automation() { return s->call("GET", "/admin/automation", admin).body["automation"]; }
-    };
+    static Json json(const std::string& text) { return Bench::json(text); }
 
     static void refuses(Bench& b, const std::string& tool, const Json& args, const std::string& because)
     {
@@ -242,7 +54,7 @@ public:
         const auto all = bench.tool("get_automatic_output", where);
 
         REQUIRE_MESSAGE(all.failure.empty(), all.failure);
-        UPDRAFT_COMPARE(test::OrdersBench::text(all.value), std::string(kSaid));
+        UPDRAFT_COMPARE(test::OrdersBench::text(all.value), std::string(Bench::kSaid));
         UPDRAFT_COMPARE(all.value["sealed"].asString(), std::string("opened"));
 
         // Asked again for what comes after the end: nothing is missing, and that doesn't depend on who asked before.
@@ -391,14 +203,14 @@ public:
             Json()
                 .set("reason", "why")
                 .set("command", Json().set("action", "check-now").set("machines", Json(Json::Array{ bench.machine })));
-        for (const std::string& who : { bench.admin, bench.eve, bench.key })
+        const std::string other = bench.accessKey("read private change approve", "no-run");
+
+        for (const std::string& who : { bench.admin, bench.eve, other })
         {
             const auto answer = bench.s->call("POST", "/admin/automation/run", who, body);
 
             REQUIRE_MESSAGE((answer.status == 403 || answer.status == 401), answer.text);
         }
-
-        const std::string other = bench.accessKey("read private change approve", "no-run");
 
         REQUIRE(!bench.tool("run_script", bench.args(), other).failure.empty());
         UPDRAFT_COMPARE(bench.queued(), std::size_t(0));

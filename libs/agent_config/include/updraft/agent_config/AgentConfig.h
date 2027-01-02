@@ -198,6 +198,7 @@ struct UPDRAFT_AGENT_CONFIG_EXPORT AgentConfig
     bool accountsEnabled = false;
     // Commands of an automation account (Account::Kind::Automation) run here. Off until the owner turns it on; what
     // they may do has its own switches.
+    std::string buildFolder; // automation.build_folder: where commands that no person approved may put and get files
     bool automationEnabled = false;
 
     OwnUpdatesConfig ownUpdate;

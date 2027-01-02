@@ -3,7 +3,7 @@
 // | Description: Where every request comes in: finds out who asks, lets them through, and hands the  |
 // |              request to the class of its area.                                                   |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2027-01-01                                                                          |
+// | Modified:    2027-01-02                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "AccountsApi.h"
@@ -75,6 +75,7 @@ public:
 
 private:
     void handleAdmitted(const ResponderPtr& s, const Request& r, const Caller& caller);
+    bool ofOthers(const Request& r, const Caller& caller) const; // a command that this key may not look into
     void handleDesk(const ResponderPtr& s, const Request& r);
     void handleAudit(const ResponderPtr& s, const Request& r);
     void handleDeskTicket(const ResponderPtr& s, const Request& r, const Caller& caller);

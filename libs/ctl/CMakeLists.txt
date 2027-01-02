@@ -34,6 +34,8 @@ add_library(updraft_ctl STATIC
   src/fleet/OutputFollower.cpp
   src/fleet/OutputVerb.cpp
   src/fleet/ParcelFiles.cpp
+  src/fleet/AutomaticPush.h
+  src/fleet/AutomaticPush.cpp
   src/fleet/PushVerb.cpp
   src/fleet/RunsVerb.cpp
   src/fleet/StatusVerb.cpp

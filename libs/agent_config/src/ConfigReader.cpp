@@ -252,6 +252,16 @@ bool ConfigReader::external()
     m_c.accountsEnabled = Value::flag(m_o["accounts"]["enabled"], false);
     m_c.automationEnabled = Value::flag(m_o["automation"]["enabled"], false);
 
+    const base::Json& folder = m_o["automation"]["build_folder"];
+
+    m_c.buildFolder = folder.asString();
+
+    if (!folder.isNull() &&
+        (!folder.isString() || (!m_c.buildFolder.empty() && !base::Fs::isAbsolute(m_c.buildFolder))))
+    {
+        return fail("automation.build_folder must be an absolute path");
+    }
+
     std::string why;
     const auto system = SystemItems::parse(m_o["system"], &why);
 

@@ -169,7 +169,7 @@ public:
         form.begin(*request, fleet.file);
         form.setKind(2);
         REQUIRE((form.automation() && form.whyNot().contains("Tick")));
-        UPDRAFT_COMPARE(form.rights()->count(), 7);
+        UPDRAFT_COMPARE(form.rights()->count(), 8);
         form.toggle("command:check-now");
         REQUIRE(form.whyNot().contains("machines"));
         form.machines()->toggle("m2");

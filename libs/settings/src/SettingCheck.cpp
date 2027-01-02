@@ -135,6 +135,11 @@ std::string SettingCheck::path(const std::string& p)
     return absolute(p) ? "" : kPath;
 }
 
+std::string SettingCheck::pathOrNone(const std::string& p)
+{
+    return p.empty() ? "" : path(p);
+}
+
 // The parser reads paths as the system it runs on does, so a Windows path is shown to it in the other spelling.
 std::string SettingCheck::pattern(const std::string& p)
 {
@@ -274,6 +279,10 @@ std::string SettingCheck::text(const std::string& path, const std::string& one, 
         {
             "files.folders",
             &SettingCheck::path
+        },
+        {
+            "automation.build_folder",
+            &SettingCheck::pathOrNone
         },
         {
             "terminal.shell",

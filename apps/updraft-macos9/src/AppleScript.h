@@ -3,7 +3,7 @@
 // | Description: AppleScript, looked up when a script runs: without the extension Updraft still      |
 // |              opens, and says what is missing.                                                    |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2027-01-02                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include <cstdio>
@@ -28,6 +28,9 @@ extern "C"
 
     pascal long OSAScriptError(ComponentInstance, OSType, DescType, AEDesc*)
         M68K_INLINE(0x2F3C, 0x000C, 0x0005, 0x7000, 0xA82A);
+
+    pascal long OSADisplay(ComponentInstance, unsigned long, DescType, long, AEDesc*)
+        M68K_INLINE(0x2F3C, 0x0010, 0x0004, 0x7000, 0xA82A);
 
     pascal long OSASetActiveProc(ComponentInstance, UniversalProcPtr, long)
         M68K_INLINE(0x2F3C, 0x0008, 0x0009, 0x7000, 0xA82A);
@@ -83,6 +86,11 @@ public:
         return OSAScriptError(i, what, type, out);
     }
 
+    static long display(ComponentInstance i, ScriptId value, DescType type, long mode, AEDesc* out)
+    {
+        return OSADisplay(i, value, type, mode, out);
+    }
+
     static long setActive(ComponentInstance i, UniversalProcPtr active, long refCon)
     {
         return OSASetActiveProc(i, active, refCon);
@@ -96,6 +104,7 @@ public:
     pascal long (*compile)(ComponentInstance, const AEDesc* source, long mode, ScriptId* script) = nullptr;
     pascal long (*execute)(ComponentInstance, ScriptId script, ScriptId context, long mode, ScriptId* value) = nullptr;
     pascal long (*scriptError)(ComponentInstance, OSType what, DescType type, AEDesc* out) = nullptr;
+    pascal long (*display)(ComponentInstance, ScriptId value, DescType type, long mode, AEDesc* out) = nullptr;
     pascal long (*setActive)(ComponentInstance, UniversalProcPtr active, long refCon) = nullptr;
     pascal long (*getActive)(ComponentInstance, UniversalProcPtr* active, long* refCon) = nullptr;
 #endif

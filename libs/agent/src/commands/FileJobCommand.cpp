@@ -34,7 +34,7 @@ CommandResult FileJobCommand::run(const CommandOrder& order)
 
     if (why.empty())
     {
-        why = m_jobs->add(order.command, order.by.describe());
+        why = m_jobs->add(order.command, order.by.describe(), m_trust.trust());
     }
 
     return CommandResult::unless(why, m_jobs && m_jobs->waits(order.command.id) ? "queued" : "started");

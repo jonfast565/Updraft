@@ -109,6 +109,15 @@ int ResultsCommand::afterPush(const CommandLine& p, const std::string& command,
     return ResultsCommandRunner(p, { { command }, std::nullopt, true }, kGroupOutput, std::move(reader)).run(-1);
 }
 
+int ResultsCommand::beside(const CommandLine& p, const std::string& command,
+                           std::shared_ptr<sealed_script::PageReader> reader)
+{
+    ResultsCommandRunner runner(p, { { command }, std::nullopt, true }, kGroupOutput, std::move(reader));
+
+    runner.sayBeside();
+    return runner.run(-1);
+}
+
 int ResultsCommand::usage(const std::string& why)
 {
     std::cerr << "error: " << why << "\n" << kUsageText;

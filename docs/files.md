@@ -107,6 +107,7 @@ Files that no command named are removed after 24 hours, all others after 7 days.
 | | |
 |---|---|
 | `files-off`, `files-change-off` | its owner hasn't allowed it |
+| `build-folder-off`, `build-folder` | [no person approved it](central-control.md#automation): its owner has named no folder for that, or it is something else than sending into it and getting out of it |
 | `cosign` | this needs a second person |
 | `own`, `not-listed`, `system-folder`, `volume` | [never touched](#what-is-never-touched), or not in `folders` |
 | `no-place` | this system has no such `{place}` |

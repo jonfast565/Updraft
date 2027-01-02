@@ -136,6 +136,40 @@ public:
     }
 
     // What waits for its files goes on after a restart; another is taken out by its number.
+    // Nobody approved it, so only the folder that the machine's owner named is open to it.
+    void automationHasOneFolder()
+    {
+        const test::TempDir place;
+        FileJobRig rig(place);
+        const std::string builds = rig.folder + "/builds";
+
+        REQUIRE(Fs::makeDirs(builds));
+        REQUIRE(Fs::writeFileAtomic(rig.folder + "/private.txt", "mine"));
+        rig.byAutomation();
+
+        auto engine = started(rig);
+
+        const auto ends = [&](const fleet::FileJob& job)
+        {
+            const std::string id = rig.order(job);
+
+            REQUIRE(rig.over(*engine, id));
+            return rig.outcome(id);
+        };
+
+        UPDRAFT_COMPARE(ends(rig.sending({ { "a.txt", "1" } }, builds)), std::string("refused/build-folder-off"));
+        engine.reset();
+        rig.cfg.buildFolder = builds;
+        engine = started(rig);
+        UPDRAFT_COMPARE(ends(rig.sending({ { "a.txt", "1" } }, builds)), std::string("applied/"));
+        UPDRAFT_COMPARE(rig.text("builds/a.txt"), std::string("1"));
+        UPDRAFT_COMPARE(ends(rig.sending({ { "b.txt", "1" } }, rig.folder)), std::string("failed/not-listed"));
+        UPDRAFT_COMPARE(ends(rig.doing(Kind::Get, { rig.folder + "/private.txt" })), std::string("failed/not-listed"));
+        UPDRAFT_COMPARE(ends(rig.doing(Kind::Delete, { builds + "/a.txt" })), std::string("refused/build-folder"));
+        UPDRAFT_COMPARE(rig.text("builds/a.txt"), std::string("1"));
+        UPDRAFT_COMPARE(rig.text("b.txt"), std::string("(none)"));
+    }
+
     void aJobOutlivesARestart()
     {
         const test::TempDir place;
@@ -353,6 +387,7 @@ UPDRAFT_CASE(TstFileJobs, filesArrive)
 UPDRAFT_CASE(TstFileJobs, filesComeBack)
 UPDRAFT_CASE(TstFileJobs, whatNeedsNoFilesIsDoneHere)
 UPDRAFT_CASE(TstFileJobs, theOwnerDecides)
+UPDRAFT_CASE(TstFileJobs, automationHasOneFolder)
 UPDRAFT_CASE(TstFileJobs, aJobOutlivesARestart)
 UPDRAFT_CASE(TstFileJobs, aServerThatChangesFilesGetsNowhere)
 UPDRAFT_CASE(TstFileJobs, updraftctlSendsAndGets)

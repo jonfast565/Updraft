@@ -2,7 +2,7 @@
 // | File:        ApprovalBench.h                                                                     |
 // | Description: A server that hands out a folder, and the fleet whose root is somewhere else.       |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-02                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 // A fleet server that signs, the folder it hands out, and the fleet whose root is somewhere else, for the suites.
@@ -45,6 +45,7 @@ struct ApprovalBench
         "http://127.0.0.1:1"
     }; // never the real GitHub
     std::size_t maxRequest = 0; // 0 = as it is
+    std::string shelf;          // where it keeps files that are on their way; "" = its own place
     std::unique_ptr<AccountsServer> s;
 
     ApprovalBench()
@@ -100,6 +101,12 @@ struct ApprovalBench
         if (maxRequest)
         {
             s->options().http.maxRequest = maxRequest;
+        }
+
+        if (!shelf.empty())
+        {
+            s->options().files.folder = shelf;
+            s->options().files.keepFree = 0;
         }
 
         s->start();

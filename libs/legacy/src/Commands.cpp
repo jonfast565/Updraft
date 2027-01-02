@@ -452,6 +452,12 @@ Commands::Outcome Commands::script(const Waiting& waiting, Json* result)
     const bool cut =
         std::size_t(count) > std::size_t(std::min(m_config.scripts.maxOutputKib, SealedOutput::kMaxKib)) * 1024;
 
+    if (!ran.said.empty())
+    {
+        text += Charset::toUtf8(ran.said, m_host.charset()) + "\n";
+        count += std::int64_t(ran.said.size());
+    }
+
     if (!ran.error.empty())
     {
         text += Charset::toUtf8(ran.error, m_host.charset()) + "\n";

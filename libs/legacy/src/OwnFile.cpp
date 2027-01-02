@@ -242,6 +242,13 @@ Json OwnFile::inForce(const Config& c, const std::string& path)
             }
         },
         {
+            "automation.build_folder",
+            [](const Config& x)
+            {
+                return Json(x.buildFolder);
+            }
+        },
+        {
             "external_installers.enabled",
             [](const Config& x)
             {

@@ -15,7 +15,7 @@ using base::Time;
 using files::FileBook;
 using State = FileBook::State;
 
-files::Operation FileJobBook::operation(const Command& c, const std::string& by)
+files::Operation FileJobBook::operation(const Command& c, const std::string& by, const std::string& within)
 {
     files::Operation op = c.fileJob.op;
 
@@ -23,6 +23,7 @@ files::Operation FileJobBook::operation(const Command& c, const std::string& by)
     op.by = by;
     op.account = c.account;
     op.bytes = c.fileJob.size;
+    op.within = within;
 
     return op;
 }

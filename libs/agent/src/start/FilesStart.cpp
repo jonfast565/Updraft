@@ -47,11 +47,13 @@ void FilesStart::start(const PartContext& c, RunningParts& parts, TrustKeeper& t
     };
 
     parts.files = std::make_unique<MachineFiles>(
-        c.scheduler, MachineFiles::Options
+        c.scheduler,
+        MachineFiles::Options
         {
             c.config.files,
             c.config.stateDir + "/files.json",
-            own(c.config)
+            own(c.config),
+            c.config.buildFolder
         },
         std::move(host));
 

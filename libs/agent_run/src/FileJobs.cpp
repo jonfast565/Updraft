@@ -4,6 +4,7 @@
 #include "updraft/files/MutexLatch.h"
 #include "updraft/files/Parcel.h"
 #include "updraft/files/ParcelIn.h"
+#include "updraft/fleet/BuildFolder.h"
 #include "updraft/model/SealedLetter.h"
 
 #include <algorithm>
@@ -36,12 +37,19 @@ void FileJobs::begin()
     look();
 }
 
-std::string FileJobs::add(const fleet::Command& c, const std::string& by)
+std::string FileJobs::add(const fleet::Command& c, const std::string& by, const Trust& trust)
 {
+    std::string within;
+
+    if (std::string why = fleet::BuildFolder::refusal(trust, c, m_files.buildFolder(), &within); !why.empty())
+    {
+        return why;
+    }
+
     {
         const std::lock_guard lock(m_lock); // until it is known here, nobody gets a courier for it
 
-        const std::uint64_t number = m_files.desk().add(fleet::FileJobBook::operation(c, by));
+        const std::uint64_t number = m_files.desk().add(fleet::FileJobBook::operation(c, by, within));
 
         if (number == 0)
         {

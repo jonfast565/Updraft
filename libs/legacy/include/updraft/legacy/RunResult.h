@@ -2,7 +2,7 @@
 // | File:        RunResult.h                                                                         |
 // | Description: How a program run on an old system ended, where unknown is never a success.         |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2027-01-02                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/legacy/Export.h"
@@ -25,7 +25,8 @@ struct UPDRAFT_LEGACY_EXPORT RunResult
     };
     End end = End::NotStarted;
     int exitCode = -1;
-    std::string error; // why it did not start
+    std::string error;     // why it did not start
+    std::string said = {}; // what it came to, where a script gives that back and prints nothing (AppleScript)
 };
 
 } // namespace updraft::legacy

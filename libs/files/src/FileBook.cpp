@@ -388,6 +388,7 @@ Json FileBook::rowJson(const Row& row)
         .set("by", row.op.by)
         .set("account", row.op.account)
         .set("command", row.op.command)
+        .set("within", row.op.within)
         .set("asked", Time::toIso(row.op.asked))
         .set("state", name(row.state))
         .set("code", row.code)
@@ -428,6 +429,7 @@ std::optional<FileBook::Row> FileBook::readRow(const Json& json)
     row.op.by = json["by"].asString();
     row.op.account = json["account"].asString();
     row.op.command = json["command"].asString();
+    row.op.within = json["within"].asString();
     row.op.asked = *asked;
     row.state = *state == State::Running ? State::Waiting : *state;
     row.code = json["code"].asString();

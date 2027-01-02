@@ -101,7 +101,7 @@ std::string SendTask::check()
 
 Task::Turn SendTask::hear()
 {
-    std::string why = m_around.reach.refusal(m_op.to, Reach::Use::Write);
+    std::string why = m_around.reach.refusal(m_op.to, Reach::Use::Enter);
 
     if (!why.empty())
     {

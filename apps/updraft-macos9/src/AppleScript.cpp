@@ -16,8 +16,8 @@ AppleScript::AppleScript()
 #else
     const SharedLibrary library("AppleScriptLib");
     const bool found = library.find("OSACompile", compile) && library.find("OSAExecute", execute) &&
-                       library.find("OSAScriptError", scriptError) && library.find("OSASetActiveProc", setActive) &&
-                       library.find("OSAGetActiveProc", getActive);
+                       library.find("OSAScriptError", scriptError) && library.find("OSADisplay", display) &&
+                       library.find("OSASetActiveProc", setActive) && library.find("OSAGetActiveProc", getActive);
 #endif
 
     if (found)

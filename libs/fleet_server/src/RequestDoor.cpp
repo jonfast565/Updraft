@@ -1,6 +1,7 @@
 #include "RequestDoor.h"
 
 #include "Replies.h"
+#include "updraft/base/Text.h"
 #include "updraft/base/Time.h"
 #include "updraft/fleet/AuditQuery.h"
 
@@ -96,8 +97,30 @@ void RequestDoor::takeFrom(const ResponderPtr& s, const Request& r, const Caller
     m_around.live->recheck();
 }
 
+// A key that runs commands reads what came of automation's own (KeyScopes::goesWithRun). What people approved takes the
+// scope for private things, as for every key.
+bool RequestDoor::ofOthers(const Request& r, const Caller& caller) const
+{
+    if (caller.kind != Caller::Kind::Program || caller.readsScripts() || r.method != "GET")
+    {
+        return false;
+    }
+
+    const auto parts = updraft::base::Text::split(r.path, '/'); // "", "admin", "files", command, ...
+    const bool files = parts.size() > 3 && parts[2] == "files";
+    const bool envelope = parts.size() == 5 && parts[2] == "commands" && parts[4] == "envelope";
+
+    return (files || envelope) && !m_around.stores.commands->automatic(parts[3]);
+}
+
 void RequestDoor::handleAdmitted(const ResponderPtr& s, const Request& r, const Caller& caller)
 {
+    if (ofOthers(r, caller))
+    {
+        return s->sendJson(403,
+                           Replies::message(false, "A person approved that: this access key was not made for it."));
+    }
+
     if (r.path == "/admin/live")
     {
         return m_around.live->serveConsole(s, r, caller.account.id, caller.session.id);

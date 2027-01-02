@@ -172,9 +172,9 @@ const std::vector<Rights::Entry>& Rights::table()
             A::FileJob,
             true,
             false,
-            false,
+            true,
             false
-        },
+        }, // without a person only in the folder each machine's owner named (BuildFolder)
     };
 
     return kTable;

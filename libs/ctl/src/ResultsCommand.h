@@ -2,7 +2,7 @@
 // | File:        ResultsCommand.h                                                                    |
 // | Description: updraftctl fleet results COMMAND...                                                 |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2027-01-02                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/CommandLine.h"
@@ -22,6 +22,9 @@ public:
     // `fleet push --wait`: the same, for the command just sent.
     static int afterPush(const updraft::base::CommandLine& p, const std::string& command,
                          std::shared_ptr<updraft::sealed_script::PageReader> reader);
+    // The same where --out is for the files that come: how it went is said beside (stderr).
+    static int beside(const updraft::base::CommandLine& p, const std::string& command,
+                      std::shared_ptr<updraft::sealed_script::PageReader> reader);
     static void addOptions(updraft::base::CommandLine* p,
                            const std::string& prefix); // --wait, --timeout, --format ... (push: a prefix for the help)
     static std::string badOptions(const updraft::base::CommandLine& p); // "" when they make sense

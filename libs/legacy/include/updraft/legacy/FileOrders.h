@@ -3,7 +3,7 @@
 // | Description: File operations that signed commands ask for, and what the fleet hears of all of    |
 // |              them.                                                                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2027-01-01                                                                          |
+// | Modified:    2027-01-02                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/files/Courier.h"
@@ -58,6 +58,7 @@ public:
 
     FileWork& files() { return *m_work; }
 
+    std::string buildFolder() const;
     std::string changeRefusal(bool needsTwo) const; // why nothing may be changed here by this command
 
     std::shared_ptr<Incoming> incoming(const files::Operation& operation) override;

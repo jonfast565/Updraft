@@ -46,6 +46,14 @@ Reach::Reach(const Disk& disk, std::vector<std::string> folders, std::vector<std
       m_neverIds(idsOf(disk, m_never))
 {}
 
+// Made when the operation begins: the folder may have been taken away and made again since the last one.
+std::shared_ptr<const Reach> Reach::of(const Operation& op, const Disk& disk, const std::vector<std::string>& never,
+                                       std::shared_ptr<const Reach> all)
+{
+    return op.within.empty() ? std::move(all)
+                             : std::make_shared<const Reach>(disk, std::vector<std::string>{ op.within }, never);
+}
+
 bool Reach::isOwn(const Entry& e) const
 {
     return has(m_neverIds, e.id);
@@ -65,6 +73,40 @@ bool Reach::listed(const std::string& path, const Ids& way) const
 
     // by what it is, where the system can tell, so that no other name for it counts
     return m_folderIds.empty() ? std::ranges::any_of(m_folders, inIt) : std::ranges::any_of(way, known);
+}
+
+// Whether a link stands between a listed folder and this. Where it leads may be outside of the folder, and not every
+// system's disk refuses to go through one.
+bool Reach::leadsOut(const std::string& path, bool enters) const
+{
+    const auto same = [](const std::string& folder, const std::string& at)
+    {
+        return Names::holds(folder, at) && Names::holds(at, folder);
+    };
+
+    for (std::string at = path; !at.empty(); at = Names::folderOf(at))
+    {
+        Entry e;
+        const bool there = m_disk.look(at, &e).empty();
+
+        const auto matches = [&](const std::string& folder)
+        {
+            return same(folder, at);
+        };
+
+        const bool listedOne = std::ranges::any_of(m_folders, matches);
+        if (listedOne || (there && has(m_folderIds, e.id)))
+        {
+            return false;
+        }
+
+        if (there && e.kind == Entry::Kind::Link && (enters || at != path))
+        {
+            return true;
+        }
+    }
+
+    return false;
 }
 
 bool Reach::own(const std::string& path, const Ids& way) const
@@ -140,6 +182,11 @@ std::string Reach::refusal(const std::string& path, Use use) const
     if (!m_folders.empty() && !listed(path, way))
     {
         return "not-listed";
+    }
+
+    if (!m_folders.empty() && leadsOut(path, use == Use::Enter))
+    {
+        return "link";
     }
 
     if (use != Use::Uproot)

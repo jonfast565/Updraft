@@ -413,12 +413,17 @@ const std::vector<SettingsSchema::Entry>& SettingsSchema::entries()
             "accounts.enabled",
             P,
             T::Flag
-        },   // it makes administrators, and locks people out
+        },        // it makes administrators, and locks people out
         {
             "automation.enabled",
             P,
             T::Flag
-        }, // commands run there that no person signed
+        },      // commands run there that no person signed
+        {
+            "automation.build_folder",
+            P,
+            T::Text
+        }, // and put files there
         {
             "self_update.enabled",
             everyday,

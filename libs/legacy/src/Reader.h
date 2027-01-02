@@ -2,7 +2,7 @@
 // | File:        Reader.h                                                                            |
 // | Description: One section per method; each returns false with the reason in `m_error`.            |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2027-01-01                                                                          |
+// | Modified:    2027-01-02                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
@@ -105,9 +105,12 @@ private:
     {
         const base::Json& json = m_o["automation"];
 
-        return json.isNull() || (known(json, "automation", { "enabled" }) &&
-                                 flag(json["enabled"], "automation.enabled", &m_c.automation));
+        return json.isNull() ||
+               (known(json, "automation", { "enabled", "build_folder" }) &&
+                flag(json["enabled"], "automation.enabled", &m_c.automation) && buildFolder(json["build_folder"]));
     }
+
+    bool buildFolder(const base::Json& json);
 
     bool system();
 

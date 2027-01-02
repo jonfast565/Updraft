@@ -4,7 +4,7 @@
 // |              queue, brings its files from the fleet server's shelf or takes them there, and says |
 // |              what became of it.                                                                  |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2027-01-01                                                                          |
+// | Modified:    2027-01-02                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent_run/Export.h"
@@ -17,6 +17,7 @@
 #include "updraft/fleet/MachineLetter.h"
 #include "updraft/io/Scheduler.h"
 #include "updraft/io/Timer.h"
+#include "updraft/model/Trust.h"
 
 #include <chrono>
 #include <cstdint>
@@ -56,9 +57,10 @@ public:
 
     void begin(); // goes on with what was there before
 
-    std::string add(const fleet::Command& c, const std::string& by); // a refusal code, "" = it is in the queue
-    bool waits(const std::string& command) const;                    // for others, or its turn
-    void look();                                                     // at the queue: what is over is told
+    std::string add(const fleet::Command& c, const std::string& by,
+                    const Trust& trust);          // a refusal code, "" = it is in the queue
+    bool waits(const std::string& command) const; // for others, or its turn
+    void look();                                  // at the queue: what is over is told
 
     std::shared_ptr<Incoming> incoming(const files::Operation& operation) override;
     std::shared_ptr<Outgoing> outgoing(const files::Operation& operation) override;

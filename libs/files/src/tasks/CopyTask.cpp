@@ -108,7 +108,7 @@ Task::Turn CopyTask::count()
         }
     }
 
-    if (const std::string why = m_around.reach.refusal(m_op.to, Reach::Use::Write); !why.empty())
+    if (const std::string why = m_around.reach.refusal(m_op.to, Reach::Use::Enter); !why.empty())
     {
         return end(why, m_op.to);
     }

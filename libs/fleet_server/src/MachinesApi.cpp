@@ -34,6 +34,11 @@ bool MachinesApi::enrollment(const ResponderPtr& s, const Request& r, const Call
     {
         answer = m_around.enrollments.list(now);
 
+        if (!caller.readsScripts())
+        {
+            answer->body.erase("codes"); // a key for running commands needs the machines' keys alone
+        }
+
         if (m_around.oldPort())
         {
             const auto me = m_around.approver.present();

@@ -4,6 +4,7 @@
 #include "updraft/files/Parcel.h"
 #include "updraft/files/ParcelIn.h"
 #include "updraft/files/ParcelOut.h"
+#include "updraft/fleet/BuildFolder.h"
 #include "updraft/fleet/QueueRecord.h"
 #include "updraft/fleet/Rights.h"
 #include "updraft/legacy/PostShelf.h"
@@ -40,11 +41,24 @@ FileOrders::FileOrders(Around around, DiskCalls& calls, const std::string& folde
 // Who asked for it may have lost the right since.
 bool FileOrders::allowed(const files::Operation& op) const
 {
+    if (!op.within.empty() && op.within != buildFolder())
+    {
+        return false;
+    }
+
     const auto& file = m_around.trust.file();
     const Account* account = file ? file->find(op.account) : nullptr;
 
     return account && fleet::Rights::may(*account, op.command.empty() ? fleet::CommandAction::Files
                                                                       : fleet::CommandAction::FileJob);
+}
+
+// As the fleet writes it.
+std::string FileOrders::buildFolder() const
+{
+    const std::string& folder = m_around.config.buildFolder;
+
+    return folder.empty() ? folder : m_work->disk().names().path(folder);
 }
 
 std::string FileOrders::changeRefusal(bool needsTwo) const
@@ -67,7 +81,14 @@ Outcome FileOrders::job(const fleet::Command& c, const fleet::ApprovedBy& by)
         return { "refused", why };
     }
 
-    const std::uint64_t number = m_work->add(fleet::FileJobBook::operation(c, by.describe()));
+    std::string within;
+
+    if (const std::string why = fleet::BuildFolder::refusal(m_around.trust, c, buildFolder(), &within); !why.empty())
+    {
+        return { "refused", why };
+    }
+
+    const std::uint64_t number = m_work->add(fleet::FileJobBook::operation(c, by.describe(), within));
 
     if (number == 0)
     {

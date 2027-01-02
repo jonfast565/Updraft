@@ -23,7 +23,7 @@ const std::vector<std::vector<std::string_view>> kServices
 constexpr std::string_view kAutomatic[] =
 {
     "command:check-now", "command:install", "command:rollback", "command:restart", "command:run-script",
-    "command:packages", "command:job"
+    "command:packages", "command:job", "command:file-job"
 };
 
 constexpr std::string_view kPeopleOnly[] =

@@ -31,7 +31,7 @@ int ParcelFiles::save(const Json& parcels) const
     const std::string out = m_p.value("out");
     const auto wanted = m_p.values("machine");
     std::string why;
-    const auto keys = updraft::keys::ApprovalKey::opening(m_p.value("key"), &why);
+    const auto keys = m_keys.empty() ? updraft::keys::ApprovalKey::opening(m_p.value("key"), &why) : m_keys;
 
     if (keys.empty() || out.empty())
     {
@@ -83,7 +83,7 @@ std::string ParcelFiles::one(const Json& parcel, const std::string& name, const 
     const std::string& machine = parcel["machine"].asString();
     const std::string letter =
         updraft::base::Crypto::fromBase64Up(parcel["letter"].asString(), kMaxLetter).value_or("");
-    const std::string about = MachineLetter::aboutParcel(m_p.value("command"), machine);
+    const std::string about = MachineLetter::aboutParcel(m_command, machine);
 
     std::string why = "nobody has vouched for this machine, so it can't be told whether these are its files";
 
@@ -112,7 +112,7 @@ std::string ParcelFiles::one(const Json& parcel, const std::string& name, const 
 
             std::cout << folder << "\n";
             return FilePost({ m_p.value("server"), FleetApi::tokenFor(m_p.value("server")) })
-                .take({ m_p.value("command"), machine, *opened, std::uint64_t(parcel["size"].asInt()) }, folder);
+                .take({ m_command, machine, *opened, std::uint64_t(parcel["size"].asInt()) }, folder);
         }
     }
 

@@ -18,6 +18,14 @@ std::string CodeWords::of(const std::string& code)
             "The machine's owner allows looking and getting only (files.change in its agent's settings)."
         },
         {
+            "build-folder-off",
+            "The machine's owner has named no folder for files that no person approved (automation.build_folder in its agent's settings)."
+        },
+        {
+            "build-folder",
+            "Without a person files can only be sent into the machine's build folder and got out of it."
+        },
+        {
             "cosign",
             "The machine's owner wants two people to approve some commands, so one person may only look and get."
         },

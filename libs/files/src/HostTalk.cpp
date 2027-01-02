@@ -396,7 +396,7 @@ std::string HostTalk::refused(const Operation& op) const
 
     const bool goes = op.kind != Operation::Kind::Rename && !op.to.empty();
 
-    return goes ? m_reach.refusal(op.to, Reach::Use::Write) : "";
+    return goes ? m_reach.refusal(op.to, Reach::Use::Enter) : "";
 }
 
 void HostTalk::begin(const M::Add& q)

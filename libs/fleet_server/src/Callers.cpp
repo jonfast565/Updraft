@@ -2,7 +2,10 @@
 
 #include "Asked.h"
 #include "Replies.h"
+#include "updraft/accounts/AccessKey.h"
 #include "updraft/accounts/ClientGrantStore.h"
+#include "updraft/accounts/EndpointTable.h"
+#include "updraft/accounts/KeyScopes.h"
 #include "updraft/accounts/Roles.h"
 
 using namespace updraft::accounts;
@@ -162,7 +165,16 @@ std::string Callers::owedBy(const Account& a) const
 
 Caller Callers::whoIs(const Request& r) const
 {
-    return safeChannel(r) ? personFor(Asked::bearer(r)) : Caller{};
+    if (!Asked::bearer(r).starts_with(AccessKey::kPrefix))
+    {
+        return safeChannel(r) ? personFor(Asked::bearer(r)) : Caller{};
+    }
+
+    const auto at = EndpointTable::find(r.method, r.path);
+    const bool build = at.endpoint && KeyScopes::forBuildSteps(*at.endpoint);
+    Caller caller = build ? program(r) : Caller{};
+
+    return caller.key.may(KeyScope::Run) ? caller : Caller{};
 }
 
 // Accounts that sign in through the company have no keys: one would go on after the company let somebody go. They can

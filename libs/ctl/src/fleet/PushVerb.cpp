@@ -1,5 +1,6 @@
 #include "PushVerb.h"
 
+#include "fleet/AutomaticPush.h"
 #include "fleet/OutputFollower.h"
 #include "NamedMachines.h"
 #include "push/GuardedPush.h"
@@ -57,6 +58,11 @@ int PushVerb::run() const
     if (!content->read())
     {
         return kUsage;
+    }
+
+    if (m_p.isSet("automatic"))
+    {
+        return content->confirmed() ? AutomaticPush(m_p, m_admin).run(*content) : kUsage;
     }
 
     Way way;

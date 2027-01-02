@@ -291,6 +291,53 @@ BuiltCommand AutomationApprover::makeJob(const Json& wanted, int minutes, TimePo
     return CommandBuilder::buildJob({ *op, id }, { false, {}, there->machines }, now, 0, minutes);
 }
 
+// Its letter comes in clear, as scripts do: this server seals it for the machines. What a machine sends back is locked
+// for the key of whoever asked, which the server never has.
+BuiltCommand AutomationApprover::makeFiles(const Json& wanted, int minutes, TimePoint now)
+{
+    for (const auto& [name, value] : wanted.object())
+    {
+        if (name != "action" && name != "machines" && name != "file_job")
+        {
+            return no("a file-job has no '" + name.substr(0, 60) + "'");
+        }
+    }
+
+    const Json& asked = wanted["file_job"];
+    updraft::fleet::FileJob job;
+    std::vector<std::string> machines;
+    std::string why;
+
+    job.parcel = asked["parcel"].asString();
+    job.size = std::uint64_t(std::max<std::int64_t>(0, asked["size"].asInt()));
+    job.back = asked["back"].asBool();
+
+    if (!job.readLetter(asked["letter"].asString(), &why))
+    {
+        return no("file_job: " + why);
+    }
+
+    if (!job.op.travels())
+    {
+        return no(
+            std::string("Automation sends files into a machine's build folder and gets them out of it, and nothing "
+                        "else.") +
+            kDraft);
+    }
+
+    if (job.back && job.readers.empty())
+    {
+        return no("file_job: it names no key that the files come back for");
+    }
+
+    for (const Json& machine : wanted["machines"].array())
+    {
+        machines.push_back(machine.asString());
+    }
+
+    return CommandBuilder::buildFileJob(job, { false, {}, machines }, now, 0, minutes);
+}
+
 BuiltCommand AutomationApprover::make(const Json& wanted, int minutes, TimePoint now) const
 {
     std::string why;
@@ -298,6 +345,15 @@ BuiltCommand AutomationApprover::make(const Json& wanted, int minutes, TimePoint
     if (wanted["action"].asString() == "job")
     {
         return makeJob(wanted, minutes, now);
+    }
+
+    if (wanted["action"].asString() == "file-job")
+    {
+        BuiltCommand built = makeFiles(wanted, minutes, now);
+
+        why = built.command ? refusal(*built.command, now) : std::string();
+
+        return why.empty() ? std::move(built) : no(why);
     }
 
     const auto draft = CommandDraft::read(wanted, CommandDraft::kNobody, minutes, now, &why);
@@ -412,13 +468,15 @@ BuiltCommand AutomationApprover::sealed(Command command, const std::string& key,
         return no(why);
     }
 
-    if (command.action != CommandAction::RunScript)
+    const CommandAction action = command.action;
+
+    if (action != CommandAction::RunScript && action != CommandAction::FileJob)
     {
         return { std::move(command), {} };
     }
 
     // For the machines, and for everybody who may approve scripts themselves: somebody has to be able to read what ran.
-    return ScriptSealer::seal(std::move(command), machines, ScriptSealer::approvers(m_trust.now(), now), key);
+    return ScriptSealer::seal(std::move(command), machines, ScriptSealer::approvers(m_trust.now(), now, action), key);
 }
 
 AutomationApprover::Answer AutomationApprover::send(const Command& command, const std::string& key,

@@ -2,7 +2,7 @@
 // | File:        Caller.h                                                                            |
 // | Description: Who is making a request.                                                            |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2027-01-02                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/accounts/AccessKey.h"
@@ -22,7 +22,7 @@ struct Caller
         Person,
         Lapsed,
         Program
-    }; // Lapsed: a company sign-in the provider must confirm again. Program: with a person's access key or connected by them, at /mcp only
+    }; // Lapsed: a company sign-in the provider must confirm again. Program: with a person's access key or connected by them: at /mcp, and a key for running commands where a build needs it (KeyScopes::forBuildSteps)
     Kind kind = Kind::Nobody;
     updraft::accounts::Account account; // Person, Lapsed and Program: whose key it is
     updraft::accounts::Session session;

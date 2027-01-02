@@ -2,6 +2,7 @@
 
 #include "updraft/base/Json.h"
 #include "updraft/files/Parcel.h"
+#include "updraft/fleet_client/ServerText.h"
 #include "updraft/io/HttpCall.h"
 #include "updraft/io/HttpRequest.h"
 
@@ -86,6 +87,12 @@ void PersonShelf::send(const std::string& method, const std::string& path, std::
     handlers.onDone = [this, reply, wantsBytes, done = std::move(done)](const base::Error* e)
     {
         m_full = m_full || reply->first == kFull;
+
+        if (reply->first >= 400)
+        {
+            m_said = fleet_client::ServerText::line(Json::parse(reply->second).value_or(Json())["message"].asString());
+        }
+
         done(e ? Answer{} : read(reply->first, std::move(reply->second), wantsBytes));
     };
 

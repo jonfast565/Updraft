@@ -119,6 +119,7 @@ std::vector<std::string> SealedCommand::machineKeys(const base::CommandLine& p, 
 
     if (!all)
     {
+        std::cerr << "error: the machines' keys can't be read: " << why << "\n";
         return {};
     }
 

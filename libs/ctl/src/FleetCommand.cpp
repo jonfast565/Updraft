@@ -99,6 +99,8 @@ const char* const kUsageText =
     "       updraftctl fleet push ... --snapshot-first NAME --snapshot-vm VM ... [--vm-host ID]   (a snapshot before any push that changes something)\n"
     "       updraftctl fleet push ... --action job --op stop|pause|resume --job COMMAND_ID   (the work an earlier command started)\n"
     "       updraftctl fleet push ... --two-people                             (leave it waiting for a second person's approval)\n"
+    "       updraftctl fleet push --automatic --reason TEXT --machine ID ... --action ... [--wait] [--valid-for MIN]   (without a person, for a build: with an\n"
+    "                                access key in UPDRAFT_FLEET_SESSION; file-job --send and --get alone, and --get needs --out FOLDER)\n"
     "       updraftctl fleet trust [ROOT.pem] [--server URL]                  (the root certificate this computer goes by, and who may do what)\n"
     "       updraftctl fleet pending --server URL [--json]\n"
     "       updraftctl fleet approve ID --server URL --key FILE [--yes]   (shows all of it, then approves the same bytes)\n"
@@ -173,6 +175,13 @@ CommandLine FleetCommand::options()
                 "push: Ed25519 secret key file (or UPDRAFT_APPROVAL_KEY, or the saved one: updraftctl key); output: a key that approved the script",
                 ""
             })
+        .add(
+            {
+                "automatic", "",
+                "push: no person approves it, the fleet server's automation does, for an access key that may run commands",
+                ""
+            })
+        .add({ "reason", "text", "push --automatic: what it is for, for the server's record", "" })
         .add({ "valid-for", "minutes", "push: minutes the command stays valid (default 1440; 15 for a macro)", "" })
         .add({ "override-window", "", "push install: ignore the maintenance window", "" })
         .add(

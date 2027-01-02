@@ -11,7 +11,7 @@ using namespace updraft;
 
 int ResultsCommandRunner::run(int ring)
 {
-    const bool wait = m_p.isSet("wait");
+    const bool wait = (m_beside || m_p.isSet("wait"));
 
     if (wait && m_p.isSet("timeout"))
     {
@@ -117,11 +117,11 @@ int ResultsCommandRunner::write(int ring) const
         return kFail;
     }
 
-    if (!m_p.isSet("out"))
+    if (m_beside || !m_p.isSet("out"))
     {
-        const auto printText = [](std::string_view s)
+        const auto printText = [this](std::string_view s)
         {
-            return std::fwrite(s.data(), 1, s.size(), stdout) == s.size();
+            return std::fwrite(s.data(), 1, s.size(), m_beside ? stderr : stdout) == s.size();
         };
 
         results::ResultFile::write(report, *m_collector.texts(), options, printText);

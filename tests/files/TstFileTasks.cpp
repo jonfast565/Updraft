@@ -25,6 +25,8 @@ public:
     void onlyListedFolders();
     void whatTheSystemStandsOnStays();
     void linksAreShownAndNotFollowed();
+    void noLinkLeadsOutOfAListedFolder();
+    void anOperationStaysInItsFolder();
     void copiesAndMoves();
     void nothingIsReplacedUnasked();
     void deletesOnlyWhatItMay();
@@ -260,6 +262,59 @@ void TstFileTasks::linksAreShownAndNotFollowed()
     CHECK_FALSE(g.has("a"));
     CHECK(g.text("out/secret") == "2");
 #endif
+}
+
+void TstFileTasks::noLinkLeadsOutOfAListedFolder()
+{
+#ifdef _WIN32
+    UPDRAFT_SKIP("links need a right on Windows");
+#else
+    Ground g;
+
+    g.file("open/a", "1");
+    g.file("closed/b", "2");
+    REQUIRE(::symlink(g.at("closed").c_str(), g.at("open/way").c_str()) == 0);
+    REQUIRE(::symlink(g.at("open").c_str(), g.at("other").c_str()) == 0);
+    g.limit({ g.at("open") });
+
+    CHECK(g.reach->refusal(g.at("open/way"), Use::Look).empty()); // it is shown
+    CHECK(g.reach->refusal(g.at("open/way"), Use::Enter) == "link");
+    CHECK(g.reach->refusal(g.at("open/way/b"), Use::Look) == "link");
+    CHECK(g.reach->refusal(g.at("open/way/new"), Use::Write) == "link");
+    CHECK(g.reach->refusal(g.at("open"), Use::Enter).empty());
+    CHECK(g.reach->refusal(g.at("open/new"), Use::Enter).empty());
+
+    // the listed one may itself be a link: its owner named it
+    g.limit({ g.at("other") });
+    CHECK(g.reach->refusal(g.at("other/a"), Use::Look).empty());
+    CHECK(g.reach->refusal(g.at("other"), Use::Enter).empty());
+
+    std::string why;
+
+    CHECK_FALSE(g.disk->open(g.at("other/way/b"), &why)); // the disk itself says it there
+    CHECK(why == "link");
+#endif
+}
+
+void TstFileTasks::anOperationStaysInItsFolder()
+{
+    Ground g;
+
+    g.file("open/a", "1");
+    g.file("closed/b", "2");
+
+    const std::shared_ptr<const Reach> all = std::make_shared<const Reach>(
+        *g.disk, std::vector<std::string>(), std::vector<std::string>{ g.at("open/own") });
+    Operation op;
+
+    CHECK(Reach::of(op, *g.disk, {}, all) == all);
+    op.within = g.at("open");
+
+    const auto one = Reach::of(op, *g.disk, { g.at("open/own") }, all);
+
+    CHECK(one->refusal(g.at("open/a"), Use::Look).empty());
+    CHECK(one->refusal(g.at("closed/b"), Use::Look) == "not-listed");
+    CHECK(one->refusal(g.at("open/own"), Use::Write) == "own"); // never, whatever folder was named
 }
 
 void TstFileTasks::copiesAndMoves()
@@ -596,6 +651,8 @@ UPDRAFT_CASE(TstFileTasks, ownFoldersAreNeverReached)
 UPDRAFT_CASE(TstFileTasks, onlyListedFolders)
 UPDRAFT_CASE(TstFileTasks, whatTheSystemStandsOnStays)
 UPDRAFT_CASE(TstFileTasks, linksAreShownAndNotFollowed)
+UPDRAFT_CASE(TstFileTasks, noLinkLeadsOutOfAListedFolder)
+UPDRAFT_CASE(TstFileTasks, anOperationStaysInItsFolder)
 UPDRAFT_CASE(TstFileTasks, copiesAndMoves)
 UPDRAFT_CASE(TstFileTasks, nothingIsReplacedUnasked)
 UPDRAFT_CASE(TstFileTasks, deletesOnlyWhatItMay)

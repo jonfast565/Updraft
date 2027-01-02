@@ -40,12 +40,15 @@ MachineFiles::MachineFiles(io::Scheduler& scheduler, Options options, Host host)
 
     queue.around = [this](const Operation& op)
     {
+        const auto reach = files::Reach::of(op, *m_disk, m_opt.never, m_reach);
         return files::Task::Around
         {
             *m_disk,
-            *m_reach,
+            *reach,
             courierFor(op),
-            std::uint64_t(m_opt.config.maxGib) * kGib
+            std::uint64_t(m_opt.config.maxGib) * kGib,
+            false,
+            reach
         };
     };
 
@@ -76,6 +79,12 @@ MachineFiles::MachineFiles(io::Scheduler& scheduler, Options options, Host host)
         take(changes, "switched off");
     }
 
+    const auto elsewhere = [this](const Operation& op)
+    {
+        return !op.within.empty() && op.within != m_opt.buildFolder;
+    };
+
+    take(elsewhere, "the build folder is another one now");
     trustChanged();
 }
 

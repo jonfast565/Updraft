@@ -2,6 +2,10 @@
 
 #include "updraft/accounts/KeyScope.h"
 
+#include <algorithm>
+#include <iterator>
+#include <string_view>
+
 namespace updraft::accounts
 {
 
@@ -64,6 +68,26 @@ std::optional<KeyScope> KeyScopes::of(const Endpoint& e)
     }
 
     return e.access == Access::Viewer ? KeyScope::Read : KeyScope::Private;
+}
+
+bool KeyScopes::goesWithRun(const Endpoint& e)
+{
+    static constexpr std::string_view kOwn[] =
+    {
+        "/admin/automation/runs/*/output", "/admin/commands/*/envelope", "/admin/enrollment"
+    };
+
+    return e.access == Access::Operator &&
+           (e.pattern.starts_with("/admin/files") ||
+            (e.method == "GET" && std::ranges::find(kOwn, e.pattern) != std::end(kOwn)));
+}
+
+bool KeyScopes::forBuildSteps(const Endpoint& e)
+{
+    static constexpr std::string_view kLooks[] = { "/admin/machines", "/admin/commands/*/machines", "/admin/trust" };
+
+    return e.access == Access::Automatic || goesWithRun(e) ||
+           (e.method == "GET" && std::ranges::find(kLooks, e.pattern) != std::end(kLooks));
 }
 
 } // namespace updraft::accounts

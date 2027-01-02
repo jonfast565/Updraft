@@ -2,7 +2,7 @@
 // | File:        ResultsCommandRunner.h                                                              |
 // | Description: One run: rounds until everything is in (with --wait), then the report.              |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-02                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "AdminLoop.h"
@@ -45,6 +45,8 @@ public:
               })
     {}
 
+    void sayBeside() { m_beside = true; } // the report to stderr, and nothing into --out
+
     int run(int ring);
 
 private:
@@ -62,4 +64,5 @@ private:
     std::optional<Clock::time_point> m_deadline;
     std::string m_said;
     bool m_timedOut = false;
+    bool m_beside = false;
 };

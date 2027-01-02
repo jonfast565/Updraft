@@ -547,6 +547,13 @@ const std::map<std::string, Read>& table()
             }
         },
         {
+            "automation.build_folder",
+            [](const C& c) -> Json
+            {
+                return c.buildFolder;
+            }
+        },
+        {
             "self_update.enabled",
             [](const C& c) -> Json
             {

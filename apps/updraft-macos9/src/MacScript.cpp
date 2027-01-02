@@ -18,6 +18,25 @@ namespace
 
 using ScriptId = unsigned long;
 
+constexpr long kForHumans = 0x00000008; // kOSAModeDisplayForHumans: a text without its quotation marks
+
+}
+
+std::string MacScript::shown(AppleScript& as, unsigned long value)
+{
+    AEDesc desc = { typeNull, nullptr };
+
+    if (as.display(as.instance(), value, typeChar, kForHumans, &desc) != noErr || !desc.dataHandle)
+    {
+        return {};
+    }
+
+    const std::size_t n = std::min<std::size_t>(std::size_t(GetHandleSize(desc.dataHandle)), kMostShown);
+    std::string text(n, ' ');
+
+    BlockMoveData(*desc.dataHandle, text.data(), long(n));
+    AEDisposeDesc(&desc);
+    return base::Text::replaceAll(text, "\r", "\n");
 }
 
 legacy::RunResult MacScript::run(const std::string& text, int timeoutSeconds, const std::function<void()>& idle)
@@ -62,6 +81,11 @@ legacy::RunResult MacScript::run(const std::string& text, int timeoutSeconds, co
     if (ended != noErr && !limit.passed())
     {
         result.error = ScriptError::message(as); // all there is to say: nothing is printed here
+    }
+
+    if (ended == noErr && value != 0)
+    {
+        result.said = shown(as, value);
     }
 
     return result;

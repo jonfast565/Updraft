@@ -89,6 +89,7 @@ An install or rollback that somebody asks for never waits for the window, a paus
 | `restart.window` | the maintenance window | |
 | `accounts.enabled` **P** | off | lock [local accounts](local-accounts.md) and make administrators |
 | `automation.enabled` **P** | off | commands that [no person approved](central-control.md#automation) |
+| `automation.build_folder` **P** | none | the one folder such a command may send files into and get files from (`files.enabled`, and for sending `files.change`, have to be on); none: it moves no files |
 | `wake.send` | off | [wakes others](wake.md) on its network |
 
 ## Seeing and controlling it from the console

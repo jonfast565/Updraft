@@ -505,7 +505,7 @@ public:
                     "approves alone"));
         REQUIRE(!Rights::approvalProblem(fleet.trust(), CommandAction::RunScript, people.alex.fingerprint(), true)
                      .empty()); // there is no other person
-        UPDRAFT_COMPARE(Rights::possible(Account::Kind::Automation).size(), std::size_t(7));
+        UPDRAFT_COMPARE(Rights::possible(Account::Kind::Automation).size(), std::size_t(8));
     }
 
     void anEnvelopeHasOneForm()

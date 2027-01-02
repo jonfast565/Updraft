@@ -3,7 +3,7 @@
 // | Description: Commands that no person approves, for AI clients that an admin's access key lets do |
 // |              so (KeyScope::Run).                                                                 |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2027-01-02                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "CommandQueue.h"
@@ -102,6 +102,7 @@ private:
     std::string whyNot(TimePoint now) const; // it approves nothing at all now, "" = it does
     Built make(const Json& wanted, int minutes, TimePoint now) const;
     Built makeJob(const Json& wanted, int minutes, TimePoint now) const;
+    static Built makeFiles(const Json& wanted, int minutes, TimePoint now);
     std::string refusal(const Command& c, TimePoint now) const;
     using Readers = std::vector<updraft::sealed_script::ScriptSealer::Machine>;
     std::string doubt(const std::vector<std::string>& machines,

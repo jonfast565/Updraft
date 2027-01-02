@@ -21,6 +21,7 @@ int FilesVerb::run() const
     std::string why;
     const auto parcels = m_admin.call("GET", "/admin/files/" + m_p.value("command"), {}, &why);
 
-    return parcels && (*parcels)["parcels"].size() > 0 ? ParcelFiles(m_p, m_admin).save((*parcels)["parcels"])
-                                                       : BundleCommand::save(m_p, fetch);
+    return parcels && (*parcels)["parcels"].size() > 0
+               ? ParcelFiles(m_p, m_admin, m_p.value("command")).save((*parcels)["parcels"])
+               : BundleCommand::save(m_p, fetch);
 }

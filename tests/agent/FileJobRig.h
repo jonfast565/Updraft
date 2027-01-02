@@ -3,7 +3,7 @@
 // | Description: An agent whose owner allows file operations, a fleet server with a shelf, and the   |
 // |              person who sends and gets files.                                                    |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2027-01-01                                                                          |
+// | Modified:    2027-01-02                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "CommandRig.h"
@@ -19,6 +19,7 @@
 #include "updraft/base/Environment.h"
 #include "updraft/files/Parcel.h"
 #include "updraft/fleet/CommandBuilder.h"
+#include "updraft/fleet/CommandSigner.h"
 #include "updraft/fleet/MachineLetter.h"
 #include "updraft/sealed_script/ScriptSealer.h"
 
@@ -114,6 +115,17 @@ struct FileJobRig : CommandRig
         return job;
     }
 
+    const std::string& key() const { return botKey.empty() ? f.keys.secretKey : botKey; }
+
+    void byAutomation() // from here on
+    {
+        botKey = f.fleet.automation("bot", { "command:file-job" }, { me },
+                                    ::updraft::base::Time::now() - std::chrono::minutes(5));
+        ++f.fleet.file.serial;
+        f.publishTrust();
+        cfg.automationEnabled = true;
+    }
+
     std::string order(const fleet::FileJob& job) // its id
     {
         fleet::CommandTarget target;
@@ -123,13 +135,13 @@ struct FileJobRig : CommandRig
         auto built = fleet::CommandBuilder::buildFileJob(job, target, ::updraft::base::Time::now(), serial, 60);
 
         REQUIRE_MESSAGE(built.command, built.error);
-        built.command->account = f.publisher.id();
+        built.command->account = botKey.empty() ? f.publisher.id() : "bot";
         built.command->serial = ++serial; // as the other commands of the rig
         built = sealed_script::ScriptSealer::seal(
-            *built.command, { { me, ::updraft::test::TestMachines::keyOf(server, me) } }, {}, f.keys.secretKey);
+            *built.command, { { me, ::updraft::test::TestMachines::keyOf(server, me) } }, {}, key());
         REQUIRE_MESSAGE(built.command, built.error);
 
-        const auto answer = ask("POST", "/admin/commands", f.sign(*built.command));
+        const auto answer = ask("POST", "/admin/commands", fleet::CommandSigner::sign(*built.command, key()));
 
         REQUIRE_MESSAGE(answer.status == 200, answer.body);
         return built.command->id;
@@ -231,6 +243,7 @@ struct FileJobRig : CommandRig
         return ::updraft::base::Fs::readFile(folder + "/" + name, 1 << 26).value_or("(none)");
     }
 
+    std::string botKey; // "": the person approves
     std::string folder; // on the machine
     std::string shelf;
 };

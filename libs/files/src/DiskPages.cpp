@@ -155,7 +155,7 @@ std::string DiskPages::read(const std::string& path, bool fresh, Folder** out)
     {
         folder->all = m_reach.roots();
     }
-    else if (why = m_reach.refusal(path, Reach::Use::Look); why.empty())
+    else if (why = m_reach.refusal(path, Reach::Use::Enter); why.empty())
     {
         std::size_t seen = 0;
         bool over = false;

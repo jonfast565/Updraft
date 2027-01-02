@@ -1,6 +1,8 @@
 #include "AccountsApi.h"
 
+#include "Asked.h"
 #include "Replies.h"
+#include "updraft/accounts/AccessKey.h"
 
 #include "updraft/accounts/EndpointTable.h"
 #include "updraft/accounts/Roles.h"
@@ -240,7 +242,14 @@ bool AccountsApi::admit(const ResponderPtr& s, const Request& r, const Caller& c
 
     if (c.kind == Caller::Kind::Nobody && !open)
     {
-        return Replies::refuse(s, 401, "sign in first (or the session has ended)"), false;
+        const bool key = Asked::bearer(r).starts_with(AccessKey::kPrefix);
+
+        return Replies::refuse(
+                   s, 401,
+                   key ? "This access key does not work here. Outside of /mcp only one that may run commands "
+                         "does, for what a build step needs."
+                       : "sign in first (or the session has ended)"),
+               false;
     }
 
     if (!match.endpoint)
@@ -290,7 +299,7 @@ std::string AccountsApi::programProblem(const Endpoint& e, const Caller& c)
         return "The owner of this " + what + " has to sign in and settle something first.";
     }
 
-    if (!c.key.may(*needs))
+    if (!c.key.may(*needs) && !(KeyScopes::goesWithRun(e) && c.key.may(KeyScope::Run)))
     {
         return "This " + what + " was not made for that: it needs '" + KeyScopes::name(*needs) + "'.";
     }

@@ -278,6 +278,10 @@ const std::map<std::string, Named>& names()
             { "Automation", "Commands no person approved" }
         },
         {
+            "automation.build_folder",
+            { "Automation", "Folder for their files" }
+        },
+        {
             "os_updates.enabled",
             { "System updates", "Allowed" }
         },

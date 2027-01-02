@@ -4,7 +4,7 @@
 // |              that a job goes on after a restart: the keys of the parcels, who may read what goes |
 // |              back, and until when it is tried.                                                   |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2027-01-01                                                                          |
+// | Modified:    2027-01-02                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
@@ -53,7 +53,8 @@ public:
         std::string code; // never the detail: it has names in it
     };
 
-    static files::Operation operation(const Command& c, const std::string& by); // for the queue
+    static files::Operation operation(const Command& c, const std::string& by,
+                                      const std::string& within = {}); // for the queue
 
     void add(const Command& c, std::uint64_t number);
     Job* find(const std::string& command);

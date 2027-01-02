@@ -4,6 +4,7 @@
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Text.h"
 #include "updraft/files/Parcel.h"
+#include "updraft/fleet/BuildFolder.h"
 #include "updraft/fleet/CommandBuilder.h"
 #include "updraft/fleet/CommandCodec.h"
 #include "updraft/fleet/CommandReview.h"
@@ -167,8 +168,8 @@ public:
         }
     }
 
-    // Persons only: what a program could send reaches every file of a machine.
-    void onlyPeopleSendIt()
+    // People, and automation, which a machine holds to one folder (fleet::BuildFolder). Never a service.
+    void whoMaySendIt()
     {
         test::TestFleet testFleet;
 
@@ -183,9 +184,46 @@ public:
         bot.kind = Account::Kind::Automation;
         bot.may = { "command:file-job" };
 
-        REQUIRE(!fleet::Rights::may(bot, fleet::CommandAction::FileJob));
+        REQUIRE(fleet::Rights::may(bot, fleet::CommandAction::FileJob));
         bot.kind = Account::Kind::Service;
         REQUIRE(!fleet::Rights::may(bot, fleet::CommandAction::FileJob));
+    }
+
+    void automationHasOneFolder()
+    {
+        test::TestFleet fleet;
+
+        fleet.person("alex", { "command:file-job" });
+        fleet.automation("bot", { "command:file-job" }, { kMachine });
+
+        fleet::Command c;
+
+        c.action = fleet::CommandAction::FileJob;
+        c.fileJob = send("/srv/builds");
+
+        std::string within = "left over";
+
+        c.account = "alex";
+
+        UPDRAFT_COMPARE(fleet::BuildFolder::refusal(fleet.trust(), c, "", &within), std::string());
+        UPDRAFT_COMPARE(within, std::string());
+
+        for (const char* who : { "bot", "nobody" }) // whoever isn't known is no person
+        {
+            c.account = who;
+            c.fileJob.op.kind = Kind::Send;
+            UPDRAFT_COMPARE(fleet::BuildFolder::refusal(fleet.trust(), c, "", &within),
+                            std::string("build-folder-off"));
+            UPDRAFT_COMPARE(fleet::BuildFolder::refusal(fleet.trust(), c, "/srv/builds", &within), std::string());
+            UPDRAFT_COMPARE(within, std::string("/srv/builds"));
+
+            for (const Kind kind : { Kind::Copy, Kind::Move, Kind::Delete, Kind::Rename, Kind::MakeFolder })
+            {
+                c.fileJob.op.kind = kind;
+                UPDRAFT_COMPARE(fleet::BuildFolder::refusal(fleet.trust(), c, "/srv/builds", &within),
+                                std::string("build-folder"));
+            }
+        }
     }
 
     // One operation of a queue is a number of one machine.
@@ -257,5 +295,6 @@ UPDRAFT_CASE(TstSealedFileJob, theServerSeesNoName)
 UPDRAFT_CASE(TstSealedFileJob, placesAreTheMachines)
 UPDRAFT_CASE(TstSealedFileJob, gettingNamesWhoGetsIt)
 UPDRAFT_CASE(TstSealedFileJob, whatCantBeIsRefused)
-UPDRAFT_CASE(TstSealedFileJob, onlyPeopleSendIt)
+UPDRAFT_CASE(TstSealedFileJob, whoMaySendIt)
+UPDRAFT_CASE(TstSealedFileJob, automationHasOneFolder)
 UPDRAFT_CASE(TstSealedFileJob, anOperationIsTakenOut)

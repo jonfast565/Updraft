@@ -202,7 +202,9 @@ private:
 
             if (turn == Turn::Done)
             {
-                m_why = ended(*task);
+                m_why = task->code() == "refused" && !m_shelf->said().empty()
+                            ? wordsOf(task->code()) + " It says: " + m_shelf->said()
+                            : ended(*task);
             }
 
             if (turn == Turn::Done || turn == Turn::Away)

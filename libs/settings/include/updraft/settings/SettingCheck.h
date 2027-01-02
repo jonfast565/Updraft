@@ -3,7 +3,7 @@
 // | Description: What the agent will not take, although it is of the right type: a relative path, an |
 // |              address with a password in it.                                                      |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2027-01-02                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
@@ -33,6 +33,7 @@ public:
     // The rules behind the texts of more than one setting.
     static bool absolute(const std::string& path); // on any system: the machine may be another one
     static std::string path(const std::string& p);
+    static std::string pathOrNone(const std::string& p);
     static std::string pattern(const std::string& p);
     static std::string time(const std::string& t);
     static std::string moment(const std::string& t);

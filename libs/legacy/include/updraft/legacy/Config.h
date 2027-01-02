@@ -3,7 +3,7 @@
 // | Description: The machine owner's settings: the agent's own key names (docs/agent-settings.md),   |
 // |              as many as this client can honour.                                                  |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2027-01-01                                                                          |
+// | Modified:    2027-01-02                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/legacy/Address.h"
@@ -94,6 +94,7 @@ struct UPDRAFT_LEGACY_EXPORT Config
     bool messages = true;    // shows what a signed command has to say to the people here
     SystemItems system;      // how the operating system is to be
     bool automation = false; // takes commands that no person signed (Account::Kind::Automation)
+    std::string buildFolder; // where those may put and get files
 
     // files a signed command may ask for, by name
     struct Collect

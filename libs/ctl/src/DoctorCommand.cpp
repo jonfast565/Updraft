@@ -465,6 +465,10 @@ std::string DoctorCommand::setting(const std::string& code)
             "files.change"
         },
         {
+            "build-folder-off",
+            "automation.build_folder"
+        },
+        {
             "vendor-off",
             "external_installers.enabled"
         },

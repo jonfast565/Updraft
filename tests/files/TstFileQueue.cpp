@@ -131,6 +131,7 @@ void TstFileQueue::isKeptAndReadAgain()
     Operation send = op(Kind::Send, { "a" }, "/to");
     send.by = "Anna";
     send.account = "anna";
+    send.within = "/to";
 
     book.add(send, m_now);
     book.add(op(Kind::Delete, { "/to/a" }), m_now);
@@ -150,6 +151,8 @@ void TstFileQueue::isKeptAndReadAgain()
     CHECK(again.rows()[0].state == State::Waiting);
     CHECK(again.rows()[0].begun);
     CHECK(again.rows()[0].op.by == "Anna");
+    CHECK(again.rows()[0].op.within == "/to"); // it stays as narrow as it was
+    CHECK(again.rows()[1].op.within.empty());
     CHECK(again.rows()[0].progress.half == "/to/.x.part");
     CHECK(again.rows()[1].waitsFor == 1);
     CHECK(again.add(op(Kind::Get, { "/b" }), m_now) == 3);

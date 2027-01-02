@@ -2,7 +2,7 @@
 // | File:        KeyScopes.h                                                                         |
 // | Description: What an access key may be allowed to do, and which scope each endpoint takes.       |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2027-01-02                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/accounts/Endpoint.h"
@@ -26,6 +26,12 @@ public:
     static Role least(KeyScope s); // the role somebody needs to hand it on
     // What a call of this endpoint takes; nullopt: it is for people only.
     static std::optional<KeyScope> of(const Endpoint& e);
+    // What a key for running commands needs for that, whatever else it was made for: leaving locked files for a
+    // machine, getting those that one sent back, what a script printed, and which keys of machines a person vouched
+    // for. Of commands only those that automation approved: the fleet server sees to that (RequestDoor).
+    static bool goesWithRun(const Endpoint& e);
+    // Where such a key is taken outside of /mcp, for updraftctl in a build: sending files, running, and how it went.
+    static bool forBuildSteps(const Endpoint& e);
 };
 
 } // namespace updraft::accounts

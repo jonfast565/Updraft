@@ -3,7 +3,7 @@
 // | Description: An operation being done, in small steps: between two of them it can be paused,      |
 // |              stopped or left for another one.                                                    |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-02                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/files/Courier.h"
@@ -40,6 +40,7 @@ public:
         std::shared_ptr<Courier> courier = {};
         std::uint64_t most = 0; // bytes in one operation, 0 = any
         bool foreign = false;   // what comes gets names that fit here, and a mark that says where it is from
+        std::shared_ptr<const Reach> own = {}; // keeps `reach`, where this task has one of its own
     };
 
     virtual ~Task() = default;

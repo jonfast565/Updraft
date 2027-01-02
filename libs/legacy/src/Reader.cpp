@@ -604,6 +604,14 @@ bool Reader::collect()
     return true; // on without a list allows nothing: the list is a person's to sign and may come later
 }
 
+bool Reader::buildFolder(const base::Json& json)
+{
+    m_c.buildFolder = json.asString();
+
+    return json.isNull() || (json.isString() && (m_c.buildFolder.empty() || m_paths.absolute(m_c.buildFolder))) ||
+           fail("automation.build_folder must be a full path");
+}
+
 bool Reader::files()
 {
     const base::Json& files = m_o["files"];

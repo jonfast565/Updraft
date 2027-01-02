@@ -3,4 +3,4 @@
 updraft_add_library(file_post
   SOURCES include/updraft/file_post/FilePost.h src/FilePost.cpp src/PersonShelf.cpp src/PersonShelf.h
   PUBLIC_LIBS Updraft::base Updraft::files
-  PRIVATE_LIBS Updraft::io Updraft::io_curl)
+  PRIVATE_LIBS Updraft::fleet_client Updraft::io Updraft::io_curl)
