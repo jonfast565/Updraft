@@ -11,6 +11,8 @@ function(updraft_codesign target)
   set(what "$<TARGET_FILE:${target}>")
   if(bundle)
     set(what "$<TARGET_BUNDLE_DIR:${target}>")
+    # The signature covers it, and a new version may change nothing else.
+    set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS "$<TARGET_BUNDLE_CONTENT_DIR:${target}>/Info.plist")
   endif()
   add_custom_command(TARGET ${target} POST_BUILD COMMAND /usr/bin/codesign --force --sign "${UPDRAFT_CODESIGN_IDENTITY}" "${what}" VERBATIM)
 endfunction()
