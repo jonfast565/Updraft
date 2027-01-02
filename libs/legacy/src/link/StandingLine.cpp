@@ -43,6 +43,7 @@ void StandingLine::look()
 
     m_tryAt = now + m_pause;
     m_pause = std::min(m_pause * 2, kLongest);
+    m_askedAt = now;
     m_wire = m_way.open();
     m_next = 0;
     m_told = kNothing; // the relay is to hear at once that it may use the line
@@ -86,6 +87,11 @@ bool StandingLine::say()
 // What has come is asked for between two parcels: input should not wait for a large picture.
 Carrier::Turn StandingLine::turn(int, std::vector<std::string>* in)
 {
+    if (!usable())
+    {
+        return Turn::Fine; // it asks
+    }
+
     bool over = false;
     bool good = hear(in, &over);
 

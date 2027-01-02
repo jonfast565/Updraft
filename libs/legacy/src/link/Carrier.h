@@ -2,7 +2,7 @@
 // | File:        Carrier.h                                                                           |
 // | Description: A way to carry a session's messages to the relay and back.                          |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2027-01-01                                                                          |
+// | Modified:    2027-01-02                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include <cstddef>
@@ -31,6 +31,11 @@ public:
     virtual void look() {}
 
     virtual bool usable() const = 0;
+
+    // It has asked the relay for a place and has no answer yet. Each signed request has a number that must be higher
+    // than the last one the server saw, so nothing else may be sent until then: it could overtake the one that asks.
+    virtual bool asks() const { return false; }
+
     virtual bool stays() const = 0; // its turn() waits for nothing; else the relay may hold it for `hold` milliseconds
     virtual Turn turn(int hold, std::vector<std::string>* in) = 0;
     virtual std::size_t most() const = 0; // bytes that are well in one go

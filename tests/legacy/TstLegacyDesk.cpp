@@ -1,5 +1,6 @@
 // The old clients' side of a desktop session, without a network: its key, the tiles, the messages, the limits, and what
 // the link sends again.
+#include "FakeMachine.h"
 #include "PretendScreen.h"
 #include "support/Random.h"
 #include "support/Test.h"
@@ -9,13 +10,16 @@
 #include "updraft/desk/RunTiles.h"
 #include "updraft/desk/RunTilesDecoder.h"
 #include "updraft/desk/Wire.h"
+#include "updraft/legacy/Address.h"
 #include "updraft/legacy/Config.h"
 #include "updraft/legacy/Desk.h"
 #include "updraft/legacy/DeskLink.h"
 #include "updraft/legacy/DeskSession.h"
+#include "updraft/legacy/DeskWire.h"
 #include "updraft/legacy/Paths.h"
 #include "updraft/legacy/WholeClicks.h"
 #include "updraft/live/Parcel.h"
+#include "updraft/model/LineProof.h"
 
 #include <algorithm>
 #include <set>
@@ -769,6 +773,95 @@ public:
         }
     }
 
+    // A server that takes what it is sent, and says what the test lets it say.
+    struct Quiet : legacy::Stream
+    {
+        std::string& says;
+
+        explicit Quiet(std::string& text)
+            : says(text)
+        {}
+
+        std::ptrdiff_t read(char* to, std::size_t most) override
+        {
+            const std::size_t n = std::min(most, says.size());
+
+            says.copy(to, n);
+            says.erase(0, n);
+            return std::ptrdiff_t(n);
+        }
+
+        bool write(const char*, std::size_t) override { return true; }
+
+        bool finish() override { return true; }
+
+        Ready ready() override { return says.empty() ? Ready::No : Ready::Yes; }
+    };
+
+    // The server takes signed requests only in their order, so none goes while the one that asks for a line has no
+    // answer; but nobody waits for that longer than some seconds.
+    void nothingOvertakesTheLinesRequest()
+    {
+        for (const std::string answer :
+             { "HTTP/1.1 101 Fine\r\nX-Updraft-Link: l\r\n\r\n", "HTTP/1.1 401 No\r\n\r\n", "" })
+        {
+            test::FakeMachine machine;
+            std::string says;
+            std::int64_t clock = 100;
+            int posts = 0;
+            std::string why;
+
+            machine.onConnect = [&](const std::string&, int, std::string*)
+            {
+                return std::make_unique<Quiet>(says);
+            };
+
+            const auto place = legacy::Address::parse("http://fleet.example.com/v1/old", machine.paths(), &why);
+
+            REQUIRE_MESSAGE(place, why);
+
+            DeskLink::Standing standing;
+
+            standing.open = [&]
+            {
+                return legacy::DeskWire::open(machine, *place, "sealed", "l",
+                                              LineProof("shared", "sealed", LineProof::End::Machine), &why);
+            };
+
+            standing.seconds = [&]
+            {
+                return clock;
+            };
+
+            const auto post = [&](const Json&, int* status, Json* back) -> std::string
+            {
+                live::Parcel parcel;
+                parcel.carries = true;
+
+                ++posts;
+
+                *status = 200;
+                *back = Json().set("parcel", parcel.dump());
+
+                return {};
+            };
+
+            DeskLink link(post, "l", "t", std::move(standing));
+            std::vector<std::string> got;
+
+            for (int i = 0; i < 5; ++i)
+            {
+                REQUIRE(link.turn(0, &got) == DeskLink::Turn::Fine);
+                REQUIRE((link.stays() && posts == 0));
+            }
+
+            says = answer;
+            clock += answer.empty() ? 5 : 0;
+            REQUIRE(link.turn(0, &got) == DeskLink::Turn::Fine);
+            UPDRAFT_COMPARE(posts, 1);
+        }
+    }
+
     // Whoever is slow says less at once, so that the other side hears of it in time.
     void theLinkGoesByTheComputersSpeed()
     {
@@ -893,6 +986,7 @@ UPDRAFT_CASE(TstLegacyDesk, controlIsTakenAndGivenBack)
 UPDRAFT_CASE(TstLegacyDesk, everyEndLetsGo)
 UPDRAFT_CASE(TstLegacyDesk, beforeAViewerIsThere)
 UPDRAFT_CASE(TstLegacyDesk, theLinkSendsAgain)
+UPDRAFT_CASE(TstLegacyDesk, nothingOvertakesTheLinesRequest)
 UPDRAFT_CASE(TstLegacyDesk, theLinkGoesByTheComputersSpeed)
 UPDRAFT_CASE(TstLegacyDesk, aPressWaitsForItsRelease)
 UPDRAFT_CASE(TstLegacyDesk, settings)

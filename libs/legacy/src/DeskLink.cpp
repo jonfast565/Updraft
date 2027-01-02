@@ -27,7 +27,7 @@ Carrier& DeskLink::best() const
 {
     const auto usable = [](const std::unique_ptr<Carrier>& c)
     {
-        return c->usable();
+        return c->usable() || c->asks();
     };
 
     return **std::find_if(m_carriers.begin(), m_carriers.end(), usable);

@@ -3,7 +3,7 @@
 // | Description: The connection of a live session that stays open, both ways at once: a WebSocket to |
 // |              the fleet server's relay.                                                           |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2027-01-01                                                                          |
+// | Modified:    2027-01-02                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/legacy/Address.h"
@@ -32,6 +32,8 @@ public:
                                           const std::string& link, LineProof proof, std::string* why);
 
     bool up() const { return m_up; } // the server's first word has come: until then requests go on
+
+    bool answered() const { return m_accepted; } // the server took the request for it
 
     bool send(std::string_view message);      // false: the connection is over
     bool take(std::vector<std::string>* out); // what has come since; false as above
