@@ -133,6 +133,16 @@ public:
 
         REQUIRE(rig.v->input(ask));
         REQUIRE_MESSAGE(shows("91", "33"), rig.said());
+
+        // Before its prompt, readline reads the size and sets the same again: one that changes just then is lost to it.
+        const auto hasPrompt = [&]
+        {
+            const std::size_t at = rig.output.rfind("33 91");
+
+            return at != std::string::npos && !Text::trimmed(rig.output.substr(at + 5)).empty();
+        };
+
+        REQUIRE_MESSAGE((Shells::kWindows || rig.waitFor(hasPrompt)), rig.said());
         rig.v->resize(117, 41);
         REQUIRE(rig.v->input(ask));
         REQUIRE_MESSAGE(shows("117", "41"), rig.said());
