@@ -4,7 +4,7 @@ Updraft looks for new versions of the programs it looks after, and installs them
 
 ## Do it
 
-1. Choose **Check Now** to look for updates. Updraft looks by itself, too.
+1. Choose **Check Now** to look for updates. Updraft looks by itself, too: every hour while it is open.
 2. Choose a program in the list. Below it is what's new.
 3. Choose **Install Now** for this program, or **Update Now** for all of them.
 

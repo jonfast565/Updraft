@@ -48,6 +48,8 @@ struct Common
 
     bool hasFleet() const { return config.report.server.has_value(); }
 
+    bool fleetPublishes() const; // what updates there are comes from its own server
+
     Host& host;
     Config config;
     std::string folder;

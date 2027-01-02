@@ -5,11 +5,12 @@
 // |              the machine's side of a desktop session at the relay (/v1/desk/<session>/agent),    |
 // |              sealed between the machine's key and this server's (model::SealedPost).             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "DeskRelay.h"
 #include "FilesApi.h"
+#include "LiveChannel.h"
 #include "MachineRegister.h"
 #include "ServerApprover.h"
 #include "UpdateFolder.h"
@@ -40,13 +41,14 @@ public:
         "old-clients-port needs approve-as and approval-keys: the machines seal what they send for this server's key";
 
     OldClients(std::mutex& lock, ServerApprover& approver, MachineRegister& machines, const UpdateFolder& updates,
-               DeskRelay& desk, FilesApi& files, Handler handle)
+               DeskRelay& desk, FilesApi& files, LiveChannel& live, Handler handle)
         : m_lock(lock),
           m_approver(approver),
           m_machines(machines),
           m_updates(updates),
           m_desk(desk),
           m_files(files),
+          m_live(live),
           m_handle(std::move(handle))
     {}
 
@@ -68,6 +70,9 @@ private:
     // time, so one request does both ways.
     void share(const updraft::http::ResponderPtr& s, const updraft::http::Request& inner, const std::string& answerKey);
 
+    // /v1/live: whether anything waits for the machine, answered at once. It may keep no line open, so it asks again.
+    void live(const updraft::http::ResponderPtr& s, const updraft::http::Request& inner, const std::string& answerKey);
+
     void files(const updraft::http::ResponderPtr& s, updraft::http::Request inner, const std::string& answerKey);
 
     std::mutex& m_lock;
@@ -76,6 +81,7 @@ private:
     const UpdateFolder& m_updates;
     DeskRelay& m_desk;
     FilesApi& m_files;
+    LiveChannel& m_live;
     Handler m_handle;
     std::unique_ptr<updraft::http::HttpServer> m_http;
 };

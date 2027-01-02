@@ -104,4 +104,12 @@ void Common::say(const std::string& what, const Product& product, const Offer& o
     host.working(what + " " + product.name + " " + offer.version->toString());
 }
 
+bool Common::fleetPublishes() const
+{
+    const auto& fleet = config.report.server;
+
+    return fleet && config.updates.web() && config.updates.server() == fleet->server() &&
+           config.updates.port() == fleet->port();
+}
+
 } // namespace updraft::legacy

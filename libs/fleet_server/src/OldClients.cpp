@@ -17,6 +17,8 @@ using updraft::http::Request;
 namespace
 {
 
+constexpr const char* kLive = "/v1/live";
+
 void seal(const updraft::http::ResponderPtr& s, int status, updraft::base::Json body, const std::string& run,
           const std::string& answerKey)
 {
@@ -143,8 +145,8 @@ void OldClients::post(const updraft::http::ResponderPtr& s, const Request& r)
 
         own = key && key->key() == post->from;
     }
-    else if (in->path == "/v1/report" || in->path == "/v1/renew" || FilesApi::isMachines(in->path) ||
-             updraft::desk_relay::RelayPath::parse(in->path))
+    else if (in->path == "/v1/report" || in->path == "/v1/renew" || in->path == kLive ||
+             FilesApi::isMachines(in->path) || updraft::desk_relay::RelayPath::parse(in->path))
     {
         const auto proof = MachineProof::parse(in->authorization);
 
@@ -159,6 +161,11 @@ void OldClients::post(const updraft::http::ResponderPtr& s, const Request& r)
     if (own && updraft::desk_relay::RelayPath::parse(in->path))
     {
         return share(s, inner, answerKey);
+    }
+
+    if (own && in->path == kLive)
+    {
+        return live(s, inner, answerKey);
     }
 
     if (own && FilesApi::isMachines(in->path))
@@ -194,6 +201,25 @@ void OldClients::share(const updraft::http::ResponderPtr& s, const Request& inne
     };
 
     m_desk.exchange(path->session, HttpServer::parseObject(inner.body).value_or(Json()), std::move(count));
+}
+
+void OldClients::live(const updraft::http::ResponderPtr& s, const Request& inner, const std::string& answerKey)
+{
+    const auto who = m_machines.admit(inner, Time::now());
+
+    if (who.machine.empty())
+    {
+        return seal(s, who.answer.status, who.answer.body, {}, answerKey);
+    }
+
+    Json told = m_live.asked(who.machine, HttpServer::parseObject(inner.body).value_or(Json()));
+
+    if (told.isNull())
+    {
+        return seal(s, 403, note("not-open", "this machine hears nothing here"), {}, answerKey);
+    }
+
+    seal(s, 200, std::move(told), {}, answerKey);
 }
 
 // What is bytes elsewhere is {"bytes": base64} here, both ways. No new run, as above.

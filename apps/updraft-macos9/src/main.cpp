@@ -1,6 +1,6 @@
 // Updraft for System 6 to Mac OS 9: the window and the engine in one application, because there is no command line.
-// Settings, records and private copies are in the application's folder. It checks when it opens; in the Startup Items
-// folder that is once a day or so, and what the settings call automatic is installed then.
+// Settings, records and private copies are in the application's folder. It checks when it opens, every hour
+// while it is open and as soon as the fleet has something for it; what the settings call automatic is installed then.
 #include "Application.h"
 #include "Controls.h"
 #include "Mac9Host.h"

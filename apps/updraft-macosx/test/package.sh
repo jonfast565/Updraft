@@ -68,5 +68,5 @@ for round in 1 2; do
   touch "$WORK/to/Applications/Updraft.app/old"; echo "{}" > "$TO/config.jsn"
 done
 [ -f "$TO/config.jsn" ] || fail "the settings are gone"
-[ "$(grep -c '^load -w ' "$WORK/jobs") $(grep -c '^unload ' "$WORK/jobs")" = "2 1" ] || fail "the hourly check"
+[ "$(grep -c '^load -w ' "$WORK/jobs") $(grep -c '^unload ' "$WORK/jobs")" = "2 1" ] || fail "launchd's job"
 echo "the package is right"

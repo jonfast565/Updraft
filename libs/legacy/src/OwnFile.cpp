@@ -186,6 +186,13 @@ Json OwnFile::inForce(const Config& c, const std::string& path)
             }
         },
         {
+            "report.live",
+            [](const Config& x)
+            {
+                return Json(x.report.live);
+            }
+        },
+        {
             "report.software",
             [](const Config& x)
             {

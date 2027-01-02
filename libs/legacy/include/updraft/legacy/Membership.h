@@ -13,6 +13,7 @@
 #include "updraft/legacy/Export.h"
 #include "updraft/legacy/Host.h"
 #include "updraft/legacy/State.h"
+#include "updraft/legacy/Waiting.h"
 #include "updraft/model/SealedPost.h"
 #include "updraft/model/Trust.h"
 
@@ -50,6 +51,10 @@ public:
     // read first.
     std::string talk(const Json& about, Commands& commands, bool take, bool* newSettings);
 
+    // Whether anything waits for this computer. `editions`: of policy and catalogue as it has them, null = the server
+    // publishes none for it. Nothing is written for it, and a server that is not where it was is not looked for.
+    Waiting hear(const Commands& commands, const Json& editions);
+
     // One request to the machine's side of a session at the server's relay, whose ticket came with the command
     // (Desk::Relay).
     std::string relay(const std::string& session, const Json& body, int* status, Json* answer);
@@ -60,7 +65,7 @@ public:
 
     std::string ticket(const std::string& session) const { return m_tickets[session].asString(); }
 
-    std::int64_t signing() const { return m_signing; } // seconds the last signature took
+    std::int64_t signing() const { return m_signing / 1000; } // seconds the last signature took
 
     static std::string dropCode(Host& host,
                                 const std::string& folder); // takes the code out of config.jsn: "" or why not
@@ -95,6 +100,7 @@ private:
     std::string send(std::vector<Json>& records); // in several requests; those that got there are taken out
     std::string say(const Json& body,
                     SealedPost::Answer* out); // a report; once more when this computer's counter was behind
+    bool waitsForHelp() const;                // a request that is not closed
     bool settings(const Json& answer);        // true = there are new ones
     void heard(const Json& answer);           // the rules this computer fails, and what became of requests for help
     void noteHelp(const std::string& id, const std::string& state);
@@ -123,7 +129,7 @@ private:
         std::string key;
     } m_shared;
 
-    std::int64_t m_signing = 0;
+    std::int64_t m_signing = 0; // milliseconds
     bool m_reached = false;
     Json m_tickets; // of the last answer, by session
 };

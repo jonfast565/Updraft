@@ -24,7 +24,7 @@ public:
     legacy::Charset::Name charset() const override { return legacy::Charset::Name::MacRoman; }
 
     base::TimePoint now() const override;
-    std::int64_t uptimeSeconds() const override;
+    std::int64_t uptimeMilliseconds() const override;
     bool makeFolder(const std::string& path) override;
     std::unique_ptr<legacy::Stream> open(const std::string& path, bool write) override;
     std::vector<Listed> list(const std::string& folder) override;

@@ -53,6 +53,10 @@ public:
 
     bool talk(bool takeCommands = true) override;
 
+    Waiting hear() override;
+
+    bool isCurrent() const override { return m_common.file.isCurrent(); }
+
     bool hasOrders() const override { return m_common.commands && m_common.commands->waiting(); }
 
     void obey() override { m_orders.obey(); }
@@ -147,6 +151,7 @@ public:
 
 private:
     void joinFleet();
+    base::Json editions() const; // of what the fleet publishes, where its own server does
     void openFiles();
     void settle(); // an install that was cut off
 

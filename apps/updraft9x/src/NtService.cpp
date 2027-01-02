@@ -13,7 +13,6 @@ namespace
 
 constexpr char kName[] = "Updraft";
 constexpr char kTitle[] = "Updraft updates";
-constexpr DWORD kHour = 60 * 60 * 1000;
 
 }
 
@@ -335,10 +334,12 @@ void WINAPI NtService::main(DWORD, char**)
         return CompareFileTime(&now, &mine) != 0;
     };
 
-    do
+    const auto pause = [&replaced](DWORD time)
     {
-        s_work();
-    } while (!replaced() && WaitForSingleObject(s_stop, kHour) == WAIT_TIMEOUT);
+        return WaitForSingleObject(s_stop, time) == WAIT_TIMEOUT && !replaced();
+    };
+
+    s_work(pause);
 
     if (replaced())
     {

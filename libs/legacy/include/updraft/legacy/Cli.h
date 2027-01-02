@@ -10,6 +10,7 @@
 #include "updraft/legacy/Host.h"
 #include "updraft/legacy/ProductStatus.h"
 #include "updraft/legacy/View.h"
+#include "updraft/legacy/Waiting.h"
 
 #include <string>
 #include <vector>
@@ -35,7 +36,8 @@ public:
         Busy = 3,
         NoAccess = 4,
         Exposed = 5,
-        NotSaved = 6
+        NotSaved = 6,
+        News = 7 // `watch`, which the programs have: it is time for a check
     };
 
     static const char* explain(int code); // one sentence for a window about those three, else ""
@@ -47,6 +49,8 @@ public:
     {}
 
     int run(const std::vector<std::string>& args);
+    Waiting hear(); // asks the fleet server whether there is a reason to run "check" (Watch)
+    void refresh(); // reads the records again when another program of this client has written them
     // "is-version 1.2.0": the client before asks this one whether it runs. Answered first of all, as that client is
     // still at work.
     static bool answersVersion(const std::vector<std::string>& args, int* code);

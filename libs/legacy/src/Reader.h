@@ -78,6 +78,19 @@ private:
         return flag(report["details"], "report.details", &m_c.report.details);
     }
 
+    bool live(const base::Json& report) // after report.commands, without which there is nothing to ask for
+    {
+        bool on = true;
+
+        if (!flag(report["live"], "report.live", &on))
+        {
+            return false;
+        }
+
+        m_c.report.live = on && m_c.report.commands;
+        return true;
+    }
+
     bool messages()
     {
         const base::Json& json = m_o["messages"];

@@ -25,6 +25,11 @@ T.AbstractButton {
     Accessible.name: count > 0 ? qsTr("%1, %2").arg(text).arg(count) : text
     Accessible.selected: checked
     Accessible.description: enabled ? "" : why
+    Accessible.onPressAction: {
+        if (enabled) {
+            click();
+        }
+    }   // Qt presses buttons for a screen reader, but not what has this role
     contentItem: Item {
         UIcon {
             x: item.narrow ? (parent.width - width) / 2 : 14

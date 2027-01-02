@@ -56,7 +56,7 @@ add_library(updraft_fleet_server STATIC
   src/Later.cpp
   src/LiveChannel.cpp
   src/LiveChannel.h
-  src/LiveChannelAgent.cpp
+  src/LiveChannelAgent.cpp src/LiveChannelAsks.cpp src/LiveChannelAsks.h
   src/MachineDoor.cpp
   src/MachineDoor.h
   src/MachineRegister.cpp

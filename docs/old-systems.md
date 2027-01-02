@@ -43,12 +43,12 @@ One file for each kind of system. Only Updraft itself is in it; Updraft Fleet ne
 
 | System | Installer | Puts Updraft into | Checks |
 |---|---|---|---|
-| Windows 95, 98, Me, NT 3.1 to 4 | `Updraft-Setup-<version>-windows-95-to-nt4.exe` (`SETUP.EXE` below) | `C:\Program Files\Updraft`, before Windows 95 `C:\UPDRAFT` | at every start; on NT with its service, every hour |
+| Windows 95, 98, Me, NT 3.1 to 4 | `Updraft-Setup-<version>-windows-95-to-nt4.exe` (`SETUP.EXE` below) | `C:\Program Files\Updraft`, before Windows 95 `C:\UPDRAFT` | at every start, and while its window or icon is there [every hour and when the fleet has something](#commands); on NT with its service, always |
 | Windows 3.1 | `Updraft-Setup-<version>-windows-3.1.exe` (`SETUP.EXE` below, too) | `C:\UPDRAFT` | at every start |
-| Windows 2000 to 8.1 | `Updraft-<version>-windows-2000-to-8.1.msi` | `%ProgramFiles%\Updraft` | with its service, every hour |
+| Windows 2000 to 8.1 | `Updraft-<version>-windows-2000-to-8.1.msi` | `%ProgramFiles%\Updraft` | with its service, every hour and when the fleet has something |
 | System 6 to Mac OS 9 | `Updraft-Installer-<version>-….bin`, one for PowerPC and one for 68K | the folder Updraft in a disk's Applications folder, or on the disk itself | at every start, with an alias in Startup Items |
-| Mac OS X 10.9 and later, Intel | `Updraft-<version>-macosx-intel.pkg` | `/Library/Application Support/Updraft`, the window in Applications | every hour |
-| RISC OS 5 | none: open `Updraft-<version>-riscos-5.zip` and drag `!Updraft` to where your applications are | that place | when it opens and every hour, with *Start with the Desktop* in the menu of its icon |
+| Mac OS X 10.9 and later, Intel | `Updraft-<version>-macosx-intel.pkg` | `/Library/Application Support/Updraft`, the window in Applications | every hour and when the fleet has something |
+| RISC OS 5 | none: open `Updraft-<version>-riscos-5.zip` and drag `!Updraft` to where your applications are | that place | when it opens, every hour and when the fleet has something, with *Start with the Desktop* in the menu of its icon |
 
 [Windows 95](screenshots/setup-windows95.png), [Windows 3.1](screenshots/setup-windows31.png), [Mac OS 9](screenshots/setup-macos9.png), [Mac OS X](screenshots/setup-macosx.png).
 
@@ -255,7 +255,10 @@ Or put `config.jsn` beside the program. At its next check the client joins, and 
 ## Commands
 
 A member with `"commands": true` under `report` takes signed commands, as every agent does: the client checks the signature, the account and its right, the date, the number and the target itself.
-It gets them with the answer to a report, so **at its next check**, and only while it runs. Give a command long enough to be valid (`--valid-for`).
+It gets them **within seconds while it runs**: it [asks the fleet server every 2 seconds](live.md#old-systems) whether something waits. A slow computer, such as a Mac with a 68K processor, asks less often, at least every 5 minutes. It also checks every hour. Where it is off or closed, a command waits for it, so give it long enough to be valid (`--valid-for`).
+
+**Tried** (2027-01-01) with the real fleet server, from sending `check-now` to its result, five times each: Mac OS 9.2 in 0.8 to 2.2 seconds, RISC OS 5.30 in 1.7 to 2.9, Windows 95 in 3.1 to 4.2, Windows 3.1 in 2.1 to 3.8 and up to 17 on a busy computer, all in emulators; the client for old Mac OS X on a new Mac in 0.2 to 1.7.
+**Not tried:** the service on Windows NT, launchd's new job on an old Mac, and a Mac with a 68K processor.
 
 | Command | |
 |---|---|
@@ -266,7 +269,7 @@ It gets them with the answer to a report, so **at its next check**, and only whi
 | `collect` | the files that `collect.entries` names |
 | `files`, `file-job` | the disks, from the console: [below](#files) |
 | `desktop` | the screen, seen and controlled from the console, on Windows and Mac OS 9: [below](#seeing-and-controlling-the-screen) |
-| `run-script` with a schedule | runs at the first check after its time, while `--catch-up` lasts: a client that checks once an hour can be an hour late. `job` stops, pauses and resumes it. [Days in words](schedule-rules.md) work here too. The window lists each with its next run, under *This computer* |
+| `run-script` with a schedule | runs at the first check after its time, while `--catch-up` lasts, so it can be an hour late. `job` stops, pauses and resumes it. [Days in words](schedule-rules.md) work here too. The window lists each with its next run, under *This computer* |
 | `message` | shown over everything at the next check, for a minute. When nobody closes it, it comes again at the next check until the command expires. `messages.enabled` switches it off |
 | everything else | refused with `old-system`: macros, terminals, services and logs, and changes to accounts are not written for them (nor do they report accounts), and there is nothing here to run VMs, network boot (nor its boot helper) or OS packages with |
 
@@ -291,7 +294,7 @@ It gets them with the answer to a report, so **at its next check**, and only whi
 
 `files` in the settings is the agent's ([files.md](files.md)), off until it is turned on. The console shows the disks in the same window, and the client's own window has the page **Files**, where whoever sits there can stop an operation.
 
-- **One operation after another**, whatever `at_once` says. Commands are taken at the next check.
+- **One operation after another**, whatever `at_once` says.
 - A live session is the whole work of the client while it lasts, as with the screen. A computer that needs 10 seconds and more to prove which one it is refuses it, and takes commands only.
 - Of the [places](files.md#many-machines) there are `{programs}`, `{settings}` and `{temp}`.
 - No file over 2 GiB.
@@ -317,9 +320,9 @@ The machine must have [joined](#joining-a-fleet), and the server needs the relay
 | Windows 3.1 | see, and control with `updinput.exe` beside the client; without it only see |
 | All of them | the computer's own mouse and keyboard [can't be locked](desktop.md#their-mouse-and-keyboard-wait) meanwhile: the client does everything in one thread, so it would keep them waiting, and the systems' own means hide the key that ends the session |
 | RISC OS | refused with `view-unsupported`: not written |
-| Mac OS X | refused with `view-unsupported`: the hourly job runs outside anyone's session, and capturing would need code for each generation of the system |
+| Mac OS X | refused with `view-unsupported`: launchd's job runs outside anyone's session, and capturing would need code for each generation of the system |
 
-- **It starts at the next check**, so let the console wait long enough, or have somebody press Check Now. Nothing else is checked or installed while a session runs.
+- **It starts within seconds** while the client runs. Nothing else is checked or installed while a session runs.
 - **The person is asked** as everywhere, with Allow, Only see and Deny, and control is then taken and given back at any time: Deny is the default, for Return and Escape too, and 30 seconds without an answer is Deny. Then a small window says who sees or controls the screen at the moment, the six digits, how long, and has **End**.
   It stays in front of other windows. On a Mac, where only the front program has windows there, the client draws it over them again and again; what moves underneath can leave traces for a moment.
 - With `"ask": false` the client believes its settings file. On Windows 95 to Me and Mac OS 9 anybody at the computer can change that file.
@@ -473,7 +476,7 @@ As the agent does ([system-settings.md](system-settings.md)), with the same code
 | Windows 3.1, System 6 to Mac OS 9, RISC OS | not possible | | | |
 
 - The console shows what a computer can't do as *Not possible there*, and the rest still counts. In `config.jsn` itself it is an error.
-- On NT and Mac OS X it takes an administrator: the service, or the hourly job.
+- On NT and Mac OS X it takes an administrator: the service, or launchd's job.
 - On a 64-bit Windows the client uses the system's own registry and `System32`, not the copies for 32-bit programs. On XP for x64 it finds only the copy of `System32`.
 - On Windows 95 to Me a file is replaced in two steps. A computer that stops in between has the file again after the next run.
 
@@ -528,10 +531,10 @@ Windows' and Mac OS X's controls name themselves to screen readers; this is not 
 - **Windows**: put the program, its window, the help (`Updraft.hlp`, `Updraft.chm`) and `roots.pem` in one folder, on NT and later one that only administrators can change, such as `C:\Program Files\Updraft`. The window stays beside the clock as an icon when it is closed, and says there when an update is ready.
 - **Windows 95 to Me**: for a check at every start, put a shortcut to `updraft9x.exe check` in StartUp.
 - **Windows 3.1**: put `updraft9x.exe`, `Updraft.exe`, `updraft3.exe`, `updrwin3.exe`, `updinput.exe`, `Updraft.hlp` and `roots.pem` in a folder with a short name, and `updrwin3.exe` in the StartUp group. The commands have no screen to write to there: use the window.
-- **Windows NT 3.1 to 8.1**: `updraftnt.exe service-install` checks every hour, whoever is signed in; `service-remove` ends that. From Vista on take the service, not a shortcut: a program that needs an administrator is not started from StartUp.
-- **Mac OS 9**: put Updraft in a folder of its own; it checks when it opens, so an alias in Startup Items is enough.
+- **Windows NT 3.1 to 8.1**: `updraftnt.exe service-install` checks every hour and when the fleet has something, whoever is signed in; `service-remove` ends that. From Vista on take the service, not a shortcut: a program that needs an administrator is not started from StartUp.
+- **Mac OS 9**: put Updraft in a folder of its own; it checks when it opens, every hour while it is open and when the fleet has something. An alias in Startup Items opens it with the Mac.
 - **RISC OS**: [`!Updraft`](#risc-os) goes anywhere on the disk; `config.jsn` lies in it.
-- **Mac OS X**: `sudo ./setup.sh config.jsn` picks the programs for that Mac, installs the client so that only root can change it, and a launchd job that checks every hour. The window asks for an administrator's password before it changes anything.
+- **Mac OS X**: `sudo ./setup.sh config.jsn` picks the programs for that Mac, installs the client so that only root can change it, and a launchd job that checks every hour and when the fleet has something. A client installed before 0.45 keeps its hourly job until its installer runs again. The window asks for an administrator's password before it changes anything.
 
 ## Limits
 
@@ -568,8 +571,8 @@ Windows' and Mac OS X's controls name themselves to screen readers; this is not 
 - Windows 95 needs TCP/IP installed; Mac OS 9 a network set up in the TCP/IP control panel.
 - One file per vendor's installer. Whatever needs files beside it goes into an Updraft package.
 - Windows: running a `.msi` is written but not tried on any version.
-- Mac OS X: the hourly job runs scripts as root outside anyone's session, so scripts that drive applications belong in `ask` mode. One platform name covers 32-bit and 64-bit Intel Macs.
-- macOS 10.15 and later refuse downloaded programs nobody signed: sign the client with your own Developer ID. Whether these systems let the hourly job read a file server is not tried.
+- Mac OS X: launchd's job runs scripts as root outside anyone's session, so scripts that drive applications belong in `ask` mode. One platform name covers 32-bit and 64-bit Intel Macs.
+- macOS 10.15 and later refuse downloaded programs nobody signed: sign the client with your own Developer ID. Whether these systems let launchd's job read a file server is not tried.
 - Windows' own window font has no curly quotes, dashes or bullets, so release notes show plain ones there.
 
 ## Windows 3.1
@@ -585,7 +588,7 @@ Windows' and Mac OS X's controls name themselves to screen readers; this is not 
 - There is no place beside the clock: Close ends the window.
 
 **Tried** on Windows 3.1 in an emulator (enhanced mode, 640 by 480, Microsoft's TCP/IP): all pages, checking over HTTP, the catalogue with its pictures, installers that succeed, fail and are refused, a script, an Updraft package that is put back, the settings, and the client replacing itself.
-**Not tried:** a real computer, Windows for Workgroups 3.11, other TCP/IP programs, more than 256 colours, joining a fleet, seeing and controlling the screen, a 386 without a coprocessor.
+**Not tried:** a real computer, Windows for Workgroups 3.11, other TCP/IP programs, more than 256 colours, seeing and controlling the screen, a 386 without a coprocessor.
 
 ## RISC OS
 
@@ -687,6 +690,7 @@ The `.msi` is built in the Windows VM, from the client that the Mac built before
   `qemu-system-ppc -M mac99,via=pmu-adb -m 512 -display none -drive file=CD.toast,format=raw,media=cdrom,readonly=on -drive file=DISK,format=raw,media=disk -boot d -monitor unix:MON,server,nowait`.
   After about 50 seconds the keyboard opens the client: `mac9.py MON key:meta_l-w type:Updraft key:meta_l-o wait:2 type:Client key:meta_l-o wait:2 type:Updraft key:meta_l-o wait:20 shot:FILE.png`.
 - `legacy_core_lint`: `cmake/LegacyCore.cmake` lists every file that the clients need. It asks the objects of the ordinary build, so it finds a missing one without an old compiler.
+- `tst_old_watch`: how soon a client hears of a request. With `UPDRAFT_WATCH=FOLDER UPDRAFT_WATCH_FROM="http://10.0.2.2"` its case `realProgramsWatch` puts settings for real programs there and says how long each took.
 - `tst_old_members`: joining, reports and settings against the real fleet server. With `UPDRAFT_WINDOWS95=IMAGE`, or `UPDRAFT_MACOS9_CD=CD.toast UPDRAFT_MACOS9_DISK=DISK HFS=<Retro68's toolchain/bin>`, its cases `aRealWindows95` and
   `aRealMacOs9` run the real programs in QEMU, each in about 3 minutes (`tools/win9x/run-on-windows95.sh`, `tools/oldsystems/run-on-macos9.sh`). Without them those two do nothing.
 - `tst_old_finds`: finding the server with only a code, and again once it has moved. With `UPDRAFT_HERE=<this Mac's address>` and the variables above, its cases with the same names do it with the real programs. One at a time: both need UDP port 8445.

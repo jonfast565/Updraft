@@ -70,6 +70,7 @@ Item {
             Accessible.role: Accessible.PageTab
             Accessible.name: edited ? qsTr("%1, edited").arg(title) : title
             Accessible.selected: checked
+            Accessible.onPressAction: strip.docs.choose(index)
             contentItem: Item {
                 UText {
                     id: words

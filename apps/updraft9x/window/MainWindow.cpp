@@ -30,6 +30,8 @@ constexpr UINT kTimer = 1;
 constexpr UINT kTimerStep = 150;
 constexpr UINT kHourly = 2;
 constexpr UINT kHour = 60 * 60 * 1000;
+constexpr UINT kAsk = 4;
+constexpr UINT kAskStep = 1000;
 constexpr UINT kLook = 3;
 constexpr UINT kLookAgain = 3000;
 constexpr UINT kLookSoon = 500;
@@ -135,6 +137,7 @@ int MainWindow::run(HINSTANCE program, int show, bool inTray)
     }
 
     SetTimer(window.m_window, kHourly, kHour, nullptr);
+    SetTimer(window.m_window, kAsk, kAskStep, nullptr);
     window.m_quiet = true;
     window.start(Action::Check);
 
@@ -211,6 +214,11 @@ bool MainWindow::handle(UINT message, WPARAM w, LPARAM l)
             return look(), true;
         }
 
+        if (w == kAsk)
+        {
+            return ask(), true;
+        }
+
         if (m_contents.isBusy())
         {
             return true;
@@ -235,6 +243,8 @@ bool MainWindow::handle(UINT message, WPARAM w, LPARAM l)
         close();
         return true;
     case WM_DESTROY:
+        KillTimer(m_window, kAsk);
+        stopAsking();
         m_help.close(m_window);
         m_tray.remove();
         PostQuitMessage(0);
@@ -975,9 +985,12 @@ void MainWindow::start(Action action, const std::string& answer)
 
     const Contents::Task task = m_contents.task(action, answer);
 
+    stopAsking();
+
     std::string why;
     if (!m_client.start(legacy::Cli::commandLine(task.arguments), &why))
     {
+        m_mark.down();
         return say(why, MB_ICONERROR);
     }
 
@@ -1022,6 +1035,9 @@ void MainWindow::watch()
     }
 
     KillTimer(m_window, kTimer);
+    SetTimer(m_window, kHourly, kHour, nullptr);
+    m_mark.down();
+    m_asked = false;
     m_contents.busy("");
     reload();
 
@@ -1045,12 +1061,57 @@ void MainWindow::watch()
     m_ready = ready;
 }
 
+void MainWindow::ask()
+{
+    // While a dialog is open the window takes nothing: its client, if it starts one, has to be the only one.
+    if (m_contents.isBusy() || !IsWindowEnabled(m_window))
+    {
+        return;
+    }
+
+    if (!m_asker.running())
+    {
+        std::string why;
+        if (!m_asked && m_client.mayWork())
+        {
+            m_asked = !m_asker.start("watch", &why);
+        }
+
+        return;
+    }
+
+    unsigned long code = 0;
+
+    if (!m_asker.ended(&code))
+    {
+        return;
+    }
+
+    m_asked = true;
+
+    if (code == legacy::Cli::News)
+    {
+        m_quiet = true;
+        start(Action::Check);
+    }
+}
+
+void MainWindow::stopAsking()
+{
+    m_mark.up();
+    m_asker.waitFor();
+    m_asked = true;
+}
+
 void MainWindow::settings()
 {
+    stopAsking(); // the dialog starts a client as well
     SettingsDialog::open(m_window, m_program, m_folder);
 
     if (!m_contents.isBusy())
     {
+        m_mark.down();
+        m_asked = false;
         reload(); // saving them checks as well
     }
 }

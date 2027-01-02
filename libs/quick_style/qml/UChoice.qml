@@ -65,6 +65,11 @@ Item {
                 Accessible.role: Accessible.PageTab
                 Accessible.name: text
                 Accessible.selected: checked
+                Accessible.onPressAction: {
+                    if (enabled) {
+                        click();
+                    }
+                }   // as in NavItem
                 contentItem: UText {
                     id: words
                     text: option.text

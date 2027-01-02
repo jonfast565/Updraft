@@ -105,7 +105,8 @@ MainWindow::MainWindow(legacy::Cli& cli, legacy::Host& host, const std::string& 
               [this](const Rect& part)
               {
                   redraw(part);
-              })
+              }),
+      m_watch(host, cli)
 {
     for (const ControlHandle bar : { m_progress, m_all })
     {
@@ -453,6 +454,7 @@ void MainWindow::act(Action action)
     redraw();
     SetCursor(*GetCursor(watchCursor));
     m_cli.run(task.arguments);
+    m_watch.checked();
     InitCursor();
     m_contents.busy({});
     m_contents.show(m_cli.view());
@@ -512,6 +514,33 @@ void MainWindow::idle()
     showDetail();
     showState();
     redraw(kAboutAt);
+}
+
+void MainWindow::watch()
+{
+    if (m_renewed || !can(Action::Check))
+    {
+        return;
+    }
+
+    // Whoever clicks or types here doesn't wait for a server: their event stays where it is, and comes next.
+    const auto goesOn = []
+    {
+        EventRecord e;
+
+        return !EventAvail(mDownMask | keyDownMask | highLevelEventMask, &e);
+    };
+
+    m_asking = true;
+
+    const bool wants = m_watch.wants(goesOn);
+
+    m_asking = false;
+
+    if (wants)
+    {
+        act(Action::Check);
+    }
 }
 
 void MainWindow::endProgram()
@@ -584,6 +613,7 @@ void MainWindow::settings()
     };
 
     SettingsWindow::run(m_cli, m_host, m_folder, prompt);
+    m_watch.checked();
     m_contents.show(m_cli.view()); // saving them checks as well
     m_shelf.read();
     showList();

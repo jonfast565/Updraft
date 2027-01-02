@@ -76,7 +76,7 @@ public:
     bool canTell() override { return m_screen.problem(false).empty(); }
 
     bool tell(const Notice& notice) override;
-    std::int64_t uptimeSeconds() const override;
+    std::int64_t uptimeMilliseconds() const override;
     bool makeFolder(const std::string& path) override;
     std::unique_ptr<legacy::Stream>
     openPrivate(const std::string& path) override; // for administrators, from Windows 2000 on

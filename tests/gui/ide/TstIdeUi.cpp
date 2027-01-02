@@ -505,7 +505,7 @@ public:
         UPDRAFT_COMPARE(bench.ide.tabs()->current(), 0);
 #endif
         REQUIRE(bench.has("canvas"));
-        bench.click("tab1");
+        REQUIRE(QuickLook::press(bench.w, "tab1")); // as a screen reader does
         REQUIRE(bench.has("script"));
         bench.key(Qt::Key_W, Qt::ControlModifier); // it has changes
         UPDRAFT_TRY(bench.item("link"), 3000);

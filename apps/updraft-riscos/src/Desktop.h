@@ -3,12 +3,14 @@
 // | Description: Updraft as a task of the desktop: what the Wimp tells it goes to the windows from   |
 // |              here.                                                                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Menu.h"
 
+#include <array>
 #include <cstdint>
+#include <deque>
 #include <functional>
 #include <map>
 #include <memory>
@@ -53,6 +55,11 @@ public:
     static void say(const std::string& text);                  // in a box of the system
     static void copy(const std::string& text);                 // to the clipboard
 
+    // While it holds, what a person does is kept, and done when it no longer does.
+    static void hold(bool holds);
+
+    static bool isKeeping() { return !s_kept.empty(); }
+
     static bool isBusy() { return s_busy > 0; }
 
     static void busy(bool busy); // the hourglass
@@ -72,6 +79,16 @@ private:
     static Window* find(int handle);
     static int size(const int* block); // of a message
 
+    static bool isPersons(int reason, const int* block);
+
+    struct Kept
+    {
+        int reason;
+        std::array<int, 64> block;
+    };
+
+    static inline bool s_holds = false;
+    static inline std::deque<Kept> s_kept;
     static inline int s_task = 0;
     static inline int s_busy = 0;
     static inline bool s_ends = false;

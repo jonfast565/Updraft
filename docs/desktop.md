@@ -159,7 +159,7 @@ already after 4 seconds without a word from the console. While Windows shows its
 happens as soon as the desktop is back. A `kill` of the Updraft app releases them too; if it crashes or is killed by force, a key
 can stay down on Windows and X11 until it is pressed once by hand.
 
-**Old systems.** The clients for [Windows 3.1 to 8.1 and Mac OS 9 and earlier](old-systems.md#seeing-and-controlling-the-screen) do this too, with the same settings, question, digits and limits. They get the command at their next check, and their half of the session's key is
+**Old systems.** The clients for [Windows 3.1 to 8.1 and Mac OS 9 and earlier](old-systems.md#seeing-and-controlling-the-screen) do this too, with the same settings, question, digits and limits. They get the command within seconds, and their half of the session's key is
 worked out instead of random, so there is no forward secrecy on their side.
 
 **Refusals** of the command: `desktop-off`, `macros-off`, `relay-host` (the relay is not on the fleet server's

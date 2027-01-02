@@ -27,6 +27,6 @@ updraft_add_library(legacy
           src/MacBinary.cpp include/updraft/legacy/MacBinary.h
           src/RiscOsFileType.cpp include/updraft/legacy/RiscOsFileType.h src/PackManFiles.cpp include/updraft/legacy/PackManFiles.h
           src/Payload.cpp include/updraft/legacy/Payload.h
-          src/Cli.cpp include/updraft/legacy/Cli.h src/Host.cpp include/updraft/legacy/Host.h include/updraft/legacy/RunRequest.h include/updraft/legacy/RunResult.h include/updraft/legacy/Step.h
+          src/Cli.cpp include/updraft/legacy/Cli.h src/Watch.cpp include/updraft/legacy/Watch.h include/updraft/legacy/Waiting.h src/Host.cpp include/updraft/legacy/Host.h include/updraft/legacy/RunRequest.h include/updraft/legacy/RunResult.h include/updraft/legacy/Step.h
   PUBLIC_LIBS Updraft::discover Updraft::stuffit Updraft::base Updraft::model Updraft::settings Updraft::files Updraft::fleet Updraft::bundle Updraft::desk Updraft::sealed
   PRIVATE_LIBS Updraft::live Updraft::sodium Updraft::uds_lang Updraft::uds_runtime Updraft::package)

@@ -75,6 +75,7 @@ struct UPDRAFT_LEGACY_EXPORT Config
         bool disks = false;     // every fixed volume with its space
         bool details = false;   // make, model, addresses, who is signed in; without a word of its own as identify
         bool commands = false;  // takes signed commands from the server's answers
+        bool live = false;      // asks every few seconds whether there are any; without a word of its own as commands
         bool software = false;  // what was chosen from the catalogue
         bool requests = false;  // what somebody here asks for
     } report;

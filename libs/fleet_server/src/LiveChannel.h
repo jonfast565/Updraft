@@ -3,11 +3,12 @@
 // | Description: The live channel of agents (/v1/live) and consoles (/admin/live): what there is to  |
 // |              hear of, and its versions.                                                          |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "CommandQueue.h"
 #include "EntryTopics.h"
+#include "LiveChannelAsks.h"
 #include "updraft/live_server/Hub.h"
 
 #include <cstdint>
@@ -56,6 +57,9 @@ public:
                       const std::string& session);
 
     // Under the server's lock, all of these.
+    // For a machine without a line, which says hello in `fields` each time it asks: {"waiting": topic -> version,
+    // "again": seconds until it may ask once more}; null when it may not.
+    Json asked(const std::string& machine, const Json& fields);
     void queued(const updraft::fleet::Command& c); // agents it is for hear of it
     void reported(const std::string& machine,
                   const Json& report); // a report was taken: what the agent has seen, what consoles may show
@@ -98,6 +102,7 @@ private:
     void bump(const std::string& topic);
 
     Access m_access;
+    LiveChannelAsks m_asks;
     std::string m_run;
     static constexpr std::size_t kMostTopics = 50000;
     std::map<std::string, std::uint64_t> m_versions; // topics changed in this run

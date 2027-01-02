@@ -51,11 +51,11 @@ public:
 
     base::TimePoint now() const override { return time; }
 
-    std::int64_t uptimeSeconds() const override
+    std::int64_t uptimeMilliseconds() const override
     {
         const auto since = std::chrono::steady_clock::now() - began;
 
-        return uptime + (ticks ? std::chrono::duration_cast<std::chrono::seconds>(since).count() : 0);
+        return uptime * 1000 + (ticks ? std::chrono::duration_cast<std::chrono::milliseconds>(since).count() : 0);
     }
 
     bool ticks = false; // its clock goes on

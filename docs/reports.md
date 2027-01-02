@@ -15,7 +15,7 @@ Without a fleet server in its settings, a machine reports nothing. With one, eac
 | [`software`](#software), [`requests`](#software) | off | what was chosen from the catalogue, and what people ask for |
 | [`install_logs`](#install-logs) | off | the log of each install |
 | `commands` | off | takes [approved commands](commands.md), and sends their results |
-| `live` | off | keeps a line open, so that commands arrive at once: [live.md](live.md). It shows the server when the machine is on. A list such as `["sse", "poll"]` names the ways it may use |
+| `live` | off | keeps a line open, so that commands arrive at once: [live.md](live.md). It shows the server when the machine is on. A list such as `["sse", "poll"]` names the ways it may use. The clients for old systems [ask every few seconds](live.md#old-systems) instead, and there it is on with `commands` unless set to false |
 | `wake` | off | the hardware addresses of its network cards: [wake.md](wake.md) |
 
 With [`files.enabled`](files.md) the list of its operations with files goes along, encrypted for whoever may see it. The server itself sees only how many there are and how far they are.

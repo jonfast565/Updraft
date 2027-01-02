@@ -5,6 +5,7 @@
 #include "Window.h"
 #include "updraft/legacy/RiscOsFileType.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <kernel.h>
@@ -84,7 +85,36 @@ void Desktop::poll(int hundredths)
         onEvent(block, 32);
     }
 
+    if (s_holds && isPersons(reason, block))
+    {
+        s_kept.push_back({ reason, {} });
+        std::copy_n(block, s_kept.back().block.size(), s_kept.back().block.begin());
+        return;
+    }
+
     take(reason, block);
+}
+
+// A file that is dropped on a window counts, too.
+bool Desktop::isPersons(int reason, const int* block)
+{
+    const bool message = reason == kMessage || reason == kMessageAsked;
+
+    return reason == kClose || reason == kClicked || reason == kKey || reason == kChosen ||
+           (message && (block[4] == kDataLoad || block[4] == kDataOpen));
+}
+
+void Desktop::hold(bool holds)
+{
+    s_holds = holds;
+
+    while (!s_holds && !s_kept.empty())
+    {
+        Kept kept = s_kept.front();
+
+        s_kept.pop_front();
+        take(kept.reason, kept.block.data());
+    }
 }
 
 void Desktop::rest()

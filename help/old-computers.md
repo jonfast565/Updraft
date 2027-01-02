@@ -22,6 +22,10 @@ They install and roll back what you approve, report, and show messages. They hav
 
 New clients join all the same: the code vouches for the server. Older ones can't. **Grant it…** leads to the server's key under **Keys**.
 
+### How fast do they do what I send?
+
+Within seconds, while Updraft is open there. An old Mac with a 68K processor can take up to five minutes. A computer that is off does it once Updraft is open again, if the command is still valid then.
+
 ### Do they update themselves?
 
 Yes, once the package updraft is offered in your software, and a version of it is rolled out. Without a fleet they follow Updraft's own releases.

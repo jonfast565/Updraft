@@ -2,7 +2,7 @@
 // | File:        SetupHost.h                                                                         |
 // | Description: The installer's side of Windows.                                                    |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "NtSystem.h"
@@ -31,7 +31,7 @@ public:
 
     std::string machineName() const override { return {}; }
 
-    std::int64_t uptimeSeconds() const override { return GetTickCount() / 1000; }
+    std::int64_t uptimeMilliseconds() const override { return GetTickCount(); }
 
     bool makeFolder(const std::string& path) override { return Win::makeFolder(path); }
 

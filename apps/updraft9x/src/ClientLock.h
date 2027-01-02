@@ -2,7 +2,7 @@
 // | File:        ClientLock.h                                                                        |
 // | Description: One client at a time.                                                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-29                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "NtSystem.h"
@@ -16,11 +16,12 @@ namespace updraft::win9x
 class ClientLock
 {
 public:
-    explicit ClientLock(int patience)
+    explicit ClientLock(int patience) // seconds
     {
-        while (!take() && patience-- > 0)
+        constexpr int kTries = 10; // in each: whoever only asks the server is soon done
+        for (int left = patience * kTries; !take() && left > 0; --left)
         {
-            Sleep(1000);
+            Sleep(1000 / kTries);
         }
     }
 

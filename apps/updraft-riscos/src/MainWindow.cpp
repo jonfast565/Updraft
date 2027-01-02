@@ -58,7 +58,6 @@ constexpr Box kWells[2] =
 };
 constexpr std::uint32_t kLookAgain = 300; // hundredths of a second
 constexpr std::uint32_t kFilesAgain = 100;
-constexpr std::uint32_t kHour = 60 * 60 * 100;
 constexpr const char* kViewFile = "view.txt";
 
 } // namespace
@@ -73,7 +72,8 @@ MainWindow::MainWindow(legacy::Cli& cli, RiscHost& host)
       m_list(*this, kInside),
       m_icons(*this, kInside),
       m_text(*this, kTextWide, false, 1),
-      m_notes(*this, kInside - 40, true, 0)
+      m_notes(*this, kInside - 40, true, 0),
+      m_watch(host, cli)
 {
     addIcons();
 
@@ -97,7 +97,6 @@ MainWindow::MainWindow(legacy::Cli& cli, RiscHost& host)
 
     m_contents.shelf().icons(!view || base::Text::trimmed(*view) != "list");
     m_contents.show(m_cli.view());
-    m_nextCheck = RiscSystem::ticks() + kHour;
 }
 
 void MainWindow::addIcons()
@@ -536,7 +535,7 @@ void MainWindow::ended()
     m_contents.busy({});
     m_contents.show(m_cli.view());
     m_pictures.forget();
-    m_nextCheck = RiscSystem::ticks() + kHour;
+    m_watch.checked();
 
     for (const legacy::ProductStatus& p : m_cli.products())
     {
@@ -595,12 +594,30 @@ void MainWindow::stopFiles()
 
 void MainWindow::idle()
 {
-    if (!m_contents.isBusy() && std::int32_t(RiscSystem::ticks() - m_nextCheck) >= 0)
+    if (!m_contents.isBusy() && !m_asking && !m_renewed && wantsCheck())
     {
         return check(true);
     }
 
     lookAgain();
+}
+
+// Whoever clicks or types here doesn't wait for a server: the desktop keeps that until the question is over.
+bool MainWindow::wantsCheck()
+{
+    const auto goesOn = []
+    {
+        return !Desktop::isKeeping();
+    };
+
+    m_asking = true;
+    Desktop::hold(true);
+
+    const bool wants = m_watch.wants(goesOn);
+
+    m_asking = false;
+    Desktop::hold(false);
+    return wants;
 }
 
 void MainWindow::endProgram()

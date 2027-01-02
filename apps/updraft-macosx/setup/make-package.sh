@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The installer for old Macs, a .pkg that does what setup.sh does (docs/old-systems.md): the client, its hourly check and the window.
+# The installer for old Macs, a .pkg that does what setup.sh does (docs/old-systems.md): the client, its job and the window.
 #   make-package.sh "build/macosx/Updraft for Mac OS X" x86_64|ppc-i386 VERSION OUT.pkg
 # A package like this needs Mac OS X 10.5; on 10.4 there is setup.sh.
 set -euo pipefail

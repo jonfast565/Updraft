@@ -3,7 +3,7 @@
 A command asks machines to do something now: check for updates, install or go back, run a script, download a file. A person approves it with their own key, in the console or with [`updraftctl`](updraftctl.md#sending-commands).
 The fleet server only passes it on and can't make one. The one exception is [automation](central-control.md#automation), which each machine's owner has to allow.
 
-A machine takes commands once `report.commands` is on. They come with the answer to a report: at the next check, or [within a second](live.md) with `report.live`.
+A machine takes commands once `report.commands` is on. They come with the answer to a report: at the next check, or [within a second](live.md) with `report.live`. [Old systems](live.md#old-systems) have them within seconds.
 
 ## What there is
 

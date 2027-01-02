@@ -37,6 +37,7 @@ std::optional<State> StateFile::load(std::string* why) const
         const auto bytes = Files::read(m_host, path(name), State::kMaxBytes, &error);
         if (auto state = bytes ? State::fromJson(*bytes, &error) : std::nullopt)
         {
+            m_mark = mark(*bytes);
             return state;
         }
 
@@ -91,7 +92,16 @@ bool StateFile::save(const State& state, std::string* why) const
         return false;
     }
 
+    m_mark = mark(json);
     return true;
+}
+
+bool StateFile::isCurrent() const
+{
+    std::string why;
+    const auto bytes = Files::read(m_host, path("state.jsn"), State::kMaxBytes, &why);
+
+    return bytes && mark(*bytes) == m_mark;
 }
 
 } // namespace updraft::legacy

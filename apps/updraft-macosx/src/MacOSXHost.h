@@ -65,7 +65,7 @@ public:
     bool canTell() override { return !person().empty(); }
 
     bool tell(const Notice& notice) override;
-    std::int64_t uptimeSeconds() const override;
+    std::int64_t uptimeMilliseconds() const override;
     bool makeFolder(const std::string& path) override;
     bool rename(const std::string& from, const std::string& to) override;
     std::unique_ptr<legacy::Stream> openPrivate(const std::string& path) override;

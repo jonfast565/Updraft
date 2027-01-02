@@ -14,6 +14,7 @@
 #include "updraft/legacy/ProductStatus.h"
 #include "updraft/legacy/SoftwareStatus.h"
 #include "updraft/legacy/State.h"
+#include "updraft/legacy/Waiting.h"
 #include "updraft/model/FleetAdvice.h"
 
 #include <memory>
@@ -50,6 +51,11 @@ public:
     // Its fleet server hears what is new here, and may have settings: true = there are new ones, so everything has to
     // be read again. What went wrong is for fleetTrouble(); updates go on without it.
     virtual bool talk(bool takeCommands = true) = 0;
+
+    // Asks the fleet server whether anything waits for this computer, and nothing else: no record changes by it.
+    virtual Waiting hear() = 0;
+
+    virtual bool isCurrent() const = 0; // no other program of this client has written the records since
 
     // Signed commands that came with the answer: does what they say; talk() tells how it went.
     virtual bool hasOrders() const = 0;

@@ -432,7 +432,7 @@ bool Reader::fleet()
 
     if (!known(report, "report",
                {
-                   "url", "find", "state", "telemetry", "disks", "identify", "details", "commands", "software",
+                   "url", "find", "state", "telemetry", "disks", "identify", "details", "commands", "live", "software",
                    "requests"
                }) ||
         !flag(report["identify"], "report.identify", &m_c.report.identify) ||
@@ -440,7 +440,7 @@ bool Reader::fleet()
         !flag(report["disks"], "report.disks", &m_c.report.disks) ||
         !flag(report["software"], "report.software", &m_c.report.software) ||
         !flag(report["requests"], "report.requests", &m_c.report.requests) || !details(report) ||
-        !flag(report["commands"], "report.commands", &m_c.report.commands) ||
+        !flag(report["commands"], "report.commands", &m_c.report.commands) || !live(report) ||
         !flag(report["state"], "report.state", &m_c.report.state) ||
         !flag(report["telemetry"], "report.telemetry", &m_c.report.telemetry))
     {

@@ -173,10 +173,10 @@ std::string Membership::authorization(const std::string& path, const std::string
     proof.machine = me.machine;
     proof.run = me.run;
     proof.counter = me.counter = std::max<std::int64_t>(me.counter + 1, now);
-    const std::int64_t began = m_host.uptimeSeconds();
+    const std::int64_t began = m_host.uptimeMilliseconds();
     std::string header = proof.header({ "POST", path, body }, me.realm, me.key);
 
-    m_signing = std::max<std::int64_t>(0, m_host.uptimeSeconds() - began);
+    m_signing = std::max<std::int64_t>(0, m_host.uptimeMilliseconds() - began);
     return header;
 }
 
@@ -631,6 +631,67 @@ std::string Membership::talk(const Json& about, Commands& commands, bool take, b
     }
 
     return renew(answer.random);
+}
+
+bool Membership::waitsForHelp() const
+{
+    const auto open = [](const State::Help& help)
+    {
+        return help.state != HelpState::name(HelpState::State::Closed);
+    };
+
+    return std::ranges::any_of(m_state.help, open);
+}
+
+Waiting Membership::hear(const Commands& commands, const Json& editions)
+{
+    const State::Member& me = m_state.member;
+    if (!m_config.report.live || !m_config.report.server || !me.joined() || me.machine != m_machine)
+    {
+        return {};
+    }
+
+    Waiting out
+    {
+        .end = Waiting::End::Failed
+    };
+
+    if (m_server.empty() && !greet().empty())
+    {
+        return out;
+    }
+
+    Json about = request(Json(Json::Array{}), commands, true);
+
+    if (!editions.isNull())
+    {
+        about.set("updates_seen", editions);
+    }
+
+    if (!waitsForHelp())
+    {
+        about.set("help_seen", Json());
+    }
+
+    int status = 0;
+    Json answer;
+
+    if (!quick("/v1/live", about, &status, &answer).empty() || status != 200 || !answer["waiting"].isObject())
+    {
+        m_server.clear(); // another one may have its address by the next time
+        return out;
+    }
+
+    out.end = Waiting::End::Answered;
+    out.again = answer["again"].integer().value_or(0);
+    out.signing = m_signing;
+
+    if (answer["waiting"].size() > 0)
+    {
+        out.what = Crypto::sha256Hex(answer["waiting"].dump()).substr(0, 16);
+    }
+
+    return out;
 }
 
 // Written beside it first, so a computer that stops on the way still has the settings (CentralSettings::load).

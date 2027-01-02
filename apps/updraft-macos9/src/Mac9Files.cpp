@@ -49,9 +49,9 @@ base::TimePoint Mac9Files::now() const
     return base::Time::now() - std::chrono::seconds(secondsFromGmt());
 }
 
-std::int64_t Mac9Files::uptimeSeconds() const
+std::int64_t Mac9Files::uptimeMilliseconds() const
 {
-    return TickCount() / 60;
+    return std::int64_t(TickCount()) * 1000 / 60;
 }
 
 bool Mac9Files::makeFolder(const std::string& path)

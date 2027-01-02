@@ -12,6 +12,7 @@
 #include "ShelfPane.h"
 #include "updraft/legacy/Cli.h"
 #include "updraft/legacy/Contents.h"
+#include "updraft/legacy/Watch.h"
 
 #include <string>
 #include <vector>
@@ -47,6 +48,9 @@ public:
     void settings(); // their window, until it is closed
     void help();     // the same, about the open page
     void idle();     // looks again at the programs while their tab is open
+    void watch();    // checks when it is time, or when the fleet server has something for this computer
+
+    bool isAsking() const { return m_asking; } // whether it has: nothing else may begin meanwhile
 
     void step(const legacy::Step& step) { m_contents.bars().step(step); }
 
@@ -129,9 +133,11 @@ private:
     MacPrograms m_programs;
     std::vector<legacy::Contents::Row> m_running; // the programs that the list shows
     bool m_renewed = false;
+    bool m_asking = false;
     unsigned long m_nextLook = 0; // in ticks
     NotesPane m_notes;
     ShelfPane m_shelf;
+    legacy::Watch m_watch;
 };
 
 } // namespace updraft::macos9

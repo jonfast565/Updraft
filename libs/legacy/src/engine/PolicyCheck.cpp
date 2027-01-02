@@ -79,10 +79,7 @@ bool PolicyCheck::check(std::string* why)
 // PolicyDesk::awaitsFirstPolicy.
 bool PolicyCheck::awaitsFirstPolicy(const std::string& why) const
 {
-    const auto& fleet = m_common.config.report.server;
-
-    return fleet && m_common.config.updates.web() && m_common.config.updates.server() == fleet->server() &&
-           m_common.config.updates.port() == fleet->port() && m_common.state.policies.lastSerial() < 0 &&
+    return m_common.fleetPublishes() && m_common.state.policies.lastSerial() < 0 &&
            why.find(Download::kMissing) != std::string::npos;
 }
 

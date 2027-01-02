@@ -233,6 +233,19 @@ bool ClientEngine::talk(bool takeCommands)
     return news;
 }
 
+Waiting ClientEngine::hear()
+{
+    return m_common.membership ? m_common.membership->hear(*m_common.commands, editions()) : Waiting();
+}
+
+base::Json ClientEngine::editions() const
+{
+    return m_common.fleetPublishes() ? base::Json()
+                                           .set("policy", m_common.state.policies.lastSerial())
+                                           .set("catalog", m_common.state.catalogues.lastSerial())
+                                     : base::Json();
+}
+
 // The computer stopped while a package was being installed: it is as it was before, and a person decides what is next.
 void ClientEngine::settle()
 {

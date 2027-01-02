@@ -769,6 +769,8 @@ How it works: [central-control.md](central-control.md#at-the-computer).
 - **Hints only.** `/v1/live` and `/admin/live` say which topics changed and carry no command or data, so a hostile server gains one thing: it can
   make an agent report sooner. The agent limits how often a hint may do that and waits longer after hints that led to nothing.
 - **What the server learns.** An open line shows when a machine is on. `report.live` is off by default and needs `report.commands`.
+  The clients for old systems ask every few seconds instead, as soon as they take commands: their owner has let the fleet act on them already, and "on" is all it adds.
+  Such a question is sealed like their reports and leads to a check at most. The same hint counts again only after a minute, then later and later.
 - **Who may listen.** An agent signs with its machine's key, a console needs a sign-in; both go in headers. The console's topics tell a viewer that something
   changed, not what. The line ends with the sign-in or the account, and does not count as use of it.
 - **A machine hears only of itself.** Which machine it is comes from the signature, not from what it says.

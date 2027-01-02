@@ -1,6 +1,9 @@
 #include "MainClient.h"
 
 #include "AdminFolder.h"
+#include "Asker.h"
+#include "BusyMark.h"
+#include "NtFeatures.h"
 #include "NtService.h"
 #include "NtSystem.h"
 #include "TakeOver.h"
@@ -43,12 +46,7 @@ int MainClient::start(const Words& words)
 
     if (win9x::NtService::there() && verb == "service")
     {
-        const auto core = []
-        {
-            once({ "check" });
-        };
-
-        return ended(win9x::NtService::serve(core));
+        return ended(win9x::NtService::serve(&MainClient::serve));
     }
 
     if (win9x::NtService::there() && verb == "service-remove")
@@ -71,7 +69,65 @@ int MainClient::start(const Words& words)
         return ended(win9x::NtService::install());
     }
 
-    return once(words);
+    return verb == "watch" ? watch() : once(words);
+}
+
+int MainClient::watch()
+{
+    // The service does it, whoever is signed in.
+    if (win9x::NtService::there() && win9x::NtService::installed())
+    {
+        return legacy::Cli::Ok;
+    }
+
+    const HWND window = FindWindowA(UPDRAFT_WINDOW_CLASS, nullptr);
+
+    const auto goesOn = [window]
+    {
+        return window && IsWindow(window) && !win9x::BusyMark::isUp();
+    };
+
+    win9x::Asker asker(win9x::Win9xHost::programFolder());
+
+    asker.recall();
+    asker.checked(); // the window starts this after each check
+
+    while (goesOn() && !asker.isOff())
+    {
+        if (asker.wants(goesOn))
+        {
+            asker.keep();
+            return legacy::Cli::News;
+        }
+
+        constexpr DWORD kStep = 100;
+
+        Sleep(kStep);
+    }
+
+    return legacy::Cli::Ok;
+}
+
+void MainClient::serve(const win9x::NtService::Pause& pause)
+{
+    win9x::Asker asker(win9x::Win9xHost::programFolder());
+
+    const auto goesOn = [&pause]
+    {
+        return pause(0);
+    };
+
+    once({ "check" });
+    asker.checked();
+
+    while (pause(legacy::Watch::kOften * 1000))
+    {
+        if (asker.wants(goesOn) && pause(0))
+        {
+            once({ "check" });
+            asker.checked();
+        }
+    }
 }
 
 int MainClient::takeOver(const Words& words)

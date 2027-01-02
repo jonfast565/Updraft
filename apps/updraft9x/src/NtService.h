@@ -1,26 +1,28 @@
 // +--------------------------------------------------------------------------------------------------+
 // | File:        NtService.h                                                                         |
-// | Description: updraftnt.exe as a Windows service: a check at the start and then every hour, as    |
-// |              SYSTEM and whoever is signed in.                                                    |
+// | Description: updraftnt.exe as a Windows service: a check at the start, every hour and when the   |
+// |              fleet has something, as SYSTEM and whoever is signed in.                            |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Services.h"
 
+#include <functional>
 #include <string>
 #include <windows.h>
 
 namespace updraft::win9x
 {
 
-// updraftnt.exe as a Windows service: a check at the start and then every hour, as SYSTEM and whoever is signed in.
-// What asks questions is never started by it. `updraftnt.exe service-install` sets it up, `service-remove` takes it
-// away.
+// updraftnt.exe as a Windows service: a check at the start, every hour and when the fleet has something, as SYSTEM and
+// whoever is signed in. What asks questions is never started by it. `updraftnt.exe service-install` sets it up,
+// `service-remove` takes it away.
 class NtService
 {
 public:
-    using Work = void (*)();
+    using Pause = std::function<bool(DWORD)>; // so many milliseconds; false: it has to end
+    using Work = void (*)(const Pause& pause);
     static bool there();
     static std::string install(); // "" or why not
     static std::string remove();  // it has ended by then

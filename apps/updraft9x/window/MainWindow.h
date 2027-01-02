@@ -6,6 +6,7 @@
 // | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "BusyMark.h"
 #include "ClientProcess.h"
 #include "HelpViewer.h"
 #include "ShelfView.h"
@@ -26,8 +27,8 @@ namespace updraft::win9x
 {
 
 // The one window: a dialog of Windows' own controls (window.rc), filled from legacy::Contents, and the client doing the
-// work. Closed, it goes on as an icon beside the clock and checks every hour; where Windows has no such icon, closing
-// ends it.
+// work. Closed, it goes on as an icon beside the clock and checks every hour and when the fleet has something; where
+// Windows has no such icon, closing ends it.
 class MainWindow
 {
 public:
@@ -41,6 +42,7 @@ private:
 
     explicit MainWindow(std::string folder)
         : m_client(folder),
+          m_asker(folder),
           m_folder(folder),
           m_help(folder),
           m_shelf(m_contents, m_client, folder)
@@ -93,7 +95,9 @@ private:
     void reload();    // status.ini
 
     void start(Action action, const std::string& answer = {});
-    void watch(); // the client's end
+    void watch();      // the client's end
+    void ask();        // whether the client that asks the fleet server found something, or starts it
+    void stopAsking(); // before another client starts: Windows 3.1 starts none twice, 95 replaces none that runs
     void about() const;
     void help(); // about the open page
     void settings();
@@ -114,6 +118,9 @@ private:
     HWND m_window = nullptr;
     HINSTANCE m_program = nullptr;
     ClientProcess m_client;
+    ClientProcess m_asker; // `watch`
+    BusyMark m_mark;
+    bool m_asked = true; // it ended without news: not again before the next check
     std::string m_folder;
     Tray m_tray;
     HMENU m_trayMenu = nullptr;

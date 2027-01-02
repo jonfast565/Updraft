@@ -15,6 +15,6 @@ install -o root -g wheel -m 644 "$TO/new/com.updraft.client.plist" "$JOB"; say "
 rm -rf "$APPS/Updraft.app"
 cp -R "$TO/new/Updraft.app" "$APPS/"; say "Copied $APPS/Updraft.app"
 rm -rf "$TO/new"
-launchctl load -w "$JOB"; say "Checks every hour"
+launchctl load -w "$JOB"; say "Started its job"
 say "Installed"
 exit 0

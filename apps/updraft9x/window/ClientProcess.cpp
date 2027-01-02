@@ -42,6 +42,16 @@ bool ClientProcess::ended(unsigned long* code)
     return true;
 }
 
+void ClientProcess::waitFor()
+{
+    constexpr DWORD kPatience = 5000;
+    if (m_process)
+    {
+        NtSystem::ended(m_process, kPatience);
+        close();
+    }
+}
+
 bool ClientProcess::mayWork() const
 {
     const HANDLE handle = CreateFileA((m_folder + "\\status.ini").c_str(), GENERIC_WRITE,

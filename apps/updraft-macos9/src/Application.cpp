@@ -72,6 +72,14 @@ Application::Application(macos9::Mac9Host& host, legacy::Cli& cli)
 {
     host.onWorking = [this](const std::string& what)
     {
+        if (m_window.isAsking())
+        {
+            EventRecord none;
+
+            WaitNextEvent(0, &none, 0, nullptr); // the other programs' turn
+            return;
+        }
+
         m_window.working(what);
         breathe();
     };
@@ -113,6 +121,7 @@ void Application::run()
 
         pump(event, 30);
         m_window.idle();
+        m_window.watch();
     }
 }
 

@@ -13,7 +13,7 @@ void ClientFolder::clear(bool own)
     for (const char* file :
     {
         "status.ini", "progress.ini", "settings.jsn", "settings.new", "config.new", "state.new", "seed.bin",
-        "catalog.jsn", "catalog.sig", "updraft.ini", "install.log"
+        "catalog.jsn", "catalog.sig", "updraft.ini", "install.log", "told.txt"
     })
     {
         m_ground.remove(m_folder + "/" + file);

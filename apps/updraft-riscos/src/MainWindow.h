@@ -16,6 +16,7 @@
 #include "TextPane.h"
 #include "updraft/legacy/Cli.h"
 #include "updraft/legacy/Contents.h"
+#include "updraft/legacy/Watch.h"
 #include "Window.h"
 
 #include <memory>
@@ -75,6 +76,7 @@ private:
     void endProgram();
     void stopFiles();
     void lookAgain();
+    bool wantsCheck();
 
     bool isLive() const { return m_tab == Tab::Programs || m_tab == Tab::Files; } // what it shows changes by itself
 
@@ -111,6 +113,7 @@ private:
     TextPane m_text;
     TextPane m_notes;
     HelpWindow m_help;
+    legacy::Watch m_watch;
 
     std::vector<int> m_tabs;
     int m_findLabel = -1;
@@ -130,7 +133,7 @@ private:
     int m_bars[2] = { -1, -1 };
 
     std::uint32_t m_nextLook = 0;
-    std::uint32_t m_nextCheck = 0;
+    bool m_asking = false;
     bool m_renewed = false;
     int m_event = 0; // the chosen line of the history
     int m_fact = -1; // and of This Computer

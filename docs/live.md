@@ -3,13 +3,15 @@
 Everything Updraft does over the network works on every kind of connection. What a client or a network can't do costs speed and
 nothing else, so an agent for an old system needs no more than HTTP requests and JSON.
 
-| | WebSocket | Server-sent events | Long polling | Ordinary requests only |
+| | WebSocket | Server-sent events | Long polling | Ordinary requests only (4) |
 |---|---|---|---|---|
 | Reports, results, script output, install logs | yes | yes | yes | yes |
 | Approved commands (install, roll back, scripts, stop, pause) | at once | at once | at once | at the next report |
 | Another update policy, catalogue or trust file on the fleet server | at once | at once | at once | at the next check |
 | Console lists, output and logs | at once | at once | at once | every 3 to 15 seconds |
 | Terminals, services and logs, screen sharing | yes | yes | yes | needs one of the three |
+
+(4) The [clients for old systems](#old-systems) ask every few seconds instead and have most of it within seconds.
 
 Clients try them from left to right. The two ends don't have to match: a machine on long polling works with a console on a WebSocket.
 
@@ -24,7 +26,7 @@ A machine that named no products, and any machine when the server doesn't know w
 - The agent says which policy and catalogue it has (`updates_seen`, two numbers), and only when it gets its updates from the same fleet server. It then checks as it does on its timer.
 - **No loops:** each edition is told once. A check that began after the hint counts for it, so there is no second one. Hints that bring nothing are answered later and later, up to 15 minutes apart.
 - A policy approved in the console is told at once, one that `updraftctl` wrote into the folder within a minute. With many machines the checks are spread over up to 30 seconds.
-- Agents that get their updates from GitHub or another server, and the clients for old systems, which have no line, hear of it at their next check.
+- Agents that get their updates from GitHub or another server, hear of it at their next check.
 
 - Client: `{"topics": {"commands": "<version it was told last>"}, "transports": ["websocket", "sse", "poll"]}`. An agent adds the serials it has seen.
 - Server: `{"topics": {"commands": "<version now>"}, "offers": ["websocket", "sse", "poll"], "after_ms": 40}`, with what differs from what the client named.
@@ -38,6 +40,15 @@ Nothing has to be kept or repeated for a client that was away. A lost hint costs
 | Long polling | `POST` with `Accept: application/json` | one object, after at most 50 s; then ask again |
 
 An open console does not extend a sign-in, and its line ends with it.
+
+## Old systems
+The clients for [old systems](old-systems.md) keep no line open. While one runs, it asks its fleet server **every 2 seconds** whether something waits: a sealed request to `/v1/live`, answered at once.
+
+- Client: `{"topics": {...}}` with what it has. Server: `{"waiting": {"commands": "..."}, "again": 2}`. `again` is how many seconds it should wait: 2 for up to 50 such computers, a second more for each 25, at most 60.
+- When something waits, it checks as if somebody had pressed *Check Now*. What a check didn't settle leads to the next one after a minute, then 2, 4 and so on, up to an hour.
+- **It is no burden.** A computer that needs long to sign a request asks less often: a second of signing means 20 seconds' pause, and 5 minutes is the most. So does one whose server doesn't answer. Whoever clicks or types there comes first.
+- It needs `report.commands`, and `"live": false` under `report` switches it off. Unlike the agent's, **it is on unless it is switched off**, because without it these clients would hear of a command an hour later.
+- A new trust file is no hint for them: they look at it with every check.
 
 ## Terminals and screen sharing
 The relay (`--desk`, see [desktop.md](desktop.md)) passes sealed messages between the two sides at `/v1/desk/<session>/agent` and `/viewer`.
@@ -59,4 +70,4 @@ tried first there for 30 minutes.
 - Measured between a console on a Mac and `cmd` in a Windows 11 VM on it, from a key press to the changed screen (median): 4 ms with a
   WebSocket, about 48 ms with events, 27 to 40 ms with long polling. A terminal opened in 0.1 to 0.3 seconds with each of them.
 - A WebSocket goes to the server directly. Where only a proxy leads out, the other two are used; they take the agent's configured proxy or the system's.
-- A line shows the server when a machine is on, so `report.live` is off until the machine's owner turns it on.
+- A line shows the server when a machine is on, so an agent's `report.live` is off until the machine's owner turns it on.

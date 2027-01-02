@@ -1,14 +1,15 @@
 #include "MacClient.h"
 
+#include "FolderLock.h"
 #include "MacOSXHost.h"
 #include "updraft/legacy/Cli.h"
 #include "updraft/legacy/Files.h"
+#include "updraft/legacy/Watch.h"
 
 #include <cstdio>
 
-#include <fcntl.h>
-#include <sys/file.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 using namespace updraft;
 
@@ -23,6 +24,11 @@ int MacClient::run(const Words& words)
 
     const std::string folder = macosx::MacOSXHost::programFolder();
 
+    return words.size() == 1 && words[0] == "watch" ? watch(folder) : once(words, folder);
+}
+
+int MacClient::once(const Words& words, const std::string& folder)
+{
     if (const std::string why = macosx::MacOSXHost::distrust(folder); !why.empty())
     {
         std::puts(why.c_str());
@@ -35,32 +41,55 @@ int MacClient::run(const Words& words)
         return code;
     }
 
-    if (const int code = lock(folder); code != 0)
+    constexpr int kPatience = 6; // for one that only asks the server
+    const FolderLock lock(folder, kPatience);
+    if (!lock)
     {
-        return code;
+        std::puts(lock.canWrite() ? "Updraft is already running" : "Cannot write in the client's folder");
+        return lock.canWrite() ? kBusy : int(legacy::Cli::Failed);
     }
 
     return work(words, folder);
 }
 
-// 0, or the exit code when another one runs. The lock is let go when the program ends, however that happens.
-int MacClient::lock(const std::string& folder)
+// Ends only once the program was replaced: launchd starts the new one. The lock is held for each question alone, so
+// that the window's clients get their turn.
+int MacClient::watch(const std::string& folder)
 {
-    const int file = open((folder + "/lock").c_str(), O_CREAT | O_RDWR, 0644);
+    macosx::MacOSXHost host;
+    legacy::Cli cli(host, folder);
+    legacy::Watch watch(host, cli);
+    const std::string program = folder + "/updraft-client";
+    struct stat mine = {};
+    struct stat now = {};
 
-    if (file < 0)
+    stat(program.c_str(), &mine);
+
+    do
     {
-        std::puts("Cannot write in the client's folder");
-        return legacy::Cli::Failed;
+        if (isDue(watch, cli, folder))
+        {
+            once({ "check" }, folder);
+            std::fflush(stdout);
+            watch.checked();
+        }
+
+        sleep(unsigned(legacy::Watch::kOften));
+    } while (stat(program.c_str(), &now) != 0 || (now.st_ino == mine.st_ino && now.st_mtime == mine.st_mtime));
+
+    return legacy::Cli::Ok;
+}
+
+bool MacClient::isDue(legacy::Watch& watch, legacy::Cli& cli, const std::string& folder)
+{
+    const FolderLock lock(folder, 0);
+    if (!lock || !macosx::MacOSXHost::distrust(folder).empty())
+    {
+        return false;
     }
 
-    if (flock(file, LOCK_EX | LOCK_NB) != 0)
-    {
-        std::puts("Updraft is already running");
-        return kBusy;
-    }
-
-    return 0;
+    cli.refresh();
+    return watch.wants();
 }
 
 int MacClient::work(const Words& words, const std::string& folder)

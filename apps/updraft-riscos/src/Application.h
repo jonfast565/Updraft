@@ -1,7 +1,7 @@
 // +--------------------------------------------------------------------------------------------------+
 // | File:        Application.h                                                                       |
-// | Description: Updraft on the icon bar: it checks when it starts and every hour, and shows its     |
-// |              window when somebody clicks.                                                        |
+// | Description: Updraft on the icon bar: it checks when it starts, every hour and when the fleet    |
+// |              has something, and shows its window when somebody clicks.                           |
 // | Author:      Jonathan Fast                                                                       |
 // | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
@@ -16,7 +16,8 @@
 namespace updraft::riscos
 {
 
-// Updraft on the icon bar: it checks when it starts and every hour, and shows its window when somebody clicks.
+// Updraft on the icon bar: it checks when it starts, every hour and when the fleet has something, and shows its window
+// when somebody clicks.
 class Application
 {
 public:

@@ -93,9 +93,10 @@ They have the client and its window; on the classic Mac and RISC OS both are one
 | Ask first, pause, skip, maintenance window, schedule | Yes | Yes | Yes | Yes | Yes | Yes |
 | The client updates itself | Yes | Yes | Yes | Yes | Yes | Yes |
 | Leave files of system packages alone | No | No | No | No | No | Yes (7) |
-| Looks for updates | every hour (8) | at its start | at its start | every hour | at its start | every hour while open |
+| Looks for updates | every hour (8) | every hour while open | every hour while open | every hour | every hour while open | every hour while open |
+| Hears from its fleet server within seconds | Yes (8) | Yes (9) | Yes (9) | Yes | Yes (9) | Yes (9) |
 
-(1) Gopher is untried there. (2) No registry. (3) `.msi` needs Windows Installer on the computer, and is untried on all of them. (4) A `.bin` runs only with somebody there, and is never recorded as installed. System 6 takes packages and `.sit` only. (5) `.msi` only from Windows 2000 on. On Mac OS X: `.pkg` from 10.7, apps from 10.9.5. Where it can't be checked, an installer that names a signer is refused. (6) Only an AppleScript can be the check, so System 6 has none. (7) Those of PackMan. (8) With its service; without one, at its start.
+(1) Gopher is untried there. (2) No registry. (3) `.msi` needs Windows Installer on the computer, and is untried on all of them. (4) A `.bin` runs only with somebody there, and is never recorded as installed. System 6 takes packages and `.sit` only. (5) `.msi` only from Windows 2000 on. On Mac OS X: `.pkg` from 10.7, apps from 10.9.5. Where it can't be checked, an installer that names a signer is refused. (6) Only an AppleScript can be the check, so System 6 has none. (7) Those of PackMan. (8) With its service; without one, while its window is open. (9) While it is open; a slow processor [asks less often](live.md#old-systems).
 
 ## System packages and the system's own updates
 
@@ -187,7 +188,7 @@ Every action a person can approve ([commands.md](commands.md)), by its name in `
 
 (1) Where there is a manager from the table above. (2) Needs an agent for the whole computer. (3) Not tried with a computer that really slept. (4) From macOS 12.3 on, once the system's permissions are given. (5) X11, and Wayland with GNOME or KDE. Not sway and others built on wlroots. (6) Windows 10 from version 1809. (7) With systemd. (8) See [virtual machines](#virtual-machines-and-network-boot) below.
 
-**The clients for old systems** take commands only at their next check, and only while they run.
+**The clients for old systems** take commands [within seconds](live.md#old-systems), and only while they run.
 
 | Action | NT | 95 | 3.1 | Mac OS X | Classic Mac | RISC OS |
 |---|---|---|---|---|---|---|

@@ -1,5 +1,6 @@
 #include "Reports.h"
 
+#include "updraft/legacy/Watch.h"
 #include "updraft/model/AssignedRecord.h"
 #include "updraft/model/Catalog.h"
 #include "updraft/model/KeyFingerprint.h"
@@ -190,7 +191,7 @@ base::Json Reports::telemetryReport(const base::Json& groups) const
         .set("machine", m_common.scopeId())
         .set("platform", m_common.host.platform())
         .set("agent", Common::version().toString())
-        .set("check_interval_minutes", 24 * 60)
+        .set("check_interval_minutes", Watch::kHour / 60)
         .set("facts", std::move(facts))
         .set("host_groups", groups);
 }

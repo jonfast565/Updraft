@@ -2,13 +2,15 @@
 // | File:        StateFile.h                                                                         |
 // | Description: One file and its backup.                                                            |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/legacy/Export.h"
 #include "updraft/legacy/Host.h"
 #include "updraft/legacy/State.h"
 
+#include <cstddef>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -27,11 +29,16 @@ public:
     // accept an old policy again.
     std::optional<State> load(std::string* why) const;
     bool save(const State& state, std::string* why) const;
+    bool isCurrent() const; // nobody else has written it since this one read or wrote it
 
 private:
     std::string path(std::string_view name) const;
+
+    static std::size_t mark(std::string_view bytes) { return std::hash<std::string_view>()(bytes); }
+
     Host& m_host;
     std::string m_folder;
+    mutable std::size_t m_mark = 0; // of what it says now
 };
 
 } // namespace updraft::legacy

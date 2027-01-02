@@ -262,6 +262,19 @@ int Cli::change(const std::vector<std::string>& args)
     return fail("The settings are as they were: " + why, NotSaved);
 }
 
+Waiting Cli::hear()
+{
+    return m_engine ? m_engine->hear() : Waiting();
+}
+
+void Cli::refresh()
+{
+    if (!m_engine || !m_engine->isCurrent())
+    {
+        open(false);
+    }
+}
+
 int Cli::work(const std::vector<std::string>& args)
 {
     m_error.clear();

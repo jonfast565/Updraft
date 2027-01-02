@@ -101,6 +101,21 @@ public:
         return true;
     }
 
+    // As a screen reader does it, without the mouse or the keyboard; false when it is not there or can't be.
+    static bool press(QQuickWindow* w, const QString& name)
+    {
+        QAccessibleInterface* there = QAccessible::queryAccessibleInterface(item(w, name));
+
+        if (!there || !canPress(there))
+        {
+            return false;
+        }
+
+        there->actionInterface()->doAction(QAccessibleActionInterface::pressAction());
+        settle();
+        return true;
+    }
+
     static void settle()
     {
         for (int i = 0; i < 5; ++i)
@@ -130,7 +145,7 @@ public:
         }
     }
 
-    // What a screen reader could not name, "" when there is nothing.
+    // What a screen reader could not name, and which tabs it could not press; "" when there is nothing.
     static QString unnamed(QQuickWindow* w)
     {
         QStringList out;
@@ -186,6 +201,13 @@ private:
         return nullptr;
     }
 
+    static bool canPress(QAccessibleInterface* i)
+    {
+        QAccessibleActionInterface* actions = i->actionInterface();
+
+        return actions && actions->actionNames().contains(QAccessibleActionInterface::pressAction());
+    }
+
     static void collect(QAccessibleInterface* i, QStringList& out)
     {
         if (!i || i->state().invisible)
@@ -195,6 +217,7 @@ private:
 
         constexpr auto kSwitch = QAccessible::Role(0x87); // QAccessible::Switch, which Qt 6.8 doesn't name yet
         const auto role = i->role();
+
         const bool control = role == QAccessible::Button || role == QAccessible::EditableText ||
                              role == QAccessible::CheckBox || role == QAccessible::ComboBox ||
                              role == QAccessible::List || role == QAccessible::ListItem ||
@@ -202,6 +225,11 @@ private:
         if (control && i->text(QAccessible::Name).trimmed().isEmpty())
         {
             out << (i->object() ? QString::fromLatin1(i->object()->metaObject()->className()) : QStringLiteral("?"));
+        }
+
+        if (role == QAccessible::PageTab && !canPress(i))
+        {
+            out << i->text(QAccessible::Name) + QStringLiteral(" (can't be pressed)");
         }
 
         for (int c = 0; c < i->childCount(); ++c)

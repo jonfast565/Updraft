@@ -32,4 +32,4 @@ install -o root -g wheel -m 644 "$HERE/com.updraft.client.plist" "$JOB"
 rm -rf /Applications/Updraft.app
 cp -R "$FROM/Updraft.app" /Applications/
 launchctl load -w "$JOB"
-echo "Updraft is installed. It checks every hour; Updraft in Applications shows what it found."
+echo "Updraft is installed. It checks every hour and when the fleet has something; Updraft in Applications shows what it found."

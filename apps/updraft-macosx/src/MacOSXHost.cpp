@@ -145,13 +145,20 @@ bool MacOSXHost::tell(const Notice& n)
     return shown && (said & 3) == kCFUserNotificationDefaultResponse;
 }
 
-std::int64_t MacOSXHost::uptimeSeconds() const
+std::int64_t MacOSXHost::uptimeMilliseconds() const
 {
     timeval started = {};
     std::size_t size = sizeof started;
     int what[] = { CTL_KERN, KERN_BOOTTIME };
 
-    return sysctl(what, 2, &started, &size, nullptr, 0) == 0 ? std::int64_t(time(nullptr) - started.tv_sec) : 0;
+    timeval now = {};
+
+    if (sysctl(what, 2, &started, &size, nullptr, 0) != 0 || gettimeofday(&now, nullptr) != 0)
+    {
+        return 0;
+    }
+
+    return std::int64_t(now.tv_sec - started.tv_sec) * 1000 + (now.tv_usec - started.tv_usec) / 1000;
 }
 
 bool MacOSXHost::commit(std::FILE* file)

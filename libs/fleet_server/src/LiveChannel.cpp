@@ -312,9 +312,38 @@ void LiveChannel::reported(const std::string& machine, const Json& report)
     m_hub.update("agent", machine, fields);
 }
 
+LiveChannel::Json LiveChannel::asked(const std::string& machine, const Json& fields)
+{
+    Hello hello;
+    hello.fields = fields;
+
+    const auto now = agentNow({ "agent", machine, {}, {}, {} }, hello);
+
+    if (!now)
+    {
+        return {};
+    }
+
+    Json waiting = Json::Object{};
+
+    for (const auto& [topic, version] : now->topics)
+    {
+        waiting.set(topic, version);
+    }
+
+    return Json()
+        .set("waiting", std::move(waiting))
+        .set("again", m_asks.take(machine, updraft::base::Time::now()).count());
+}
+
 std::string LiveChannel::transportOf(const std::string& machine) const
 {
     const auto transport = m_hub.transportOf("agent", machine);
+
+    if (!transport && m_asks.has(machine, updraft::base::Time::now()))
+    {
+        return updraft::live::Transports::name(updraft::live::Transport::Poll);
+    }
 
     return transport ? updraft::live::Transports::name(*transport) : std::string();
 }

@@ -4,6 +4,7 @@
 #include "OldBench.h"
 #include "OldPc.h"
 #include "OrdersBench.h"
+#include "updraft/db/Database.h"
 #include "updraft/desk/Codecs.h"
 #include "updraft/desk/ViewerSession.h"
 #include "updraft/desk_net/RelayLink.h"
@@ -1011,8 +1012,44 @@ public:
                         200);
         UPDRAFT_COMPARE(ask(key, path, body(ticket)), 403);
     }
+
+    // The console has its button off. Whoever asks all the same hears no at once, and so they do where the server lets
+    // it through.
+    void thereIsNoTerminal()
+    {
+        Bench bench;
+
+        const auto terminal = [&bench]
+        {
+            Command c = bench.command(CommandAction::Terminal);
+            c.terminal.session = DesktopGrant::newSession();
+            c.terminal.viewerKey = Crypto::keyPairFrom(std::string(32, 'v')).publicKey;
+            c.terminal.relay = bench.relayUrl;
+            c.terminal.minutes = 30;
+
+            return c;
+        };
+
+        const auto answer =
+            bench.post("/admin/commands", *Json::parse(fleet::CommandSigner::sign(terminal(), bench.kim)));
+
+        UPDRAFT_COMPARE(answer.status, 400);
+        REQUIRE_MESSAGE(base::Text::contains(answer.text, "too old"), answer.text);
+
+        std::string why;
+        const auto db = db::Database::open("sqlite://" + bench.tokens, &why);
+
+        REQUIRE_MESSAGE(db, why);
+        REQUIRE(db->execute("DELETE FROM machine_lacks")); // a server that doesn't know it
+
+        const std::string id = bench.send(terminal());
+
+        bench.pc.run();
+        UPDRAFT_COMPARE(bench.result(id), std::string("refused old-system"));
+    }
 };
 
+UPDRAFT_CASE(TstOldDesktop, thereIsNoTerminal)
 UPDRAFT_CASE(TstOldDesktop, aWholeSession)
 UPDRAFT_CASE(TstOldDesktop, thePersonAndTheOwnerDecide)
 UPDRAFT_CASE(TstOldDesktop, controlIsNarrowed)

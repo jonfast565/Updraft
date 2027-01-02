@@ -30,6 +30,7 @@ public:
     bool running() const { return m_process != nullptr; }
 
     bool ended(unsigned long* code); // true once, when it has ended
+    void waitFor();                  // its end, which it was asked for, but not for long
     bool mayWork() const;            // this person can change its folder, or it can keep nothing
     bool append(const char* name, const std::string& text) const;
     std::string file(const char* name) const; // a small file of its folder; "" = not there

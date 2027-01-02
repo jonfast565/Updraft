@@ -2,7 +2,7 @@
 // | File:        Host.h                                                                              |
 // | Description: What the engine needs from the system it runs on.                                   |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Time.h"
@@ -146,7 +146,10 @@ public:
 
     virtual base::TimePoint now() const { return base::Time::now(); }
 
-    virtual std::int64_t uptimeSeconds() const = 0;       // since the system started
+    virtual std::int64_t uptimeMilliseconds() const = 0; // since the system started
+
+    std::int64_t uptimeSeconds() const { return uptimeMilliseconds() / 1000; }
+
     virtual bool makeFolder(const std::string& path) = 0; // true when it is there afterwards
     // Files are the C library's, unless the system's own is not up to it (Mac OS 9).
     virtual std::unique_ptr<Stream> open(const std::string& path,

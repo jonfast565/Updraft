@@ -1754,6 +1754,30 @@ public:
 
     // On a Mac a window that goes while it is in front still says that it is no longer active (offscreen it doesn't, so
     // it is said here).
+    // As VoiceOver does it: no mouse and no key.
+    void aScreenReaderOpensPagesAndTabs()
+    {
+        FleetWindowWorld world;
+
+        world.enter("vera");
+
+        QQuickWindow* window = world.w();
+
+        const auto place = [](ConsoleDesk::Place p)
+        {
+            return QStringLiteral("place%1").arg(int(p));
+        };
+
+        REQUIRE(QuickLook::press(window, place(ConsoleDesk::Rollouts)));
+        UPDRAFT_COMPARE(int(world.desk()->place()), int(ConsoleDesk::Rollouts));
+        REQUIRE(QuickLook::press(window, place(ConsoleDesk::Activity)));
+        UPDRAFT_COMPARE(int(world.desk()->place()), int(ConsoleDesk::Activity));
+        QuickLook::settle();
+        REQUIRE(QuickLook::press(window, "choice1"));
+        REQUIRE(QuickLook::item(window, "choice1")->property("checked").toBool());
+        UPDRAFT_COMPARE(QuickLook::unnamed(window), QString());
+    }
+
     void itGoesWhileItIsInFront()
     {
         FleetWindowWorld world;
@@ -1954,6 +1978,7 @@ public:
 };
 
 UPDRAFT_CASE(TstFleetWindow, whatAMachineCanNotDoIsOff)
+UPDRAFT_CASE(TstFleetWindow, aScreenReaderOpensPagesAndTabs)
 UPDRAFT_CASE(TstFleetWindow, theOlderSideIsNamed)
 UPDRAFT_CASE(TstFleetWindow, signingInAndOut)
 UPDRAFT_CASE(TstFleetWindow, itGoesWhileItIsInFront)

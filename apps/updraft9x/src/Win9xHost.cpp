@@ -132,9 +132,9 @@ legacy::Host::OwnWay Win9xHost::ownWay() const
     return NtSystem::version() > 0 ? OwnWay::InPlace : OwnWay::Beside;
 }
 
-std::int64_t Win9xHost::uptimeSeconds() const
+std::int64_t Win9xHost::uptimeMilliseconds() const
 {
-    return GetTickCount() / 1000;
+    return GetTickCount();
 }
 
 bool Win9xHost::commit(std::FILE* file)

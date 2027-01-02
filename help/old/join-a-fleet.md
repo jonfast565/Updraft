@@ -22,7 +22,7 @@ On the same network this computer finds it by itself, with its next check.
 
 ### The computer doesn't show up
 
-It reports with its next check. Choose **Check Now**. The clock has to be right, too: a wrong date makes an approval too old or too new.
+Updraft has to be open there. Choose **Check Now**. The clock has to be right, too: a wrong date makes an approval too old or too new.
 
 ### Can they see my files?
 

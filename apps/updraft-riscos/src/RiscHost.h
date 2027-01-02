@@ -48,7 +48,7 @@ public:
 
     bool listsPrograms() const override { return true; }
 
-    std::int64_t uptimeSeconds() const override { return RiscSystem::ticks() / 100; }
+    std::int64_t uptimeMilliseconds() const override { return std::int64_t(RiscSystem::ticks()) * 10; }
 
     bool makeFolder(const std::string& path) override { return RiscFile::makeFolder(path); }
 
