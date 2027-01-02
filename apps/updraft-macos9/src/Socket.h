@@ -3,7 +3,7 @@
 // | Description: On a classic Mac, a TCP connection through MacTCP as a stream, which gives up on a  |
 // |              silent server.                                                                      |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "MacTcp.h"
@@ -35,6 +35,8 @@ public:
     std::ptrdiff_t read(char* to, std::size_t max) override;
 
     bool write(const char* from, std::size_t count) override;
+
+    Ready ready() override;
 
     bool finish() override { return true; }
 

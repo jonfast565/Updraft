@@ -41,7 +41,7 @@ public:
 
     static std::int64_t pauseAfter(const Waiting& waiting); // seconds until the next question
 
-    bool isOff() const { return m_off; } // there is no server to ask, or the settings say not to
+    bool isOff() const; // nothing to wait for: no server to ask, or the settings say not to, and nothing planned
 
     // What led to the last check, for a program that ends with each: the next one goes on from there.
     std::string told() const;

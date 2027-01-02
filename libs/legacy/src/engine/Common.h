@@ -43,6 +43,7 @@ struct Common
     bool save(State next, std::string* why); // nothing changes unless it is on the disk
     bool canCheck(const InstallerSpec::Signer& signer, const std::string& extension) const; // who signed such a file
     static std::string when(base::TimePoint t); // in this computer's time: "2026-12-22 20:45"
+    std::string fell() const; // why the client had to be opened again, "" = it hadn't, or a person quit it since
     void say(const std::string& what, const Product& product, const Offer& offer) const; // to the window
     static const base::Version& version();                                               // of this client
 

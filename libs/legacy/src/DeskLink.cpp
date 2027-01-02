@@ -1,105 +1,88 @@
 #include "updraft/legacy/DeskLink.h"
 
-#include "updraft/live/Parcel.h"
+#include "link/Carrier.h"
+#include "link/LinkMessages.h"
+#include "link/Requests.h"
+#include "link/StandingLine.h"
 
 #include <algorithm>
 
 namespace updraft::legacy
 {
 
-using base::Json;
-using live::Parcel;
+DeskLink::DeskLink(Post post, std::string link, std::string ticket, Standing standing)
+    : m_messages(std::make_unique<LinkMessages>())
+{
+    if (standing.open)
+    {
+        m_carriers.push_back(std::make_unique<StandingLine>(*m_messages, std::move(standing)));
+    }
+
+    m_carriers.push_back(std::make_unique<Requests>(*m_messages, std::move(post), std::move(link), std::move(ticket)));
+}
+
+DeskLink::~DeskLink() = default;
+
+Carrier& DeskLink::best() const
+{
+    const auto usable = [](const std::unique_ptr<Carrier>& c)
+    {
+        return c->usable();
+    };
+
+    return **std::find_if(m_carriers.begin(), m_carriers.end(), usable);
+}
 
 void DeskLink::send(std::string message)
 {
-    m_bytes += message.size();
-    m_out.push_back(std::move(message));
+    m_messages->add(std::move(message));
 }
 
-Json DeskLink::body(int hold, bool bye) const
+std::size_t DeskLink::waiting() const
 {
-    Parcel parcel;
-    parcel.from = m_sent;
-    parcel.ack = m_got;
-    parcel.carries = true;
-
-    std::size_t size = 0;
-    for (const std::string& m : m_out)
-    {
-        size += m.size();
-
-        if (!parcel.messages.empty() && size > m_most)
-        {
-            break;
-        }
-
-        parcel.messages.push_back(m);
-    }
-
-    if (bye && parcel.messages.size() == m_out.size())
-    {
-        parcel.over = "bye";
-    }
-
-    return Json().set("link", m_link).set("ticket", m_ticket).set("hold", hold).set("parcel", parcel.dump());
+    return m_messages->bytes();
 }
 
 DeskLink::Turn DeskLink::turn(int hold, std::vector<std::string>* in)
 {
-    int status = 0;
-    Json answer;
-
-    if (!m_post(body(hold, false), &status, &answer).empty())
+    for (const auto& carrier : m_carriers)
     {
+        carrier->look();
+    }
+
+    switch (best().turn(hold, in))
+    {
+    case Carrier::Turn::Fine:
+        return Turn::Fine;
+    case Carrier::Turn::Failed:
         return Turn::Failed;
+    case Carrier::Turn::Over:
+        break;
     }
 
-    if (final(status))
-    {
-        return Turn::Over;
-    }
+    return Turn::Over;
+}
 
-    auto p = status == 200 ? Parcel::parse(answer["parcel"].asString()) : std::nullopt;
-
-    if (!p || p->ack < m_sent || p->ack > m_sent + m_out.size() || p->from > m_got)
-    {
-        return Turn::Failed;
-    }
-
-    for (; m_sent < p->ack; ++m_sent)
-    {
-        m_bytes -= m_out.front().size();
-        m_out.pop_front();
-    }
-
-    const auto had = std::size_t(std::min<std::uint64_t>(m_got - p->from, p->messages.size()));
-    for (std::size_t i = had; i < p->messages.size(); ++i, ++m_got)
-    {
-        in->push_back(std::move(p->messages[i]));
-    }
-
-    return p->over.empty() ? Turn::Fine : Turn::Over;
+bool DeskLink::stays() const
+{
+    return best().stays();
 }
 
 void DeskLink::took(std::uint64_t milliseconds)
 {
-    if (milliseconds > kSlow)
-    {
-        m_most = std::max(kLeast, m_most / 2);
-    }
-    else if (milliseconds < kQuick)
-    {
-        m_most = std::min(kMost, m_most * 2);
-    }
+    best().took(milliseconds);
+}
+
+std::size_t DeskLink::most() const
+{
+    return best().most();
 }
 
 void DeskLink::goodbye()
 {
-    for (int tries = 0; tries < 2; ++tries)
+    for (const auto& carrier : m_carriers)
     {
-        int status = 0;
-        Json answer;
-        if (m_post(body(0, true), &status, &answer).empty())
+        if (carrier->usable() && carrier->goodbye())
         {
             return;
         }

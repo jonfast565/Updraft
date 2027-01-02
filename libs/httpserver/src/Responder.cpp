@@ -44,9 +44,15 @@ void Responder::send(int status, std::string_view body, const Headers& headers)
         out += k + ": " + v + "\r\n";
     }
 
-    out += "Content-Length: " + std::to_string(body.size()) + "\r\nConnection: close\r\n\r\n";
+    out += lengthAndEnd(body.size());
     out += body;
     m_c->write(std::move(out));
+}
+
+std::string Responder::lengthAndEnd(std::uint64_t length) const
+{
+    return "Content-Length: " + std::to_string(length) + "\r\nConnection: " + (m_c->stays() ? "keep-alive" : "close") +
+           "\r\n\r\n";
 }
 
 void Responder::Connection::writeStreamed(std::string head, Body body)
@@ -112,7 +118,7 @@ void Responder::sendFile(const std::string& path, const Request& request, Header
         head += k + ": " + v + "\r\n";
     }
 
-    head += "Content-Length: " + std::to_string(range.length) + "\r\nConnection: close\r\n\r\n";
+    head += lengthAndEnd(range.length);
 
     if (request.method == "HEAD")
     {

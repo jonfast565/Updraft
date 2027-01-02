@@ -49,8 +49,10 @@ public:
     {}
 
     int run(const std::vector<std::string>& args);
-    Waiting hear(); // asks the fleet server whether there is a reason to run "check" (Watch)
-    void refresh(); // reads the records again when another program of this client has written them
+    Waiting hear();     // asks the fleet server whether there is a reason to run "check" (Watch)
+    bool isDue() const; // something planned wants "check" now, whatever the server says
+    bool plans() const; // or will, later
+    void refresh();     // reads the records again when another program of this client has written them
     // "is-version 1.2.0": the client before asks this one whether it runs. Answered first of all, as that client is
     // still at work.
     static bool answersVersion(const std::vector<std::string>& args, int* code);

@@ -1,5 +1,6 @@
 // libs/httpserver on its std transport (sockets and OpenSSL); tests/gui/httpserver/tst_qt_transport runs the same
 // cases on the Qt one.
+#include "support/TcpSocket.h"
 #include "support/TestUtil.h"
 #include "TstHttpServer.h"
 #include "updraft/httpserver/Intake.h"
@@ -17,6 +18,76 @@ class TstOwnTransport
 public:
     // A stream arrives piece by piece, also while a handler is busy with somebody else's request, and ends when it is
     // closed.
+    // Only for a client that asks for it, and for none that says more than it was asked.
+    void staysForTheNextRequest()
+    {
+        HttpServer::Options options;
+        options.maxRequest = 1024;
+
+        const auto echo = [](const auto& s, const auto& r)
+        {
+            s->send(200, r.body + "!");
+        };
+
+        HttpServer server(options, echo);
+        std::string err;
+
+        REQUIRE_MESSAGE(server.start(&err), err);
+
+        const auto ask = [](const std::string& body, const std::string& connection)
+        {
+            return "POST / HTTP/1.0\r\nConnection: " + connection +
+                   "\r\nContent-Length: " + std::to_string(body.size()) + "\r\n\r\n" + body;
+        };
+
+        ::updraft::test::TcpSocket c;
+
+        const auto answer = [&c](const std::string& end)
+        {
+            std::string in;
+
+            while (!in.ends_with(end) && c.waitForReadyRead(5000))
+            {
+                in += c.readAll();
+            }
+
+            return in;
+        };
+
+        c.connectToHost("127.0.0.1", server.port());
+
+        for (const std::string& body : { "one", "two", "three" })
+        {
+            c.write(ask(body, "keep-alive"));
+
+            const std::string got = answer(body + "!");
+
+            REQUIRE_MESSAGE(
+                (got.starts_with("HTTP/1.1 200") && got.find("Connection: keep-alive") != std::string::npos), got);
+        }
+
+        c.write(ask("four", "close"));
+        REQUIRE(answer("four!").find("Connection: close") != std::string::npos);
+        c.waitForReadyRead(5000);
+        c.readAll();
+        REQUIRE(c.state() == ::updraft::test::TcpSocket::UnconnectedState);
+
+        // Two at once: the first is answered, and the connection ends with it.
+        c.connectToHost("127.0.0.1", server.port());
+        c.write(ask("one", "keep-alive") + ask("two", "keep-alive"));
+        REQUIRE(answer("one!").find("Connection: close") != std::string::npos);
+
+        // One it can't read ends it, too.
+        c.connectToHost("127.0.0.1", server.port());
+        c.write(ask("one", "keep-alive"));
+        answer("one!");
+        c.write("nonsense\r\n\r\n");
+        REQUIRE(answer("}").starts_with("HTTP/1.1 400"));
+        c.waitForReadyRead(5000);
+        c.readAll();
+        REQUIRE(c.state() == ::updraft::test::TcpSocket::UnconnectedState);
+    }
+
     void aStreamIsNotHeldUpByASlowHandler()
     {
         std::shared_ptr<updraft::http::Stream> stream;
@@ -432,6 +503,7 @@ public:
     }
 };
 
+UPDRAFT_CASE(TstOwnTransport, staysForTheNextRequest)
 UPDRAFT_CASE(TstOwnTransport, aStreamIsNotHeldUpByASlowHandler)
 UPDRAFT_CASE(TstOwnTransport, aStreamSeesTheClientGo)
 UPDRAFT_CASE(TstOwnTransport, bytesThatArriveAsAConnectionIsDroppedAreIgnored)

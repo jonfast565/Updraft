@@ -66,6 +66,8 @@ private:
 
     bool times();
 
+    bool restart();
+
     bool schedule(const base::Json& o, const std::string& what, InstallSchedule* out);
 
     bool proxy();

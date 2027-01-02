@@ -15,12 +15,13 @@ namespace updraft::legacy
 {
 
 Orders::Orders(Common& common, Installs& installs, ChosenSoftware& chosenSoftware, Choices& choices,
-               PolicyCheck& policyCheck)
+               PolicyCheck& policyCheck, Restarts& restarts)
     : m_common(common),
       m_installs(installs),
       m_chosenSoftware(chosenSoftware),
       m_choices(choices),
-      m_policyCheck(policyCheck)
+      m_policyCheck(policyCheck),
+      m_restarts(restarts)
 {}
 
 void Orders::obey()
@@ -73,15 +74,22 @@ void Orders::obey()
             return m_common.files->job(c, by);
         };
 
-        const auto steerFiles = [this](const fleet::JobControl& job)
+        const auto steer = [this](const fleet::JobControl& job)
         {
-            return m_common.files->control(job);
+            const auto outcome = m_restarts.control(job);
+
+            return outcome || !m_common.files ? outcome : m_common.files->control(job);
+        };
+
+        const auto planRestart = [this](const fleet::Command& c, const fleet::ApprovedBy& by)
+        {
+            return m_restarts.order(c, by);
         };
 
         m_common.commands->run(
         {
-            checkNow, setPaused, installOrderedNow, goBackOrdered, removeOrdered, openDesk, openFiles, doFiles,
-            steerFiles
+            checkNow, setPaused, installOrderedNow, goBackOrdered, removeOrdered, openDesk, openFiles, doFiles, steer,
+            planRestart
         });
     }
 
@@ -92,18 +100,29 @@ void Orders::obey()
 
     m_common.commands->runTasks();
     m_common.commands->tellPeople();
+    m_restarts.look(); // last: it may be the end of this run
+}
+
+Desk::Way Orders::wayToRelay()
+{
+    return
+    {
+        [this](const std::string& session, const base::Json& body, int* status, base::Json* answer)
+        {
+            return m_common.membership->relay(session, body, status, answer);
+        },
+        [this](const std::string& session, const std::string& link, const std::string& ticket)
+        {
+            return m_common.membership->line(session, link, ticket);
+        }
+    };
 }
 
 Commands::Outcome Orders::orderedFiles(const fleet::Command& c, const fleet::ApprovedBy& by, std::string* said)
 {
-    const auto relay = [this](const std::string& session, const base::Json& body, int* status, base::Json* answer)
-    {
-        return m_common.membership->relay(session, body, status, answer);
-    };
-
     Desk::End end = FilesDesk(m_common.host, m_common.config.files, m_common.state, m_common.scopeId(), *m_common.files,
                               m_common.membership->signing())
-                        .run(c, by, m_common.membership->ticket(c.files.session), relay);
+                        .run(c, by, m_common.membership->ticket(c.files.session), wayToRelay());
     *said = std::move(end.detail);
 
     return { end.outcome, end.code };
@@ -111,14 +130,9 @@ Commands::Outcome Orders::orderedFiles(const fleet::Command& c, const fleet::App
 
 Commands::Outcome Orders::orderedDesk(const fleet::Command& c, const fleet::ApprovedBy& by, std::string* said)
 {
-    const auto relay = [this](const std::string& session, const base::Json& body, int* status, base::Json* answer)
-    {
-        return m_common.membership->relay(session, body, status, answer);
-    };
-
     Desk::End end =
         Desk(m_common.host, m_common.config.desktop, m_common.state, m_common.scopeId(), m_common.membership->signing())
-            .run(c, by, m_common.membership->ticket(c.desktop.session), relay);
+            .run(c, by, m_common.membership->ticket(c.desktop.session), wayToRelay());
     *said = std::move(end.detail);
 
     return { end.outcome, end.code };

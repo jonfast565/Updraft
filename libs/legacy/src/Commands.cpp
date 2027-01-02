@@ -56,13 +56,17 @@ fleet::Abilities Commands::abilities() const
     fleet::Abilities out;
 
     for (const CommandAction a :
-         {
-             CommandAction::Fetch, CommandAction::Netboot, CommandAction::Packages, CommandAction::Vm,
-             CommandAction::Macro, CommandAction::Terminal, CommandAction::Restart, CommandAction::Wake,
-             CommandAction::LocalAccount, CommandAction::Manage
-         })
+    {
+        CommandAction::Fetch, CommandAction::Netboot, CommandAction::Packages, CommandAction::Vm, CommandAction::Macro,
+        CommandAction::Terminal, CommandAction::Wake, CommandAction::LocalAccount, CommandAction::Manage
+    })
     {
         out.lack(a, Why::OldSystem);
+    }
+
+    if (!m_host.restarter())
+    {
+        out.lack(CommandAction::Restart, Why::OldSystem);
     }
 
     if (!m_host.screen())
@@ -279,9 +283,11 @@ Commands::Outcome Commands::obey(Waiting& w, const Updates& updates, Json* resul
         return w.command.schedule ? schedule(w) : script(w, result);
     case CommandAction::Message:
         return message(w);
+    case CommandAction::Restart:
+        return m_host.restarter() ? updates.restart(w.command, w.by) : Outcome{ "refused", kOldSystem };
     case CommandAction::Job:
     {
-        const auto outcome = hasFiles() ? updates.control(w.command.job) : std::nullopt;
+        const auto outcome = updates.control(w.command.job);
 
         return outcome ? *outcome : control(w.command.job);
     }
@@ -728,7 +734,8 @@ void Commands::tellPeople()
     for (const State::Message& m : std::vector<State::Message>(m_state.messages))
     {
         const bool late = m.expires <= m_host.now();
-        const bool seen = !late && m_config.messages && there && m_host.tell({ m.by, m.title, m.text });
+        const bool seen =
+            !late && m_config.messages && there && m_host.tell({ m.by, m.title, m.text }) != Host::Heard::Nobody;
 
         if (!late && m_config.messages && !seen)
         {

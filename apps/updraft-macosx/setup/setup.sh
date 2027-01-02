@@ -29,6 +29,9 @@ chown root:wheel "$TO"; chmod 755 "$TO"
 install -o root -g wheel -m 755 "$FROM/updraft-client" "$TO/updraft-client"
 install -o root -g wheel -m 644 "$FROM/roots.pem" "$TO/roots.pem"   # the authorities of today: the system's are old
 install -o root -g wheel -m 644 "$HERE/com.updraft.client.plist" "$JOB"
+rm -rf "$TO/Updraft Screen.app"   # shows the screen, from the session of whoever is signed in; the client starts it
+cp -R "$FROM/Updraft Screen.app" "$TO/"
+chown -R root:wheel "$TO/Updraft Screen.app"; chmod -R u=rwX,go=rX "$TO/Updraft Screen.app"
 rm -rf /Applications/Updraft.app
 cp -R "$FROM/Updraft.app" /Applications/
 launchctl load -w "$JOB"

@@ -1,15 +1,21 @@
 #include "Application.h"
 
 #include "Desktop.h"
+#include "KeeperTask.h"
+#include "LastWords.h"
 #include "Question.h"
 #include "Startup.h"
 #include "Tasks.h"
 
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include <exception>
 #include <kernel.h>
 #include <swis.h>
+#include <cstdlib>
+#include <exception>
 
 namespace updraft::riscos
 {
@@ -18,6 +24,8 @@ Application::Application(RiscHost& host, legacy::Cli& cli)
     : m_host(host),
       m_window(cli, host)
 {
+    s_host = &host;
+
     host.onWorking = [this](const std::string& what)
     {
         constexpr std::uint32_t kBetween = 10;
@@ -106,6 +114,11 @@ int Application::start(const Words& words)
         return legacy::Cli::Usage;
     }
 
+    if (has(KeeperTask::kSwitch))
+    {
+        return KeeperTask::run();
+    }
+
     if (const std::string why = Desktop::start(); !why.empty())
     {
         std::fprintf(stderr, "Updraft needs the desktop: %s\n", why.c_str());
@@ -145,8 +158,30 @@ void Application::iconClicked(int button)
     show();
 }
 
+legacy::KeeperMark Application::mark()
+{
+    return { *s_host, RiscHost::programFolder() };
+}
+
+void Application::begin()
+{
+    mark().runs();
+    std::set_terminate(&Application::giveUp);
+    KeeperTask::join();
+}
+
+// Without the box of the C library, which somebody would have to close.
+void Application::giveUp()
+{
+    mark().fell(legacy::LastWords::why());
+    Desktop::stop();
+    std::_Exit(legacy::Cli::Failed);
+}
+
 void Application::run(bool quietly)
 {
+    begin();
+
     if (!quietly)
     {
         show();
@@ -164,6 +199,8 @@ void Application::run(bool quietly)
         Desktop::poll(100);
         m_window.idle();
     }
+
+    mark().quit();
 }
 
 // The new program was tried before the old one went (OwnChange::proof). It opens as this one was.
@@ -171,6 +208,7 @@ void Application::handOver() const
 {
     const std::string how = std::string(kNew) + (m_window.isOpen() ? "" : std::string(" ") + Startup::kQuietly);
 
+    mark().replacing(); // the next one writes its own
     _swix(Wimp_StartTask, _IN(0), ("Run " + RiscHost::programFolder() + ".!Run " + how).c_str());
 }
 

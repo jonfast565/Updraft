@@ -11,6 +11,7 @@
 #include "Mac9Disks.h"
 #include "Mac9Files.h"
 #include "Mac9Screen.h"
+#include "MacRestarter.h"
 #include "MacSystem.h"
 #include "Tls.h"
 #include "updraft/legacy/Host.h"
@@ -51,7 +52,9 @@ public:
 
     bool canTell() override { return true; }
 
-    bool tell(const Notice& notice) override { return m_screen.tell(notice); }
+    legacy::Restarter* restarter() override { return &m_restarter; }
+
+    Heard tell(const Notice& notice) override { return m_screen.tell(notice); }
 
     std::string systemVersion() const override;
     std::string systemName() const override;
@@ -117,6 +120,7 @@ private:
     Mac9Computer m_computer;
     Mac9Disks m_disks{ m_computer };
     Mac9Screen m_screen;
+    MacRestarter m_restarter;
 };
 
 } // namespace updraft::macos9

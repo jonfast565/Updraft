@@ -57,6 +57,8 @@ HttpSide::~HttpSide()
     {
         m_stream->close();
     }
+
+    hang("over");
 }
 
 // False: it claims to have what it was never sent.
@@ -97,6 +99,11 @@ void HttpSide::take(const http::ResponderPtr& s, Parcel p)
         return s->sendJson(400, base::Json().set("ok", false).set("message", "bad ack"));
     }
 
+    if (carried())
+    {
+        hang("replaced"); // the client went back to requests
+    }
+
     answerUp(); // an earlier request: this one has its messages again
     m_in.clear();
     m_up = s;
@@ -120,7 +127,7 @@ void HttpSide::take(const http::ResponderPtr& s, Parcel p)
 
 void HttpSide::progress()
 {
-    if (!m_up)
+    if (!m_up && !carried())
     {
         return;
     }
@@ -152,16 +159,8 @@ void HttpSide::answerUp()
     before->send(200, parcel.dump(), kPlain);
 }
 
-void HttpSide::give(const http::ResponderPtr& s, const Parcel& p, bool stream, std::chrono::milliseconds hold)
+void HttpSide::again()
 {
-    m_hold = hold;
-    m_seen = Clock::now();
-
-    if (!confirmed(p.ack))
-    {
-        return s->sendJson(400, base::Json().set("ok", false).set("message", "bad ack"));
-    }
-
     if (const auto old = std::exchange(m_poll, nullptr))
     {
         old->abort();
@@ -172,13 +171,133 @@ void HttpSide::give(const http::ResponderPtr& s, const Parcel& p, bool stream, s
         old->close();
     }
 
+    m_next = m_first;
+    m_unconfirmed = 0;
+}
+
+void HttpSide::offer(std::shared_ptr<http::WebSocket> socket, LineProof proof, int id)
+{
+    hang("replaced");
+    m_line.emplace(Line
+    {
+        std::move(socket),
+        std::move(proof),
+        id,
+        Clock::now()
+    });
+    m_line->socket->send(std::make_shared<const std::string>(m_line->proof.proof()));
+}
+
+void HttpSide::hang(const char* why)
+{
+    if (m_line)
+    {
+        m_line->socket->close(why);
+        m_line.reset();
+    }
+}
+
+void HttpSide::lost(int id)
+{
+    if (m_line && m_line->id == id)
+    {
+        m_line.reset();
+    }
+}
+
+void HttpSide::say(const Parcel& p)
+{
+    m_told = p.ack;
+    m_line->socket->send(std::make_shared<const std::string>(m_line->proof.message(p.pack())));
+}
+
+void HttpSide::heard(int id, const Message& frame)
+{
+    if (!m_line || m_line->id != id)
+    {
+        return;
+    }
+
+    m_seen = Clock::now();
+
+    switch (m_line->proof.take(*frame))
+    {
+    case LineProof::Got::Proof:
+        m_line->proven = m_seen;
+        return m_line->socket->send(std::make_shared<const std::string>(m_line->proof.proof()));
+    case LineProof::Got::Wrong:
+        return hang("unproven");
+    case LineProof::Got::Message:
+        break;
+    }
+
+    auto parcel = Parcel::unpack(LineProof::within(*frame));
+    if (!parcel || !takeFrom(std::move(*parcel)))
+    {
+        hang("malformed");
+    }
+}
+
+// False: it is out of step, and single requests have to go on from what both are sure of.
+bool HttpSide::takeFrom(Parcel p)
+{
+    if (!confirmed(p.ack))
+    {
+        return false;
+    }
+
+    if (!std::exchange(m_line->up, true))
+    {
+        m_in.clear(); // of the last request: it was not told that they arrived
+        answerUp();
+        again();
+    }
+
+    const std::uint64_t have = m_taken + m_in.size();
+
+    if (p.from > have)
+    {
+        return false;
+    }
+
+    std::size_t held = 0;
+
+    for (const Message& m : m_in)
+    {
+        held += m->size();
+    }
+
+    for (std::size_t i = std::size_t(std::min<std::uint64_t>(have - p.from, p.messages.size())); i < p.messages.size();
+         ++i)
+    {
+        held += p.messages[i].size();
+        m_in.push_back(std::make_shared<const std::string>(std::move(p.messages[i])));
+    }
+
+    m_bye = m_bye || !p.over.empty();
+    progress();
+    flush();
+
+    return held <= kHeldMost;
+}
+
+void HttpSide::give(const http::ResponderPtr& s, const Parcel& p, bool stream, std::chrono::milliseconds hold)
+{
+    m_hold = hold;
+    m_seen = Clock::now();
+
+    if (!confirmed(p.ack))
+    {
+        return s->sendJson(400, base::Json().set("ok", false).set("message", "bad ack"));
+    }
+
+    again();
+
     if (std::exchange(m_streams, stream) != stream)
     {
         m_greeted = false; // another way of asking: it waits for a first word
     }
 
-    m_next = m_first; // what the connection before this one may have lost
-    m_unconfirmed = 0;
     m_said = m_pollSince = m_seen;
 
     if (!stream)
@@ -252,6 +371,19 @@ void HttpSide::flush()
         std::exchange(m_poll, nullptr)->send(200, next().dump(), kPlain);
     }
 
+    if (carried())
+    {
+        while (!allSent() && m_unconfirmed < kWindow)
+        {
+            say(next());
+        }
+
+        if (m_told != m_taken || (!m_over.empty() && !m_toldOver && allSent()))
+        {
+            say(next());
+        }
+    }
+
     if (!m_stream)
     {
         return;
@@ -293,6 +425,11 @@ void HttpSide::tick(Clock::time_point now)
     if (m_poll && now - m_pollSince >= m_hold)
     {
         std::exchange(m_poll, nullptr)->send(200, next().dump(), kPlain);
+    }
+
+    if (m_line && now - m_line->proven > std::chrono::milliseconds(LineProof::kMissing))
+    {
+        hang("unproven");
     }
 
     if (!m_stream || now - m_said < kBeat)

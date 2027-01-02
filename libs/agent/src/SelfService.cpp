@@ -2,7 +2,7 @@
 
 #include "updraft/agent/Reboot.h"
 #include "updraft/base/Time.h"
-#include "updraft/machine_facts/BootMark.h"
+#include "updraft/machine_facts/ThisBoot.h"
 #include "updraft/manage/Limits.h"
 #include "updraft/model/FleetAdvice.h"
 
@@ -292,7 +292,7 @@ SelfService::Look SelfService::look(const std::function<bool()>& cancelled) cons
     look.cpu = load(cancelled); // before the tools below make work
     look.memory = SystemStats::memory();
     look.restart = m_host.restartWanted();
-    look.uptime = BootMark::now().uptimeMs / 1000;
+    look.uptime = ThisBoot::now().uptimeMs / 1000;
     look.disks = m_host.disks(cancelled);
 
     return look;

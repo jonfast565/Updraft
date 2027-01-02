@@ -68,7 +68,7 @@ class TstOldWatch
         // How often it asked in that time, looking every second; it checks whenever it wants to.
         int asks(int seconds)
         {
-            const std::size_t before = connections;
+            const std::size_t before = tries();
 
             for (int i = 0; i < seconds; ++i)
             {
@@ -78,7 +78,7 @@ class TstOldWatch
                 }
             }
 
-            return int(connections - before);
+            return int(tries() - before);
         }
 
         void count()
@@ -87,12 +87,28 @@ class TstOldWatch
 
             pc.m.onConnect = [this, connect](const std::string& server, int port, std::string* why)
             {
-                ++connections;
+                refused += away ? 1 : 0;
                 return away ? nullptr : connect(server, port, why);
             };
         }
 
-        std::size_t connections = 0;
+        // Requests share a connection, so they are counted by what went over it; one that got none counts, too.
+        std::size_t tries() const
+        {
+            std::size_t n = refused;
+
+            for (const std::string post = "POST /v1/old "; const std::string& text : { pc.line })
+            {
+                for (std::size_t at = text.find(post); at != std::string::npos; at = text.find(post, at + 1))
+                {
+                    ++n;
+                }
+            }
+
+            return n;
+        }
+
+        std::size_t refused = 0;
         bool away = false;
     };
 
@@ -192,6 +208,8 @@ public:
         }
     }
 
+    static constexpr int kLineUnused = 60; // seconds after which a client makes a new connection
+
     void aServerThatIsAwayIsAskedLessOften()
     {
         Bench bench;
@@ -202,7 +220,8 @@ public:
 
         REQUIRE_MESSAGE((often >= 20 && often <= 30), often);
         bench.away = true;
-        bench.asks(600); // gets used to it
+        bench.pass(kLineUnused); // the one that is open would still serve
+        bench.asks(600);         // gets used to it
         REQUIRE(bench.asks(900) <= 4);
         bench.away = false;
         bench.asks(int(Watch::kSeldom) + 1);
@@ -222,7 +241,7 @@ public:
 
         const std::string id = bench.send(bench.command(CommandAction::CheckNow));
 
-        bench.pass(Watch::kOften);
+        bench.pass(kLineUnused);
 
         bench.pc.m.onConnect = [&bench](const std::string&, int, std::string* why) -> std::unique_ptr<legacy::Stream>
         {

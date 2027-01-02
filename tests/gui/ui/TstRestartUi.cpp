@@ -54,7 +54,7 @@ public:
 
         const auto firstBoot = []
         {
-            return agent::BootMark{ "b", 1 };
+            return updraft::BootMark{ "b", 1 };
         };
 
         service.engine().machine().restarter = { refuseRestart, firstBoot, true };

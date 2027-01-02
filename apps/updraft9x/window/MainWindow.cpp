@@ -1,5 +1,7 @@
 #include "MainWindow.h"
 
+#include "Kept.h"
+
 #include "AskDialog.h"
 #include "ListLook.h"
 #include "Look.h"
@@ -136,6 +138,7 @@ int MainWindow::run(HINSTANCE program, int show, bool inTray)
         ShowWindow(window.m_window, show);
     }
 
+    Kept::begin(programFolder());
     SetTimer(window.m_window, kHourly, kHour, nullptr);
     SetTimer(window.m_window, kAsk, kAskStep, nullptr);
     window.m_quiet = true;
@@ -247,6 +250,7 @@ bool MainWindow::handle(UINT message, WPARAM w, LPARAM l)
         stopAsking();
         m_help.close(m_window);
         m_tray.remove();
+        Kept::end(programFolder());
         PostQuitMessage(0);
         return true;
     default:
@@ -1042,9 +1046,9 @@ void MainWindow::watch()
     reload();
 
     const std::string why = legacy::Cli::explain(int(code));
-    const bool expected =
-        m_quiet && (code == legacy::Cli::NoAccess || code == legacy::Cli::Busy || !IsWindowVisible(m_window));
-    if (!why.empty() && !expected)
+
+    // Nobody asked for a quiet check, and while a box waits to be closed nothing is checked. The window says it, too.
+    if (!why.empty() && !m_quiet)
     {
         say(why, MB_ICONINFORMATION);
     }

@@ -28,7 +28,7 @@ int Question::linesHigh(const std::string& text, int wide)
     return int(TextPane::broken(text, wide - 16).size()) * TextPane::kLine;
 }
 
-Question::Question(const Ask& question, Action action, const legacy::Host& host, bool cancels)
+Question::Question(const Ask& question, Action action, const legacy::Host& host, const std::string& other)
     : Window(
     {
         question.title, kWide,
@@ -52,7 +52,7 @@ Question::Question(const Ask& question, Action action, const legacy::Host& host,
     y += kEdge - 8;
 
     const int wide = std::max(180, Desktop::width(question.button) + 48);
-    const bool careful = cancels && !question.line; // Return does what the button with the frame says
+    const bool careful = !other.empty() && !question.line; // Return does what the button with the frame says
 
     const Box ok =
     {
@@ -72,9 +72,9 @@ Question::Question(const Ask& question, Action action, const legacy::Host& host,
 
     m_ok = add(careful ? Look::Button : Look::Default, careful ? ok : framed(ok), question.button);
 
-    if (cancels)
+    if (!other.empty())
     {
-        m_cancel = add(careful ? Look::Default : Look::Button, careful ? framed(cancel) : cancel, "Cancel");
+        m_cancel = add(careful ? Look::Default : Look::Button, careful ? framed(cancel) : cancel, other);
     }
 
     open();
@@ -86,7 +86,7 @@ Question::Question(const Ask& question, Action action, const legacy::Host& host,
 
 bool Question::ask(Action action, const Ask& question, const legacy::Host& host, std::string* answer)
 {
-    Question window(question, action, host, true);
+    Question window(question, action, host, "Cancel");
     const bool yes = window.wait(0);
 
     if (yes && question.line)
@@ -109,17 +109,26 @@ bool Question::confirm(const std::string& title, const std::string& text, const 
     return ask(Action::Check, question, host, &none);
 }
 
-bool Question::tell(const legacy::Host::Notice& notice, const legacy::Host& host)
+legacy::Host::Heard Question::tell(const legacy::Host::Notice& notice, const legacy::Host& host)
 {
     Ask question;
     question.title = notice.title.empty() ? "Updraft" : legacy::Charset::display(notice.title, host.charset());
     question.text =
         legacy::Charset::display(notice.text + (notice.who.empty() ? "" : "\n\n" + notice.who), host.charset());
-    question.button = "OK";
 
-    Question window(question, Action::Check, host, false);
+    const bool chooses = !notice.yes.empty();
 
-    return window.wait(notice.seconds);
+    question.button = chooses ? notice.yes : "OK";
+
+    Question window(question, Action::Check, host, chooses ? "OK" : "");
+    const bool first = window.wait(notice.seconds);
+
+    if (!window.m_done)
+    {
+        return legacy::Host::Heard::Nobody;
+    }
+
+    return chooses && first ? legacy::Host::Heard::Yes : legacy::Host::Heard::Closed;
 }
 
 bool Question::wait(int seconds)

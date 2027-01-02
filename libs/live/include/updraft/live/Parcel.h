@@ -3,7 +3,7 @@
 // | Description: What goes over the desktop and terminal relay where there is no WebSocket: {"from": |
 // |              7, "m": ["<base64>", ...], "ack": 3, "over"?}.                                      |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/live/Export.h"
@@ -40,6 +40,10 @@ struct UPDRAFT_LIVE_EXPORT Parcel
     std::string over;     // the session, or this side's part in it, ended
     static std::optional<Parcel> parse(std::string_view text, std::string* err = nullptr);
     std::string dump() const;
+    // The same as bytes, for a connection that takes them: no base64, which costs an old computer time. Numbers are
+    // big-endian: from (8), ack (8), the length of `over` (1) and `over`, then each message after its length (4).
+    static std::optional<Parcel> unpack(std::string_view bytes);
+    std::string pack() const;
     // The header that says which attempts are one client's: a new one takes the place of the one before.
     static constexpr const char* kLink = "X-Updraft-Link";
     static bool validLink(std::string_view link);

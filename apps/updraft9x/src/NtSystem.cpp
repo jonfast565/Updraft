@@ -111,6 +111,11 @@ const char* NtSystem::window()
     return win31() ? UPDRAFT_WINDOW31 : "Updraft.exe";
 }
 
+const char* NtSystem::keeper()
+{
+    return win31() ? UPDRAFT_KEEPER31 : "updkeep.exe";
+}
+
 const char* NtSystem::remover()
 {
     return win31() ? UPDRAFT_REMOVER31 : "UNINST.EXE";

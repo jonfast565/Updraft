@@ -26,8 +26,8 @@ public:
     static bool ask(Action action, const Ask& question, const legacy::Host& host, std::string* answer);
     static bool confirm(const std::string& title, const std::string& text, const std::string& button,
                         const legacy::Host& host);
-    // Over all other windows, for so long at most: true when a person closed it.
-    static bool tell(const legacy::Host::Notice& notice, const legacy::Host& host);
+    static legacy::Host::Heard tell( // over all other windows, for so long at most
+        const legacy::Host::Notice& notice, const legacy::Host& host);
 
 protected:
     void clicked(int icon, int button, int x, int y) override;
@@ -40,7 +40,8 @@ private:
 
     static int linesHigh(const std::string& text, int wide);
 
-    Question(const Ask& question, Action action, const legacy::Host& host, bool cancels);
+    // `other`: what the second button says, "" = there is none
+    Question(const Ask& question, Action action, const legacy::Host& host, const std::string& other);
 
     bool wait(int seconds); // 0 = as long as it takes
     void check();

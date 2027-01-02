@@ -1,5 +1,6 @@
 // Signed commands on old systems: the console's side, the real fleet server, and the real client code, which sees what
 // the agent sees.
+#include "legacy/PretendRestarter.h"
 #include "OldPc.h"
 #include "OrdersBench.h"
 #include "updraft/base/LocalTime.h"
@@ -562,19 +563,17 @@ public:
         UPDRAFT_COMPARE(bench.pc.m.runs.size(), std::size_t(1));
 
         // Nobody answers when it wants to say how it went: the output is lost, the result is not.
-        const auto network = bench.pc.m.onConnect;
-
         bench.pc.m.onRun = [&](const legacy::RunRequest& r)
         {
             print(r);
-            bench.pc.m.onConnect = {};
+            bench.pc.m.unplug();
         };
 
         const std::string later = bench.send(bench.script(kScript));
 
         bench.pc.run();
         UPDRAFT_COMPARE(bench.result(later), std::string("nothing"));
-        bench.pc.m.onConnect = network;
+        bench.pc.m.plug();
         bench.pc.m.onRun = print;
         bench.pc.run();
         UPDRAFT_COMPARE(bench.result(later), std::string("applied"));
@@ -813,6 +812,119 @@ public:
         UPDRAFT_COMPARE(none.after(none.toAll(command)), std::string("refused old-system"));
     }
 
+    // Warned first, started again when its time has come, and "done" only once it is back.
+    void startsItsComputerAgain()
+    {
+        Bench bench(json(R"({"restart":{"enabled":true,"warn_minutes":5,"defer_hours":2}})"));
+        test::FakeMachine& machine = bench.pc.m;
+        test::PretendRestarter restarter(machine);
+
+        bench.pc.run();
+
+        const std::string id = bench.send(bench.toAll(bench.command(CommandAction::Restart)));
+
+        bench.pc.run();
+        UPDRAFT_COMPARE(bench.result(id), std::string("applied queued"));
+        UPDRAFT_COMPARE(machine.told.size(), std::size_t(1));
+        REQUIRE_MESSAGE(Text::contains(machine.told[0], "This computer restarts at"), machine.told[0]);
+        REQUIRE(Text::contains(bench.pc.fact("Restart planned"), "by Kim"));
+        REQUIRE(restarter.asked == 0);
+
+        // A second one has to wait, and nobody is told twice.
+        UPDRAFT_COMPARE(bench.after(bench.toAll(bench.command(CommandAction::Restart))),
+                        std::string("refused already-planned"));
+        UPDRAFT_COMPARE(machine.told.size(), std::size_t(1));
+
+        machine.time += std::chrono::minutes(6);
+        machine.uptime += 360;
+        bench.pc.run();
+        UPDRAFT_COMPARE(restarter.asked, 1);
+        bench.pc.run(); // it is back
+        UPDRAFT_COMPARE(bench.result(id), std::string("applied restarted"));
+        REQUIRE(bench.pc.fact("Restart planned").empty());
+    }
+
+    void whoeverIsThereMayPutARestartOff()
+    {
+        Bench bench(json(R"({"restart":{"enabled":true,"warn_minutes":5,"defer_hours":2}})"));
+        test::FakeMachine& machine = bench.pc.m;
+        test::PretendRestarter restarter(machine);
+
+        machine.postpones = true;
+
+        bench.pc.run();
+
+        const std::string id = bench.send(bench.toAll(bench.command(CommandAction::Restart)));
+
+        bench.pc.run();
+        machine.time += std::chrono::minutes(30);
+        bench.pc.run();
+        REQUIRE(restarter.asked == 0);
+        machine.time += std::chrono::minutes(33); // it is warned of again, and put off once more, to the limit
+        bench.pc.run();
+        UPDRAFT_COMPARE(machine.told.size(), std::size_t(2));
+
+        machine.time += std::chrono::hours(1) - std::chrono::minutes(5);
+        bench.pc.run();
+        UPDRAFT_COMPARE(machine.told.size(), std::size_t(3)); // with nothing left to put off
+        machine.time += std::chrono::minutes(6);
+        bench.pc.run();
+        UPDRAFT_COMPARE(restarter.asked, 1);
+        bench.pc.run();
+        UPDRAFT_COMPARE(bench.result(id), std::string("applied restarted"));
+    }
+
+    void aRestartThatDoesNotComeAbout()
+    {
+        Bench bench(json(R"({"restart":{"enabled":true,"warn_minutes":1}})"));
+        test::FakeMachine& machine = bench.pc.m;
+        test::PretendRestarter restarter(machine);
+
+        const auto later = [&](int minutes)
+        {
+            machine.time += std::chrono::minutes(minutes);
+            machine.uptime += minutes * 60;
+            bench.pc.run();
+        };
+
+        bench.pc.run();
+        restarter.goesDown = false; // a program holds it up
+
+        std::string id = bench.send(bench.toAll(bench.command(CommandAction::Restart)));
+
+        bench.pc.run();
+        later(2);
+        UPDRAFT_COMPARE(restarter.asked, 1);
+        UPDRAFT_COMPARE(bench.result(id), std::string("applied queued"));
+        later(11);
+        UPDRAFT_COMPARE(bench.result(id), std::string("failed not-restarted"));
+
+        restarter.why = "no right";
+        id = bench.send(bench.toAll(bench.command(CommandAction::Restart)));
+        bench.pc.run();
+        later(2);
+        UPDRAFT_COMPARE(bench.result(id), std::string("failed exit"));
+
+        // Called off, and switched off while one is planned.
+        id = bench.send(bench.toAll(bench.command(CommandAction::Restart)));
+        bench.pc.run();
+
+        Command stop = bench.command(CommandAction::Job);
+        stop.job.command = id;
+
+        UPDRAFT_COMPARE(bench.after(stop), std::string("applied"));
+        UPDRAFT_COMPARE(bench.result(id), std::string("failed cancelled"));
+        id = bench.send(bench.toAll(bench.command(CommandAction::Restart)));
+        bench.pc.run();
+        bench.set(json(R"({"restart.enabled":false})"));
+        bench.pc.run();
+        bench.pc.run();
+        UPDRAFT_COMPARE(bench.result(id), std::string("refused restart-off"));
+        UPDRAFT_COMPARE(bench.after(bench.toAll(bench.command(CommandAction::Restart))),
+                        std::string("refused restart-off"));
+        UPDRAFT_COMPARE(restarter.asked, 2);
+    }
+
     // What the client says it can't do is what it refuses, no more and no less, and the server lets nobody ask it.
     void saysWhatItCanNotDo()
     {
@@ -855,6 +967,9 @@ public:
 };
 
 UPDRAFT_CASE(TstOldCommands, saysWhatItCanNotDo)
+UPDRAFT_CASE(TstOldCommands, startsItsComputerAgain)
+UPDRAFT_CASE(TstOldCommands, whoeverIsThereMayPutARestartOff)
+UPDRAFT_CASE(TstOldCommands, aRestartThatDoesNotComeAbout)
 UPDRAFT_CASE(TstOldCommands, runsAScriptOnASchedule)
 UPDRAFT_CASE(TstOldCommands, runsAScriptOnAScheduleInWords)
 UPDRAFT_CASE(TstOldCommands, showsAMessageOnceSomebodyIsThere)

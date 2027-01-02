@@ -3,7 +3,7 @@
 // | Description: An HTTP request as the server's handler gets it, telling a proxy in front apart     |
 // |              from who really asks.                                                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/httpserver/Export.h"
@@ -26,6 +26,8 @@ struct UPDRAFT_HTTPSERVER_EXPORT Request
     Peer peer;               // who is connected: a proxy, when one stands in front
     Peer client;             // who asks, for limits and records: the peer, or whom a trusted proxy names
     bool openBefore = false; // a trusted proxy says that it got this without https
+
+    bool staysOpen = false; // the client asks for the connection to be kept for its next request
 
     std::string header(const std::string& name) const; // "" when absent
 };

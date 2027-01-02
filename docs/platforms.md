@@ -195,11 +195,12 @@ Every action a person can approve ([commands.md](commands.md)), by its name in `
 | `check-now`, `pause`, `resume`, `install`, `rollback`, `uninstall`, `message`, `collect` | Yes | Yes | Yes | Yes | Yes | Yes (4) |
 | `run-script`, `job` (scheduled scripts only) | Yes | Yes | Yes | Yes | Part (1) | No |
 | [`files`, `file-job`](old-systems.md#files) | Untried | Yes | Untried | Yes | Yes | Yes |
-| `desktop`: see the screen | Untried | Yes | Yes | No | Yes (2) | No |
-| `desktop`: control it | Untried | Yes | Part (3) | No | Yes (2) | No |
+| `desktop`: see the screen | Untried | Yes | Yes | Part (5) | Yes (2) | No |
+| `desktop`: control it | Untried | Yes | Part (3) | Untried | Yes (2) | No |
+| [`restart`](restarts.md#old-systems) | Untried | Yes | Yes | Untried | Yes | Yes |
 | All others | No | No | No | No | No | No |
 
-(1) AppleScript, so not on System 6. (2) Tried on 9.2. A 68000 with 8 MHz is too slow for it. (3) Needs `updinput.exe` beside the client. Not tried on a real computer. (4) `collect` is untried there.
+(1) AppleScript, so not on System 6. (2) Tried on 9.2. A 68000 with 8 MHz is too slow for it. (3) Needs `updinput.exe` beside the client. Not tried on a real computer. (4) `collect` is untried there. (5) Tried on a new Mac only, [with its helper](old-systems.md#the-screen-of-an-old-mac-os-x).
 
 A screen is shared only while somebody is signed in there: [more](old-systems.md#seeing-and-controlling-the-screen).
 

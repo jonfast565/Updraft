@@ -1,5 +1,7 @@
 #include "Common.h"
 
+#include "updraft/legacy/KeeperMark.h"
+
 #include "updraft/base/BuildVersion.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/LocalTime.h"
@@ -49,6 +51,11 @@ bool Common::canCheck(const InstallerSpec::Signer& signer, const std::string& ex
     const SignerCheck* signers = host.signers();
 
     return signers && signers->checks(signer, extension);
+}
+
+std::string Common::fell() const
+{
+    return KeeperMark(host, folder).whyItFell();
 }
 
 std::string Common::when(base::TimePoint t)

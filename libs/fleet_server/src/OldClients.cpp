@@ -1,11 +1,14 @@
 #include "OldClients.h"
 
 #include "updraft/base/Crypto.h"
+#include "updraft/base/Text.h"
 #include "updraft/discover/FleetPapers.h"
+#include "updraft/model/LineProof.h"
 #include "updraft/model/MachineKey.h"
 #include "updraft/model/MachineProof.h"
 #include "updraft/model/SealedPost.h"
 
+using updraft::LineProof;
 using updraft::MachineKey;
 using updraft::MachineProof;
 using updraft::SealedPost;
@@ -92,6 +95,11 @@ void OldClients::serve(const updraft::http::ResponderPtr& s, const Request& r)
         return post(s, r);
     }
 
+    if (updraft::http::Responder::isUpgrade(r))
+    {
+        return line(s, r);
+    }
+
     if (r.method != "GET")
     {
         return s->send(405, "only GET and POST\n", { { "Allow", "GET, POST" } });
@@ -108,49 +116,101 @@ void OldClients::serve(const updraft::http::ResponderPtr& s, const Request& r)
     s->sendJson(200, Json().set("key", Crypto::toBase64(key)), { { "Cache-Control", "no-store" } });
 }
 
-void OldClients::post(const updraft::http::ResponderPtr& s, const Request& r)
+// Under the lock. Whoever sealed it is who signed it: nobody passes on what another machine sent to somebody else.
+std::optional<OldClients::Opened> OldClients::opened(const updraft::http::ResponderPtr& s, const Request& r,
+                                                     std::string_view sealed) const
 {
     std::string why;
-    std::string answerKey;
-    const auto post = SealedPost::parse(r.body, &why);
+    const auto post = SealedPost::parse(sealed, &why);
 
     if (!post)
     {
-        return s->sendJson(400, note("malformed", why.c_str()));
+        s->sendJson(400, note("malformed", why.c_str()));
+        return std::nullopt;
     }
 
-    const std::lock_guard lock(m_lock);
-    const auto in = SealedPost::open(*post, m_approver.agree(post->to, post->from), &answerKey);
+    Opened opened;
+    opened.from = post->from;
+    opened.shared = m_approver.agree(post->to, post->from);
+    const auto in = SealedPost::open(*post, opened.shared, &opened.answerKey);
 
     if (!in)
     {
-        return s->sendJson(400, note("sealed", "this request is not for this server's key"));
+        s->sendJson(400, note("sealed", "this request is not for this server's key"));
+        return std::nullopt;
     }
 
-    // Whoever sealed it is who signed it: nobody passes on what another machine sent to somebody else.
-    Request inner;
-    inner.method = "POST";
-    inner.path = in->path;
-    inner.body = in->body;
-    inner.peer = r.peer;
-    inner.client = r.client;
-    inner.headers["authorization"] = in->authorization;
+    opened.inner.method = "POST";
+    opened.inner.path = in->path;
+    opened.inner.body = in->body;
+    opened.inner.peer = r.peer;
+    opened.inner.client = r.client;
+    opened.inner.headers["authorization"] = in->authorization;
+    return opened;
+}
+
+void OldClients::line(const updraft::http::ResponderPtr& s, const Request& r)
+{
+    constexpr std::size_t kMost = 8 * 1024;
+    const auto sealed = Crypto::fromBase64Up(r.header(updraft::base::Text::lower(LineProof::kHeader)), kMost);
+
+    const std::lock_guard lock(m_lock);
+    const auto in = opened(s, r, sealed.value_or(std::string()));
+
+    if (!in)
+    {
+        return;
+    }
+
+    const Request& inner = in->inner;
+    const auto path = updraft::desk_relay::RelayPath::parse(inner.path);
+
+    const auto proof = MachineProof::parse(inner.header("authorization"));
+    if (!path || !path->agent || !proof ||
+        !proof->by(in->from, { inner.method, inner.path, inner.body }, m_machines.realm()) ||
+        m_machines.admit(inner, Time::now()).machine.empty())
+    {
+        return s->sendJson(401, note("wrong-key", "this machine opens no line here"));
+    }
+
+    const Json body = HttpServer::parseObject(inner.body).value_or(Json());
+
+    m_desk.join(s, r,
+                {
+                    path->session, body["link"].asString(), body["ticket"].asString(),
+                    LineProof(in->shared, *sealed, LineProof::End::Server)
+                });
+}
+
+void OldClients::post(const updraft::http::ResponderPtr& s, const Request& r)
+{
+    const std::lock_guard lock(m_lock);
+    auto in = opened(s, r, r.body);
+
+    if (!in)
+    {
+        return;
+    }
+
+    Request& inner = in->inner;
+    const std::string& answerKey = in->answerKey;
+    std::string why;
     std::string machine;
     bool own = false;
 
-    if (in->path == "/v1/enroll")
+    if (inner.path == "/v1/enroll")
     {
         const auto key =
-            MachineKey::parse(HttpServer::parseObject(in->body).value_or(Json())["statement"].asString(), &why);
+            MachineKey::parse(HttpServer::parseObject(inner.body).value_or(Json())["statement"].asString(), &why);
 
-        own = key && key->key() == post->from;
+        own = key && key->key() == in->from;
     }
-    else if (in->path == "/v1/report" || in->path == "/v1/renew" || in->path == kLive ||
-             FilesApi::isMachines(in->path) || updraft::desk_relay::RelayPath::parse(in->path))
+    else if (inner.path == "/v1/report" || inner.path == "/v1/renew" || inner.path == kLive ||
+             FilesApi::isMachines(inner.path) || updraft::desk_relay::RelayPath::parse(inner.path))
     {
-        const auto proof = MachineProof::parse(in->authorization);
+        const auto proof = MachineProof::parse(inner.header("authorization"));
 
-        own = proof && proof->by(post->from, { inner.method, inner.path, inner.body }, m_machines.realm());
+        own = proof && proof->by(in->from, { inner.method, inner.path, inner.body }, m_machines.realm());
 
         if (own)
         {
@@ -158,17 +218,17 @@ void OldClients::post(const updraft::http::ResponderPtr& s, const Request& r)
         }
     }
 
-    if (own && updraft::desk_relay::RelayPath::parse(in->path))
+    if (own && updraft::desk_relay::RelayPath::parse(inner.path))
     {
         return share(s, inner, answerKey);
     }
 
-    if (own && in->path == kLive)
+    if (own && inner.path == kLive)
     {
         return live(s, inner, answerKey);
     }
 
-    if (own && FilesApi::isMachines(in->path))
+    if (own && FilesApi::isMachines(inner.path))
     {
         return files(s, std::move(inner), answerKey);
     }

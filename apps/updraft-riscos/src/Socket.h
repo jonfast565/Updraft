@@ -2,7 +2,7 @@
 // | File:        Socket.h                                                                            |
 // | Description: A connection that lets the other tasks of the desktop go on while it waits.         |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/stuffit/Stream.h"
@@ -29,10 +29,13 @@ public:
     std::ptrdiff_t read(char* to, std::size_t max) override;
     bool write(const char* from, std::size_t count) override;
 
+    Ready ready() override { return waits(false) != 0 ? Ready::Yes : Ready::No; }
+
     bool finish() override { return true; }
 
 private:
     bool ready(bool toWrite) const;
+    int waits(bool toWrite) const; // 1: it can; 0: not yet; -1: the connection failed
 
     int m_socket;
     int m_patience; // seconds

@@ -3,7 +3,7 @@
 // | Description: The server's end of one request: answers it, keeps a stream open or turns it into a |
 // |              WebSocket.                                                                          |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Handle.h"
@@ -47,6 +47,8 @@ public:
     }
 
     bool open() const override { return m_h.open(); }
+
+    bool stays() const override { return m_shared->stays; }
 
     std::shared_ptr<Stream> stream(std::string head) override;
 

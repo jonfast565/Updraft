@@ -4,7 +4,7 @@
 #include "updraft/base/Time.h"
 #include "updraft/machine_care/AccountSystem.h"
 #include "updraft/machine_care/AdminTerms.h"
-#include "updraft/machine_facts/BootMark.h"
+#include "updraft/machine_facts/ThisBoot.h"
 
 #include <utility>
 
@@ -56,7 +56,7 @@ std::unique_ptr<AdminTerms> AccountStart::makeTerms(const PartContext& c,
         return base::Time::now();
     };
 
-    terms.boot = &BootMark::now;
+    terms.boot = &ThisBoot::now;
 
     terms.accounts = [&accounts]() -> AccountKeeper&
     {

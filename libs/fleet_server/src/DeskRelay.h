@@ -3,7 +3,7 @@
 // | Description: The relay for desktops and terminals: off unless --desk (on this server's own port) |
 // |              or --desk-port is given.                                                            |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
@@ -52,6 +52,9 @@ public:
 
     // A request to the server's own port that is for the relay; false when it is not, or the relay is not there.
     bool serve(const updraft::http::ResponderPtr& s, const updraft::http::Request& r);
+    // The line an old client keeps open for a session's machine side.
+    void join(const updraft::http::ResponderPtr& s, const updraft::http::Request& upgrade,
+              updraft::desk_relay::Relay::Join j);
     // One request of an old client (OldClients.h) for a session's machine side; `done` as in Relay::exchange.
     void exchange(const std::string& session, const updraft::base::Json& body,
                   std::function<void(int, updraft::base::Json)> done);

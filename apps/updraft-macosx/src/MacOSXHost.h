@@ -8,9 +8,12 @@
 #pragma once
 #include "MacOSXComputer.h"
 #include "MacOSXDisks.h"
+#include "MacOSXRestarter.h"
 #include "MacSystem.h"
+#include "ScreenHelper.h"
 #include "SystemWeb.h"
 #include "Tls.h"
+#include "updraft/legacy/FarScreen.h"
 #include "updraft/legacy/Host.h"
 #include "updraft/legacy/ProgressFile.h"
 #include "updraft/legacy/RunRequest.h"
@@ -50,6 +53,8 @@ public:
 
     legacy::DiskCalls* disks() override { return &m_disks; }
 
+    legacy::Screen* screen() override { return m_helper.there() ? &m_screen : nullptr; }
+
     const legacy::SystemAccess* system() const override { return &m_system; }
 
     std::string program() const override { return programFolder() + "/updraft-client"; }
@@ -64,7 +69,10 @@ public:
 
     bool canTell() override { return !person().empty(); }
 
-    bool tell(const Notice& notice) override;
+    Heard tell(const Notice& notice) override;
+
+    legacy::Restarter* restarter() override { return &m_restarter; }
+
     std::int64_t uptimeMilliseconds() const override;
     bool makeFolder(const std::string& path) override;
     bool rename(const std::string& from, const std::string& to) override;
@@ -131,7 +139,8 @@ private:
         return SystemWeb::fetch(file, own, kPatience, answer, why);
     }
 
-    static std::string person(); // who is at the screen, "" = nobody
+    legacy::FarScreen::Ground ground(); // of m_screen: its helper, and this system's clock
+    static std::string person();        // who is at the screen, "" = nobody
     static std::vector<std::string> commandLine(const legacy::RunRequest& request);
     [[noreturn]] static void become(char* const* argv, const char* folder, int output);
     static legacy::RunResult resultOf(int status); // as waitpid gives it, of one that ended by itself
@@ -142,6 +151,9 @@ private:
     MacOSXComputer m_computer;
     MacOSXDisks m_disks;
     MacSystem m_system;
+    MacOSXRestarter m_restarter;
+    ScreenHelper m_helper{ programFolder() + "/Updraft Screen.app/Contents/MacOS/Updraft Screen", systemVersion() };
+    legacy::FarScreen m_screen{ ground() };
 };
 
 } // namespace updraft::macosx

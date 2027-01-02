@@ -20,15 +20,15 @@ const std::vector<std::string_view>& Config::followed()
     static const std::vector<std::string_view> all =
     {
         "host_groups", "categories", "install_mode", "install_schedule", "maintenance_window", "report.state",
-        "report.telemetry", "report.disks", "report.identify", "report.details", "messages.enabled",
-        "automation.enabled", "products", "undo_window_hours", "source.url", "external_installers.enabled",
-        "external_installers.without_grant", "portal.enabled", "report.software", "report.requests", "report.commands",
-        "report.live", "scripts.enabled", "scripts.interpreters", "scripts.max_output_kib", "collect.enabled",
-        "collect.max_kib", "collect.entries", "files.enabled", "files.change", "files.folders", "files.at_once",
-        "files.max_minutes", "files.max_gib", "desktop.enabled", "desktop.control", "desktop.ask",
-        "desktop.max_minutes", "desktop.max_fps", "self_service.health", "self_service.programs", "self_service.help",
-        "self_service.services", "system.apply", "system.files", "system.registry", "system.services",
-        "self_update.enabled"
+        "report.telemetry", "report.disks", "report.identify", "report.details", "messages.enabled", "restart.enabled",
+        "restart.defer_hours", "restart.warn_minutes", "restart.window", "automation.enabled", "products",
+        "undo_window_hours", "source.url", "external_installers.enabled", "external_installers.without_grant",
+        "portal.enabled", "report.software", "report.requests", "report.commands", "report.live", "scripts.enabled",
+        "scripts.interpreters", "scripts.max_output_kib", "collect.enabled", "collect.max_kib", "collect.entries",
+        "files.enabled", "files.change", "files.folders", "files.at_once", "files.max_minutes", "files.max_gib",
+        "desktop.enabled", "desktop.control", "desktop.ask", "desktop.max_minutes", "desktop.max_fps",
+        "self_service.health", "self_service.programs", "self_service.help", "self_service.services", "system.apply",
+        "system.files", "system.registry", "system.services", "self_update.enabled"
     };
 
     return all;

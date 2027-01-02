@@ -1,7 +1,7 @@
 /* DRIVE.EXE shell FILE.EXE: that is the shell from now on.
    DRIVE.EXE [class:NAME] step...: a person at Windows 95, for the tests of the window, or of the one of that class. ID is a control's number in window/resource.h.
    wait:MS   until:MS,ID,TEXT (waits until a control's text has TEXT in it, at most so long)   press:ID (a button, with the mouse)   key:CODE,ID (a virtual key, as in 40 for down)   shot:FILE.BMP (the whole
-   screen)   says:ID (prints its text)   close   menu:ID (a menu command)   text:ID,TEXT (typed into a field)   pick:ID,N (in a list that opens)   yes (to the open question)   ask:TEXT (into the open question)   no (cancels it)   write:CLASS,TEXT (into another program's editor, not saved)   there:CLASS (whether that program runs)   dialog (from here on in the one that is open)   window (in the main one again)   tray:N (a left or right click on the icon: 0x202, 0x205 as 514, 517) */
+   screen)   says:ID (prints its text)   close   menu:ID (a menu command)   text:ID,TEXT (typed into a field)   pick:ID,N (in a list that opens)   yes (to the open question)   ask:TEXT (into the open question)   no (cancels it)   write:CLASS,TEXT (into another program's editor, not saved)   there:CLASS (whether that program runs)   kill:CLASS (ends that program by force)   dialog (from here on in the one that is open)   window (in the main one again)   tray:N (a left or right click on the icon: 0x202, 0x205 as 514, 517) */
 #include "../window/resource.h"
 
 #include <stdio.h>
@@ -389,6 +389,25 @@ static BOOL doSays(struct Drive* drive, const char* with)
     return TRUE;
 }
 
+static BOOL doKill(struct Drive* drive, const char* with)
+{
+    const HWND window = FindWindowA(with, NULL);
+    DWORD process = 0;
+    HANDLE program;
+
+    (void)drive;
+    GetWindowThreadProcessId(window, &process);
+    program = window ? OpenProcess(PROCESS_TERMINATE, FALSE, process) : NULL;
+    printf("kill %s: %s\n", with, program && TerminateProcess(program, 9) ? "gone" : "not there");
+
+    if (program)
+    {
+        CloseHandle(program);
+    }
+
+    return TRUE;
+}
+
 /* With a colon, more follows the name; without one it is the whole step. FALSE: not understood. */
 static const struct
 {
@@ -409,6 +428,7 @@ static const struct
     { "tray:", doTray },
     { "write:", doWrite },
     { "there:", doWrite },
+    { "kill:", doKill },
     { "text:", doText },
     { "pick:", doPick },
     { "yes", doYes },

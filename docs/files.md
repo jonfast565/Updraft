@@ -100,7 +100,7 @@ Files that no command named are removed after 24 hours, all others after 7 days.
 
 ## On old systems
 
-[Their clients](old-systems.md#files) do all of it, one operation after another.
+[Their clients](old-systems.md#files) do all of it, one operation after another. The window has [the same kind of line](live.md#the-line-of-an-old-client) as their screen.
 
 ## When it refuses
 

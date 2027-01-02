@@ -985,6 +985,14 @@ extern "C"
         return yes(U16("WINHELP")(W(h), P(file), W(what), with));
     }
 
+    // It has one thing for it: the computer starts again, whatever was asked.
+    BOOL WINAPI ExitWindowsEx(UINT, DWORD)
+    {
+        constexpr DWORD kReboot = 0x43; // EW_REBOOTSYSTEM
+
+        return yes(U16("EXITWINDOWS")(L(kReboot), W(0u)));
+    }
+
     BOOL WINAPI MessageBeep(UINT how)
     {
         U16("MESSAGEBEEP")(W(how));
@@ -1171,19 +1179,20 @@ static const Export s_user[] =
     OF(DdeDisconnect), OF(DdeFreeStringHandle), OF(DdeInitializeA), OF(DdeUninitialize), OF(DefDlgProcA),
     OF(DefWindowProcA), OF(DeleteMenu), OF(DestroyWindow), OF(DialogBoxParamA), OF(DispatchMessageA), OF(DrawIcon),
     OF(DrawTextA), OF(EmptyClipboard), OF(EnableMenuItem), OF(EnableWindow), OF(EndDialog), OF(EndPaint),
-    OF(EnumWindows), OF(EqualRect), OF(FillRect), OF(FindWindowA), OF(GetCapture), OF(GetClassNameA), OF(GetClientRect),
-    OF(GetCursorPos), OF(GetDC), OF(GetDlgItem), OF(GetDlgItemTextA), OF(GetFocus), OF(GetForegroundWindow),
-    OF(GetKeyState), OF(GetLastActivePopup), OF(GetMenu), OF(GetMenuItemCount), OF(GetMessageA), OF(GetMessagePos),
-    OF(GetParent), OF(GetSubMenu), OF(GetSysColor), OF(GetSystemMetrics), OF(GetWindow), OF(GetWindowLongA),
-    OF(GetWindowRect), OF(GetWindowTextA), OF(GetWindowThreadProcessId), OF(InvalidateRect), OF(IsCharAlphaA),
-    OF(IsDialogMessageA), OF(IsIconic), OF(IsWindow), OF(IsWindowEnabled), OF(IsWindowVisible), OF(KillTimer),
-    OF(LoadAcceleratorsA), OF(LoadBitmapA), OF(LoadCursorA), OF(LoadIconA), OF(LoadMenuA), OF(MapDialogRect),
-    OF(MapVirtualKeyA), OF(MapWindowPoints), OF(MessageBeep), OF(MessageBoxA), OF(MoveWindow), OF(OemToCharBuffA),
-    OF(OpenClipboard), OF(PeekMessageA), OF(PostMessageA), OF(PostQuitMessage), OF(RedrawWindow), OF(RegisterClassA),
-    OF(RegisterWindowMessageA), OF(ReleaseCapture), OF(ReleaseDC), OF(ScreenToClient), OF(SendDlgItemMessageA),
-    OF(SendMessageA), OF(SetActiveWindow), OF(SetCapture), OF(SetClipboardData), OF(SetCursor), OF(SetDlgItemTextA),
-    OF(SetFocus), OF(SetForegroundWindow), OF(SetTimer), OF(SetWindowLongA), OF(SetWindowPos), OF(SetWindowTextA),
-    OF(ShowWindow), OF(TrackPopupMenu), OF(TranslateAcceleratorA), OF(TranslateMessage), OF(VkKeyScanA), OF(WinHelpA)
+    OF(EnumWindows), OF(EqualRect), OF(ExitWindowsEx), OF(FillRect), OF(FindWindowA), OF(GetCapture), OF(GetClassNameA),
+    OF(GetClientRect), OF(GetCursorPos), OF(GetDC), OF(GetDlgItem), OF(GetDlgItemTextA), OF(GetFocus),
+    OF(GetForegroundWindow), OF(GetKeyState), OF(GetLastActivePopup), OF(GetMenu), OF(GetMenuItemCount),
+    OF(GetMessageA), OF(GetMessagePos), OF(GetParent), OF(GetSubMenu), OF(GetSysColor), OF(GetSystemMetrics),
+    OF(GetWindow), OF(GetWindowLongA), OF(GetWindowRect), OF(GetWindowTextA), OF(GetWindowThreadProcessId),
+    OF(InvalidateRect), OF(IsCharAlphaA), OF(IsDialogMessageA), OF(IsIconic), OF(IsWindow), OF(IsWindowEnabled),
+    OF(IsWindowVisible), OF(KillTimer), OF(LoadAcceleratorsA), OF(LoadBitmapA), OF(LoadCursorA), OF(LoadIconA),
+    OF(LoadMenuA), OF(MapDialogRect), OF(MapVirtualKeyA), OF(MapWindowPoints), OF(MessageBeep), OF(MessageBoxA),
+    OF(MoveWindow), OF(OemToCharBuffA), OF(OpenClipboard), OF(PeekMessageA), OF(PostMessageA), OF(PostQuitMessage),
+    OF(RedrawWindow), OF(RegisterClassA), OF(RegisterWindowMessageA), OF(ReleaseCapture), OF(ReleaseDC),
+    OF(ScreenToClient), OF(SendDlgItemMessageA), OF(SendMessageA), OF(SetActiveWindow), OF(SetCapture),
+    OF(SetClipboardData), OF(SetCursor), OF(SetDlgItemTextA), OF(SetFocus), OF(SetForegroundWindow), OF(SetTimer),
+    OF(SetWindowLongA), OF(SetWindowPos), OF(SetWindowTextA), OF(ShowWindow), OF(TrackPopupMenu),
+    OF(TranslateAcceleratorA), OF(TranslateMessage), OF(VkKeyScanA), OF(WinHelpA)
 };
 
 const Exports kUser =

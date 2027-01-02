@@ -14,6 +14,8 @@
 #include "updraft/model/MachineProof.h"
 #include "updraft/model/SealedPost.h"
 
+#include <algorithm>
+#include <cmath>
 #include <condition_variable>
 #include <mutex>
 #include <thread>
@@ -342,6 +344,15 @@ class TstOldDesktop
                 begin(parts.size() > 1 && parts[1] == "control" ? DesktopGrant::Scope::Control
                                                                 : DesktopGrant::Scope::View);
             }
+            else if (parts[0] == "restart")
+            {
+                joins();
+                m_id = m_console.send(m_console.command(fleet::CommandAction::Restart));
+            }
+            else if (parts[0] == "after") // so many seconds at most, for the end of the last command
+            {
+                after(one(1));
+            }
             else if (parts[0] == "wait")
             {
                 std::this_thread::sleep_for(std::chrono::milliseconds(int(one(1))));
@@ -373,6 +384,10 @@ class TstOldDesktop
                 session->send(InputEvent::press(left(), true));
                 session->send(InputEvent::press(left(), false));
             }
+            else if (parts[0] == "rate")
+            {
+                rate(int(one(1)), one(2), one(3), parts.size() > 4);
+            }
             else if (parts[0] == "drag")
             {
                 drag(one(1), one(2), one(3), one(4));
@@ -398,6 +413,84 @@ class TstOldDesktop
             return true;
         }
 
+        // Moves the pointer about at this place for so many milliseconds, and says how many pictures came, and how long
+        // after a movement the next one did. `steadily`: as a hand does, else one at a time. Without the button: an old
+        // Mac gives no other program a turn while it is down.
+        void rate(int milliseconds, double x, double y, bool steadily)
+        {
+            using Clock = std::chrono::steady_clock;
+
+            const auto since = [](Clock::time_point t)
+            {
+                return std::chrono::duration<double, std::milli>(Clock::now() - t).count();
+            };
+
+            const auto frame = [this]
+            {
+                const std::lock_guard guard(m_console.lock);
+
+                return m_console.shown.frame;
+            };
+
+            ViewerSession& session = *m_console.v;
+
+            session.send(at(x, y));
+            std::this_thread::sleep_for(std::chrono::milliseconds(400));
+
+            std::vector<double> gaps;
+            std::vector<double> delays;
+            const auto start = Clock::now();
+            auto last = start;
+            auto moved = start;
+            bool open = false;
+            std::uint32_t seen = frame();
+            const std::uint32_t first = seen;
+
+            for (int i = 0; since(start) < milliseconds;)
+            {
+                if (steadily ? since(moved) >= 16 : !open)
+                {
+                    const double turn = i++ * 0.15;
+
+                    session.send(at(x + 60 * std::sin(turn), y + 60 - 60 * std::cos(turn)));
+                    moved = Clock::now();
+                    open = true;
+                }
+
+                if (const std::uint32_t now = frame(); now != seen)
+                {
+                    seen = now;
+                    gaps.push_back(since(last));
+                    last = Clock::now();
+
+                    if (std::exchange(open, false))
+                    {
+                        delays.push_back(since(moved));
+                    }
+                }
+
+                open = open && since(moved) < 500;
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            }
+
+            say("rate " + std::to_string(gaps.size() * 1000.0 / since(start)) + " pictures a second, numbered " +
+                std::to_string(seen - first) + "; between two " + spread(gaps) + "; after a movement " +
+                spread(delays));
+        }
+
+        static std::string spread(std::vector<double> v)
+        {
+            if (v.empty())
+            {
+                return "none";
+            }
+
+            std::ranges::sort(v);
+
+            return std::to_string(int(v[v.size() / 2])) + " ms, nine of ten within " +
+                   std::to_string(int(v[v.size() * 9 / 10])) + " ms";
+        }
+
         void lighter()
         {
             m_console.lighter = true;
@@ -408,7 +501,7 @@ class TstOldDesktop
             };
         }
 
-        void begin(DesktopGrant::Scope scope)
+        void joins()
         {
             while (m_console.machines().size() == 0)
             {
@@ -416,6 +509,32 @@ class TstOldDesktop
             }
 
             m_console.joined();
+        }
+
+        void after(double seconds)
+        {
+            const auto until = std::chrono::steady_clock::now() + std::chrono::duration<double>(seconds);
+            std::string said;
+            while (std::chrono::steady_clock::now() < until)
+            {
+                if (const std::string now = m_console.result(m_id); now != said)
+                {
+                    said = now;
+                    say("now " + said);
+                }
+
+                if (said != "nothing" && said != "applied queued" && !said.starts_with("running"))
+                {
+                    return;
+                }
+
+                std::this_thread::sleep_for(std::chrono::milliseconds(300));
+            }
+        }
+
+        void begin(DesktopGrant::Scope scope)
+        {
+            joins();
 
             const auto key = [&]
             {
@@ -623,6 +742,77 @@ public:
         UPDRAFT_COMPARE(bench.result(next), std::string("applied ended-here"));
     }
 
+    static std::size_t count(const std::string& in, const std::string& what)
+    {
+        std::size_t n = 0;
+
+        for (std::size_t at = 0; (at = in.find(what, at)) != std::string::npos; at += what.size())
+        {
+            ++n;
+        }
+
+        return n;
+    }
+
+    // It begins with requests, rises to a connection that stays open, and falls back when that breaks. The one in front
+    // of the console sees none of it.
+    void itRisesAndFallsBack()
+    {
+        Bench bench;
+        const std::string id = bench.view(DesktopGrant::Scope::Control);
+
+        bench.check();
+        REQUIRE_MESSAGE(bench.shows(199, 129), bench.ended);
+        bench.v->control(true);
+
+        const auto risen = [&]
+        {
+            return count(bench.pc.line, "101 Switching") == 1;
+        };
+
+        REQUIRE(Bench::soon(risen));
+        bench.screen.set(5, 5, 90);
+        REQUIRE(bench.shows(5, 5));
+
+        // From here on no request is made for a picture or for input.
+        const std::size_t asked = count(bench.pc.line, "POST ");
+
+        for (int i = 0; i < 20; ++i)
+        {
+            bench.screen.set(i, 7, 100 + i);
+            REQUIRE(bench.shows(i, 7));
+            bench.v->send(InputEvent::move(0, i / 20.0, 0.5));
+        }
+
+        const auto hasInputs = [&](std::size_t n)
+        {
+            return [&bench, n]
+            {
+                return bench.screen.inputs().size() >= n;
+            };
+        };
+
+        REQUIRE(Bench::soon(hasInputs(20)));
+        UPDRAFT_COMPARE(count(bench.pc.line, "POST "), asked);
+        REQUIRE(risen()); // still the same one
+
+        // The line breaks: single requests go on where it was, and nothing came twice.
+        bench.pc.m.unplug();
+        bench.v->send(InputEvent::key(4, true));
+        bench.screen.set(30, 30, 222);
+        bench.pc.m.plug();
+        REQUIRE_MESSAGE(bench.shows(30, 30), bench.ended);
+        REQUIRE(Bench::soon(hasInputs(21)));
+        REQUIRE(count(bench.pc.line, "POST ") > asked);
+        bench.v->send(InputEvent::key(4, false));
+        REQUIRE(Bench::soon(hasInputs(22)));
+        UPDRAFT_COMPARE(bench.screen.inputs().size(), std::size_t(22));
+
+        bench.v->end();
+        bench.wait();
+        UPDRAFT_COMPARE(bench.result(id), std::string("applied ended-by-viewer"));
+    }
+
     void thePersonAndTheOwnerDecide()
     {
         const auto asks =
@@ -797,7 +987,7 @@ public:
             return {};
         };
 
-        const auto end = again.run(*verified.command, verified.approvedBy, "ticket", prompt);
+        const auto end = again.run(*verified.command, verified.approvedBy, "ticket", { prompt, {} });
 
         UPDRAFT_COMPARE(end.code, std::string("serial"));
 
@@ -813,7 +1003,7 @@ public:
         };
 
         const auto slow = legacy::Desk(bench.pc.m, config->desktop, state, bench.machine, 13)
-                              .run(*verified.command, verified.approvedBy, "ticket", neverAsked);
+                              .run(*verified.command, verified.approvedBy, "ticket", { neverAsked, {} });
 
         REQUIRE((slow.outcome == "refused" && slow.code == "view-unsupported" &&
                  slow.detail.find("13 seconds") != std::string::npos));
@@ -836,13 +1026,15 @@ public:
         const std::string server = "http://10.0.2.100";
         Console console;
         const char* ask = std::getenv("UPDRAFT_ASK");
-        const Json config = Json()
-                                .set("root_certificate", Crypto::toBase64(console.fleet.root.front().der()))
-                                .set("source", Json().set("url", server + "/updates"))
-                                .set("proxy", "none")
-                                .set("report", Json().set("url", server).set("commands", true))
-                                .set("enroll_code", console.OldBench::code())
-                                .set("desktop", on(true, ask != nullptr));
+        const Json config =
+            Json()
+                .set("root_certificate", Crypto::toBase64(console.fleet.root.front().der()))
+                .set("source", Json().set("url", server + "/updates"))
+                .set("proxy", "none")
+                .set("report", Json().set("url", server).set("commands", true))
+                .set("enroll_code", console.OldBench::code())
+                .set("restart", Json().set("enabled", true).set("defer_hours", 0).set("warn_minutes", 1))
+                .set("desktop", on(true, ask != nullptr));
 
         REQUIRE((base::Fs::writeFileAtomic(at + "/config.jsn", config.dump()) &&
                  base::Fs::writeFileAtomic(at + "/steps", "") &&
@@ -1051,6 +1243,7 @@ public:
 
 UPDRAFT_CASE(TstOldDesktop, thereIsNoTerminal)
 UPDRAFT_CASE(TstOldDesktop, aWholeSession)
+UPDRAFT_CASE(TstOldDesktop, itRisesAndFallsBack)
 UPDRAFT_CASE(TstOldDesktop, thePersonAndTheOwnerDecide)
 UPDRAFT_CASE(TstOldDesktop, controlIsNarrowed)
 UPDRAFT_CASE(TstOldDesktop, aRepeatedCommandGetsNoKey)

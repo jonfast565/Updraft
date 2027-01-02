@@ -49,8 +49,10 @@ legacy::Screen::Answer Mac9Screen::ask(const Question& q)
 }
 
 // An alert has room for 255 bytes: a longer text goes on in the next one.
-bool Mac9Screen::tell(const legacy::Host::Notice& n)
+legacy::Host::Heard Mac9Screen::tell(const legacy::Host::Notice& n)
 {
+    using Heard = legacy::Host::Heard;
+
     constexpr std::size_t kRoom = 240;
     const Nudge nudge;
     const InFront front(onEvent);
@@ -72,15 +74,18 @@ bool Mac9Screen::tell(const legacy::Host::Notice& n)
             count = space - at + 1;
         }
 
-        if (!macos9::Question::tell(title, text.substr(at, count), n.seconds))
+        const bool last = at + count >= text.size();
+        const Heard heard =
+            macos9::Question::hear(title, text.substr(at, count), last ? n.yes : std::string(), n.seconds);
+        if (last || heard == Heard::Nobody)
         {
-            return false;
+            return heard;
         }
 
         at += count;
     }
 
-    return true;
+    return Heard::Closed;
 }
 
 void Mac9Screen::show(const Banner& banner)
@@ -126,6 +131,11 @@ bool Mac9Screen::inject(const desk::InputEvent& event)
     return m_input.inject(event, m_shape.width, m_shape.height);
 }
 
+std::string Mac9Screen::problem(bool)
+{
+    return MacSystem::color() && !GetMainDevice() ? "view-unsupported" : "";
+}
+
 legacy::Screen::Shape Mac9Screen::shape()
 {
     const Rect& all = qd.screenBits.bounds;
@@ -148,7 +158,16 @@ legacy::Screen::Shape Mac9Screen::shape()
         return m_shape;
     }
 
-    const PixMapHandle map = (**GetMainDevice()).gdPMap;
+    const GDHandle device = GetMainDevice();
+
+    if (!device) // a Mac without a monitor may have none
+    {
+        m_shape.width = 0;
+        m_shape.height = 0;
+        return m_shape;
+    }
+
+    const PixMapHandle map = (**device).gdPMap;
 
     switch ((**map).pixelSize)
     {

@@ -21,11 +21,12 @@ public:
     std::optional<std::vector<legacy::Program>> list(const std::vector<std::string>& services) override;
     std::string end(const legacy::Program& program, bool force) override;
 
+    static bool ours(const ProcessSerialNumber& process); // this program itself
+    static short askToQuit(ProcessSerialNumber process);
+
 private:
     static bool next(ProcessSerialNumber* process,
                      legacy::Program* out); // false: that was the last; no id: not one to show
-    static bool ours(const ProcessSerialNumber& process);
-    static short askToQuit(ProcessSerialNumber process);
 };
 
 } // namespace updraft::macos9

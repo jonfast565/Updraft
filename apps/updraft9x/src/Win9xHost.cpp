@@ -40,15 +40,15 @@ std::string Win9xHost::machineName() const
     return GetComputerNameA(name, &n) ? std::string(name, n) : std::string();
 }
 
-bool Win9xHost::tell(const Notice& n)
+legacy::Host::Heard Win9xHost::tell(const Notice& n)
 {
     const auto shown = [this](const std::string& text)
     {
         return legacy::Charset::display(text, charset());
     };
 
-    return TimedBox::closed(shown("Message from " + n.who),
-                            base::Text::replaceAll(shown(n.title + "\n\n" + n.text), "\n", "\r\n"), n.seconds);
+    return TimedBox::show(shown("Message from " + n.who),
+                          base::Text::replaceAll(shown(n.title + "\n\n" + n.text), "\n", "\r\n"), n.yes, n.seconds);
 }
 
 // On NT this client runs as the system or as an administrator, which says nothing about who is signed in.

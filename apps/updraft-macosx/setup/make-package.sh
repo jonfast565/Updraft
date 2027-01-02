@@ -19,7 +19,7 @@ install -m 755 "$FROM_FOLDER/updraft-client" "$NEW/"
 install -m 644 "$FROM_FOLDER/roots.pem" "$WORK/root/roots.pem"
 install -m 644 "$HERE/com.updraft.client.plist" "$NEW/"
 install -m 644 "$HERE/../../../installer/licences/THIRD-PARTY.txt" "$WORK/root/licences.txt"
-cp -R "$FROM_FOLDER/Updraft.app" "$NEW/"
+cp -R "$FROM_FOLDER/Updraft.app" "$FROM_FOLDER/Updraft Screen.app" "$NEW/"
 chmod -R u=rwX,go=rX "$WORK/root"
 sed -e "s/@VERSION@/$VERSION/" -e "s/@FROM@/$SINCE/" -e "s/@BEFORE@/$BEFORE/" "$HERE/package/preinstall" > "$WORK/scripts/preinstall"
 cp "$HERE/package/postinstall" "$WORK/scripts/"; chmod 755 "$WORK/scripts/"*

@@ -1,0 +1,3 @@
+| Updraft's keeper: opens Updraft again when it is gone
+WimpSlot -min 4M -max 4M
+Run <Updraft$Dir>.!RunImage -keep

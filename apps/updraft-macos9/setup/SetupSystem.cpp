@@ -1,6 +1,7 @@
 #include "SetupSystem.h"
 
 #include "FileVersion.h"
+#include "KeeperApp.h"
 #include "Mac9Computer.h"
 #include "Mac9Files.h"
 #include "MacApplication.h"
@@ -223,6 +224,8 @@ std::string SetupSystem::stop(const std::string&)
         return {};
     }
 
+    KeeperApp::leave(); // first: it would open the client again
+
     constexpr int kTries = 20;
     MacPrograms programs;
     Mac9Computer computer;
@@ -268,18 +271,10 @@ std::string SetupSystem::proof(const std::string& folder, const std::string& ver
     return installed(folder) == version ? "" : "Updraft was not copied whole.";
 }
 
-std::string SetupSystem::startAlias()
-{
-    MacFolder at;
-
-    return !MacSystem::before7() && MacSystem::folder('strt', &at.volume, &at.id) ? at.path() + ":" + kClient
-                                                                                  : std::string();
-}
-
-std::string SetupSystem::removeAlias()
+std::string SetupSystem::removeAlias(const char* name)
 {
     constexpr unsigned short kIsAlias = 0x8000;
-    const std::string path = startAlias();
+    const std::string path = KeeperApp::alias(name);
     FSSpec file;
     FInfo info = {};
 
@@ -290,7 +285,7 @@ std::string SetupSystem::removeAlias()
 
     if (FSpGetFInfo(&file, &info) != noErr || !(info.fdFlags & kIsAlias))
     {
-        return "There is something else called Updraft in Startup Items.";
+        return std::string("There is something else called ") + name + " in Startup Items.";
     }
 
     return MacFile::remove(path) ? "" : "Cannot change the Startup Items folder.";
@@ -298,9 +293,11 @@ std::string SetupSystem::removeAlias()
 
 std::string SetupSystem::settle(const std::string& folder, bool starts)
 {
-    const std::string path = startAlias();
+    const std::string path = KeeperApp::alias(kClient);
 
-    const std::string why = removeAlias();
+    removeAlias(KeeperApp::kName);
+
+    const std::string why = removeAlias(kClient);
     if (!starts || !why.empty() || path.empty())
     {
         return starts ? why : std::string();
@@ -310,7 +307,9 @@ std::string SetupSystem::settle(const std::string& folder, bool starts)
     alias.path = path;
     alias.target = folder + ":" + kClient;
 
-    return Mac9Computer().makeShortcut(alias);
+    const std::string trouble = Mac9Computer().makeShortcut(alias);
+
+    return trouble.empty() ? KeeperApp::settle(folder) : trouble;
 }
 
 // One program can't open another there.
@@ -321,7 +320,8 @@ std::string SetupSystem::advice() const
 
 void SetupSystem::unsettle(const std::string&)
 {
-    removeAlias();
+    removeAlias(KeeperApp::kName);
+    removeAlias(kClient);
 }
 
 std::string SetupSystem::open(const std::string& folder)

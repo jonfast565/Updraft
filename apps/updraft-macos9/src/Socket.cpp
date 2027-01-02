@@ -79,6 +79,22 @@ std::ptrdiff_t Socket::read(char* to, std::size_t max)
     return error == noErr && receive.rcvBuffLen > 0 ? std::ptrdiff_t(receive.rcvBuffLen) : -1;
 }
 
+// An end, or a connection that is none any more, is something to read, too.
+legacy::Stream::Ready Socket::ready()
+{
+    constexpr Byte kEstablished = 8;
+    TCPiopb piopb = block(TCPStatus);
+
+    if (PBControlSync(reinterpret_cast<ParmBlkPtr>(&piopb)) != noErr)
+    {
+        return Ready::Yes;
+    }
+
+    const auto& status = piopb.csParam.status;
+
+    return status.amtUnreadData > 0 || status.connectionState != kEstablished ? Ready::Yes : Ready::No;
+}
+
 bool Socket::write(const char* from, std::size_t count)
 {
     for (std::size_t n; count > 0; from += n, count -= n)
@@ -131,6 +147,11 @@ OSErr Socket::finish(TCPiopb& p)
 
     p.ioResult = inProgress;
     PBControlAsync(reinterpret_cast<ParmBlkPtr>(&p));
+
+    // Most of it is done in less than the 1/60 second that the other programs' turn takes.
+    for (const auto soon = TickCount() + 1; result > 0 && TickCount() < soon;)
+    {
+    }
 
     const auto limit = TickCount() + (m_patience + 2) * 60;
     bool ended = false;

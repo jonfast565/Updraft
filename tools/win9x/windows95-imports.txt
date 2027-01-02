@@ -251,6 +251,7 @@ USER32.DLL EndDialog
 USER32.DLL EndPaint
 USER32.DLL EnumWindows
 USER32.DLL EqualRect
+USER32.DLL ExitWindowsEx
 USER32.DLL FillRect
 USER32.DLL FindWindowA
 USER32.DLL GetCapture

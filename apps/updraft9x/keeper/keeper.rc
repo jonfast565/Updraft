@@ -1,0 +1,27 @@
+#include <windows.h>
+#ifdef UPDRAFT_WIN16
+#include <commctrl.h>
+#endif
+#include "updraft_version.h"
+
+1 VERSIONINFO
+FILEVERSION UPDRAFT_VERSION_NUMBERS
+PRODUCTVERSION UPDRAFT_VERSION_NUMBERS
+FILEOS VOS__WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904E4"
+        BEGIN
+            VALUE "FileDescription", "Updraft keeper"
+            VALUE "FileVersion", UPDRAFT_VERSION_TEXT
+            VALUE "ProductName", "Updraft"
+            VALUE "ProductVersion", UPDRAFT_VERSION_TEXT
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1252
+    END
+END

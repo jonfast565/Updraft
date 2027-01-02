@@ -2,7 +2,7 @@
 // | File:        Shared.h                                                                            |
 // | Description: What a connection has to say about itself, and what it is to send.                  |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/httpserver/WebSocket.h"
@@ -25,6 +25,7 @@ namespace updraft::http
 struct Shared
 {
     std::atomic<bool> open{ true };
+    std::atomic<bool> stays{ false }; // for another request after this one
     std::atomic<std::size_t> queued{ 0 };
     std::mutex lock;
     std::deque<WebSocket::Message> fresh; // sent, and not seen by the loop yet: asio keeps no order between threads

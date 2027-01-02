@@ -69,6 +69,16 @@ bool DeskRelay::serve(const updraft::http::ResponderPtr& s, const updraft::http:
     return true;
 }
 
+void DeskRelay::join(const updraft::http::ResponderPtr& s, const updraft::http::Request& upgrade, Relay::Join j)
+{
+    if (!m_relay)
+    {
+        return s->send(404, "not found\n");
+    }
+
+    m_relay->join(s, upgrade, std::move(j));
+}
+
 void DeskRelay::exchange(const std::string& session, const updraft::base::Json& body,
                          std::function<void(int, updraft::base::Json)> done)
 {

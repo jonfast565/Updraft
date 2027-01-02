@@ -26,10 +26,10 @@ public:
     std::string backend() const override { return "macos"; }
 
     // These systems have no lock of their own that a program can see (docs/old-systems.md).
-    std::string problem(bool) override { return {}; }
+    std::string problem(bool) override; // none at all, on a Mac without a monitor
 
     Answer ask(const Question& question) override;
-    bool tell(const legacy::Host::Notice& notice);
+    legacy::Host::Heard tell(const legacy::Host::Notice& notice);
     void show(const Banner& banner) override;
     void hide() override;
 

@@ -6,6 +6,7 @@
 // | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "Cable.h"
 #include "updraft/base/Fs.h"
 #include "updraft/legacy/Address.h"
 #include "updraft/legacy/Datagrams.h"
@@ -82,8 +83,22 @@ public:
 
     std::unique_ptr<legacy::Stream> connect(const std::string& server, int port, std::string* why) override
     {
-        return onConnect ? onConnect(server, port, why) : Host::connect(server, port, why);
+        if (!*m_plugged)
+        {
+            *why = "nobody answers";
+
+            return nullptr;
+        }
+
+        auto stream = onConnect ? onConnect(server, port, why) : Host::connect(server, port, why);
+
+        return stream ? std::make_unique<Cable>(std::move(stream), m_plugged) : nullptr;
     }
+
+    // The network is gone, with every connection there was; and there again, for new ones.
+    void unplug() { *m_plugged = false; }
+
+    void plug() { m_plugged = std::make_shared<bool>(true); }
 
     std::function<std::unique_ptr<legacy::Stream>(const std::string&, int, std::string*)> onConnect;
 
@@ -139,6 +154,10 @@ public:
 
     OwnWay way = OwnWay::InPlace;
     std::string client = "/opt/updraft/client";
+
+    legacy::Restarter* restarter() override { return starter; }
+
+    legacy::Restarter* starter = nullptr; // null: nobody elsewhere can have it started again
 
     legacy::DiskCalls* disks() override { return drives; }
 
@@ -261,15 +280,16 @@ public:
 
     bool canTell() override { return somebody; }
 
-    bool tell(const Notice& n) override
+    Heard tell(const Notice& n) override
     {
         told.push_back(n.who + ": " + n.title + "\n" + n.text);
-        return closes;
+        return !closes ? Heard::Nobody : postpones && !n.yes.empty() ? Heard::Yes : Heard::Closed;
     }
 
     bool tells = true;
     bool somebody = true;
     bool closes = true;
+    bool postpones = false; // whoever is there, when they can
     std::vector<std::string> told;
 
     ComputerDetails details() const override { return computerDetails; }
@@ -295,6 +315,9 @@ public:
 
 protected:
     bool commit(std::FILE*) override { return !diskFull; }
+
+private:
+    std::shared_ptr<bool> m_plugged = std::make_shared<bool>(true);
 };
 
 } // namespace updraft::test

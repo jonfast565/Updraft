@@ -211,9 +211,7 @@ std::string Membership::post(const std::string& path, const Json& body, SealedPo
     }
 
     std::string why;
-    const auto in = Download::open(m_host, place(m_config), &why, &sent->text);
-    const auto answer =
-        in ? Files::read(*in, m_config.report.server->text(), SealedPost::kMaxBytes, &why) : std::nullopt;
+    const auto answer = m_line.post(place(m_config), sent->text, SealedPost::kMaxBytes, &why);
 
     if (!answer)
     {
@@ -269,6 +267,22 @@ std::string Membership::quick(const std::string& path, const Json& body, int* st
 std::string Membership::relay(const std::string& session, const Json& body, int* status, Json* answer)
 {
     return quick("/v1/desk/" + session + "/agent", body, status, answer);
+}
+
+std::unique_ptr<DeskWire> Membership::line(const std::string& session, const std::string& link,
+                                           const std::string& ticket)
+{
+    const std::string path = "/v1/desk/" + session + "/agent";
+    const std::string text = Json().set("link", link).set("ticket", ticket).dump();
+    const std::string proof = authorization(path, text);
+    const std::string& mine = m_state.member.key;
+    const auto sent =
+        SealedPost::seal({ path, proof, text }, std::string_view(mine).substr(32), m_server, sharedWith(mine));
+    std::string why;
+
+    return sent ? DeskWire::open(m_host, place(m_config), sent->text, link,
+                                 LineProof(sharedWith(mine), sent->text, LineProof::End::Machine), &why)
+                : nullptr;
 }
 
 std::string Membership::files(const std::string& what, const Json& body, int* status, Json* answer)

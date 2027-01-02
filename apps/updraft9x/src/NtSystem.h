@@ -3,7 +3,7 @@
 // | Description: For old Windows, tells which version runs and answers what differs between them,    |
 // |              down to file rights.                                                                |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-29                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "NtFeatures.h"
@@ -24,6 +24,7 @@ public:
     static const char* client(); // the client's file name
     static const char* window(); // the program with the window, and the one that uninstalls
     static const char* remover();
+    static const char* keeper();                           // opens the window again, not on NT
     static std::string systemVersion();                    // "4.0.950"
     static bool ended(HANDLE process, DWORD patience);     // waits so many milliseconds for it
     static void yield();                                   // Windows 3.1 runs other programs only when this one lets it

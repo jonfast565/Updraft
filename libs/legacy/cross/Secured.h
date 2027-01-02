@@ -2,7 +2,7 @@
 // | File:        Secured.h                                                                           |
 // | Description: TLS over a plain connection with Mbed TLS, for the clients for old systems.         |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/legacy/Host.h"
@@ -39,6 +39,8 @@ public:
     std::ptrdiff_t read(char* to, std::size_t max) override;
 
     bool write(const char* from, std::size_t count) override;
+
+    Ready ready() override { return mbedtls_ssl_check_pending(&m_ssl) ? Ready::Yes : m_plain->ready(); }
 
     bool finish() override { return true; }
 

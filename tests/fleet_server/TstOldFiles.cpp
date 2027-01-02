@@ -3,6 +3,7 @@
 #include "../../apps/updraft-macosx/src/MacOSXDisks.h"
 #include "../legacy/FakeComputer.h"
 #include "../legacy/PretendScreen.h"
+#include "Limited.h"
 #include "OldBench.h"
 #include "OldPc.h"
 #include "OrdersBench.h"
@@ -817,14 +818,9 @@ public:
 
         b.pc->m.onConnect = [&](const std::string& server, int port, std::string* why)
         {
-            if (left-- <= 0)
-            {
-                *why = "no answer";
+            auto stream = real(server, port, why);
 
-                return std::unique_ptr<legacy::Stream>();
-            }
-
-            return real(server, port, why);
+            return stream ? std::make_unique<Limited>(std::move(stream), left) : std::unique_ptr<Limited>();
         };
 
         b.pc->run();

@@ -2,7 +2,7 @@
 // | File:        Connection.h                                                                        |
 // | Description: One request and its answer, or a stream or a WebSocket in place of the answer.      |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Answering.h"
@@ -42,7 +42,8 @@ namespace beast = boost::beast;
 namespace websocket = beast::websocket;
 using namespace std::chrono_literals;
 
-// One request and its answer, or a stream or a WebSocket in place of the answer.
+// One request and its answer, or a stream or a WebSocket in place of the answer. A client that wants it may ask again
+// after the answer, and so on.
 template <class S>
 class Connection final : public Peerless, public std::enable_shared_from_this<Connection<S>>
 {
@@ -64,17 +65,28 @@ public:
     {
         m_seat = std::move(seat);
         m_stalled = o.stalled;
-
-        const Handle handle(gate, this->weak_from_this(), m_shared);
+        m_unused = o.unused;
+        m_mostAhead = o.maxRequest;
 
         m_handler = [this, h](const ResponderPtr& r, const Request& q)
         {
             m_upgrade = Responder::isUpgrade(q);
+            m_shared->stays = q.staysOpen && !m_upgrade && m_unused > 0s;
             h(r, q);
         };
 
-        m_intake = std::make_unique<Intake>(
-            o, m_handler, std::make_shared<Responder>(std::make_shared<Answering>(handle, m_shared)), std::move(peer));
+        // Each request has a responder of its own: whoever keeps one can't answer the next with it.
+        m_expect = [this, &o, gate, peer = std::move(peer)]
+        {
+            m_shared = std::make_shared<Shared>();
+
+            const Handle handle(gate, this->weak_from_this(), m_shared);
+
+            m_intake = std::make_unique<Intake>(
+                o, m_handler, std::make_shared<Responder>(std::make_shared<Answering>(handle, m_shared)), peer);
+        };
+
+        m_expect();
         limit(30s); // for the whole request
 
         if constexpr (kTls)
@@ -330,19 +342,11 @@ private:
                 return drain();
             }
 
-            if (!m_intake->done())
-            {
-                m_intake->feed(m_in.data(), n);
-            }
+            take(std::string_view(m_in.data(), n));
 
-            if (m_intake->done())
+            if (m_gone)
             {
-                m_seat.reset();
-            }
-
-            if (m_intake->done() && !m_answered && !m_finishing)
-            {
-                m_timer.cancel();
+                return;
             }
 
             if (!m_upgrade)
@@ -352,6 +356,49 @@ private:
         };
 
         m_stream.async_read_some(asio::buffer(m_in), then(seen));
+    }
+
+    void take(std::string_view bytes)
+    {
+        if (!m_intake->done())
+        {
+            m_intake->feed(bytes.data(), bytes.size());
+        }
+        else if (m_shared->stays)
+        {
+            // it has the answer already, and asks again before this side knows that
+            m_ahead += bytes;
+
+            if (m_ahead.size() > m_mostAhead)
+            {
+                return drop();
+            }
+        }
+
+        if (!m_intake->done())
+        {
+            return;
+        }
+
+        m_seat.reset();
+
+        if (!m_answered && !m_finishing)
+        {
+            m_timer.cancel();
+        }
+    }
+
+    // The answer is out, and the connection stays for the next request.
+    void again()
+    {
+        m_answered = false;
+        m_expect();
+        limit(m_unused);
+
+        if (const std::string ahead = std::exchange(m_ahead, {}); !ahead.empty())
+        {
+            take(ahead);
+        }
     }
 
     void writePiece()
@@ -378,7 +425,7 @@ private:
 
             if (m_rest == 0)
             {
-                return goodEnd();
+                return m_shared->stays && !m_finishing ? again() : goodEnd();
             }
 
             m_piece.resize(std::size_t(std::min(m_rest, kPiece)));
@@ -608,9 +655,13 @@ private:
     S m_stream;
     std::shared_ptr<void> m_seat;
     std::chrono::seconds m_stalled{ 60 };
+    std::chrono::seconds m_unused{ 0 };
+    std::size_t m_mostAhead = 0;
+    std::string m_ahead; // of the next request
     asio::steady_timer m_timer;
     std::shared_ptr<Shared> m_shared = std::make_shared<Shared>();
     HttpServer::Handler m_handler;
+    std::function<void()> m_expect; // the next request
     std::unique_ptr<Intake> m_intake;
     std::array<char, 16 * 1024> m_in;
     std::string m_piece;

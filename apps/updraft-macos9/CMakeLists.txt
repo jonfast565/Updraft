@@ -28,10 +28,10 @@ endif()
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 list(APPEND REZ_INCLUDE_PATH "${CMAKE_CURRENT_BINARY_DIR}/version")   # for updraft.r
 add_application(Updraft CREATOR "UpDr" FILES
-  src/Application.cpp src/Mac9Disks.cpp src/Mac9Disks.h src/WrappedFile.cpp src/WrappedFile.h src/main.cpp src/MainWindow.cpp src/MainWindow.h src/Mac9Files.cpp src/Mac9Files.h src/Mac9Host.cpp src/Mac9Host.h src/FileDialog.cpp src/FileDialog.h src/PopUp.cpp src/PopUp.h src/Mac9Computer.cpp src/Mac9Computer.h src/MacFile.cpp src/MacFile.h
+  src/Application.cpp src/KeeperApp.cpp src/KeeperApp.h src/Mac9Disks.cpp src/Mac9Disks.h src/WrappedFile.cpp src/WrappedFile.h src/main.cpp src/MainWindow.cpp src/MainWindow.h src/Mac9Files.cpp src/Mac9Files.h src/Mac9Host.cpp src/Mac9Host.h src/FileDialog.cpp src/FileDialog.h src/PopUp.cpp src/PopUp.h src/Mac9Computer.cpp src/Mac9Computer.h src/MacFile.cpp src/MacFile.h
   src/ShelfPane.cpp src/ShelfPane.h src/IconPane.cpp src/IconPane.h src/IconPainter.cpp src/IconPainter.h src/Ink.cpp src/Ink.h src/Controls.cpp src/Controls.h
   src/ListPane.cpp src/ListPane.h src/NotesPane.cpp src/WhitePaper.cpp src/NotesPane.h src/ScrollBar.cpp src/ScrollBar.h src/Appearance.cpp src/Platinum.cpp src/AlertButtons.h src/ButtonLook.h src/FontStyle.h src/Platinum.h src/TabInfo.h src/Classic.cpp src/Port.cpp src/Classic.h src/Hfs.cpp src/MacSystem.cpp src/Hfs.h src/MacSystem.h src/Mixed.h src/Forward.cpp src/MacApplication.cpp src/MacApplication.h src/MacArchive.cpp src/MacFolder.cpp src/Writer.cpp src/MacArchive.h src/MacFolder.h src/AppleScript.cpp src/MacScript.cpp src/ScriptError.cpp src/MacScript.h
-  src/MacPrograms.cpp src/MacPrograms.h src/InFront.cpp src/InFront.h src/Mac9Screen.cpp src/Mac9Screen.h src/MacInput.cpp src/Queue.cpp src/MacInput.h src/ShareBanner.cpp src/ShareBanner.h src/MacTcp.cpp src/MacDatagrams.cpp src/MacDatagrams.h src/UdpBlock.h src/Resolver.cpp src/Socket.cpp src/MacTcp.h src/InternetConfig.cpp src/InternetSettings.cpp src/InternetSettings.h src/SharedLibrary.h src/LineDialog.cpp src/Question.cpp src/Question.h src/LinePane.cpp src/LinePane.h src/SettingsWindow.cpp src/SettingsWindow.h src/HelpWindow.cpp src/HelpWindow.h ${_resources} src/icons.r)
+  src/MacPrograms.cpp src/MacPrograms.h src/InFront.cpp src/InFront.h src/Mac9Screen.cpp src/Mac9Screen.h src/MacRestarter.cpp src/MacRestarter.h src/MacInput.cpp src/Queue.cpp src/MacInput.h src/ShareBanner.cpp src/ShareBanner.h src/MacTcp.cpp src/MacDatagrams.cpp src/MacDatagrams.h src/UdpBlock.h src/Resolver.cpp src/Socket.cpp src/MacTcp.h src/InternetConfig.cpp src/InternetSettings.cpp src/InternetSettings.h src/SharedLibrary.h src/LineDialog.cpp src/Question.cpp src/Question.h src/LinePane.cpp src/LinePane.h src/SettingsWindow.cpp src/SettingsWindow.h src/HelpWindow.cpp src/HelpWindow.h ${_resources} src/icons.r)
 # What a resource file includes, which Retro68's rule does not see: with the version left out, an old build folder would keep the old one.
 function(updraft_resource_needs resource)
   get_filename_component(_name "${resource}" NAME)
@@ -56,6 +56,29 @@ updraft_old_roots(Updraft "${CMAKE_CURRENT_BINARY_DIR}")
 add_custom_command(TARGET Updraft_APPL POST_BUILD VERBATIM
   COMMAND Python3::Interpreter "${UPDRAFT_ROOT}/tools/oldsystems/set_bundle_flag.py" "${CMAKE_CURRENT_BINARY_DIR}/Updraft.bin")
 
+# Updraft Keeper, which opens the client again when it is gone: no window, nothing but the file and process calls.
+set(_keeper keeper/keeper.r)
+set(_keeper_symbols "$<TARGET_FILE:UpdraftKeeper>")
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "RetroPPC")
+  set(_keeper keeper/keeper68k.r)
+  set(_keeper_symbols "$<TARGET_FILE:UpdraftKeeper>.gdb")
+endif()
+add_application(UpdraftKeeper CREATOR "UpKp" FILES
+  keeper/KeeperLoop.cpp keeper/main.cpp keeper/KeeperHost.h src/KeeperApp.cpp src/KeeperApp.h
+  src/Mac9Files.cpp src/Mac9Computer.cpp src/MacFile.cpp src/MacFolder.cpp src/MacSystem.cpp src/MacApplication.cpp src/MacPrograms.cpp src/Writer.cpp src/Hfs.cpp src/Forward.cpp
+  ${_keeper} src/icons.r)
+updraft_resource_needs(${_keeper} "${CMAKE_CURRENT_LIST_DIR}/keeper/keeper.r")
+target_include_directories(UpdraftKeeper PRIVATE src)
+target_link_libraries(UpdraftKeeper PRIVATE updraft_legacy_core)
+target_compile_definitions(UpdraftKeeper PRIVATE UPDRAFT_PLATFORM="${_platform}" $<$<BOOL:${UPDRAFT_TEST_SYSTEM6}>:UPDRAFT_TEST_SYSTEM6>)
+target_compile_options(UpdraftKeeper PRIVATE -Wall -Wno-multichar -ffunction-sections -fdata-sections)
+add_custom_command(TARGET UpdraftKeeper POST_BUILD VERBATIM
+  COMMAND Python3::Interpreter "${UPDRAFT_ROOT}/tools/oldsystems/check_no_keys.py" ${CMAKE_NM} "${_keeper_symbols}"
+  COMMAND Python3::Interpreter "${UPDRAFT_ROOT}/tools/oldsystems/check_storage.py" ${CMAKE_NM} "${_keeper_symbols}")
+add_custom_command(TARGET UpdraftKeeper_APPL POST_BUILD VERBATIM
+  COMMAND Python3::Interpreter "${UPDRAFT_ROOT}/tools/oldsystems/set_bundle_flag.py" "${CMAKE_CURRENT_BINARY_DIR}/UpdraftKeeper.bin"
+  COMMAND ${CMAKE_COMMAND} -E copy "${CMAKE_CURRENT_BINARY_DIR}/UpdraftKeeper.bin" "${CMAKE_CURRENT_BINARY_DIR}/Updraft Keeper.bin")
+
 # Updraft Installer without its package: tools/oldsystems/make-installer.sh adds that. It shares the client's controls and files.
 set(_installer setup/installer.r)
 set(_installer_symbols "$<TARGET_FILE:UpdraftInstaller>")
@@ -65,7 +88,7 @@ if(NOT CMAKE_SYSTEM_NAME STREQUAL "RetroPPC")
 endif()
 add_application(UpdraftInstaller CREATOR "UpIn" FILES
   setup/main.cpp setup/InstallerProgram.cpp setup/InstallerProgram.h setup/InstallerWindow.cpp setup/InstallerWindow.h setup/SetupHost.h
-  setup/SetupSystem.cpp setup/SetupSystem.h setup/FileVersion.cpp setup/FileVersion.h
+  setup/SetupSystem.cpp setup/SetupSystem.h src/KeeperApp.cpp src/KeeperApp.h setup/FileVersion.cpp setup/FileVersion.h
   src/Mac9Files.cpp src/Mac9Computer.cpp src/MacFile.cpp src/MacFolder.cpp src/MacSystem.cpp src/MacApplication.cpp src/MacPrograms.cpp src/Writer.cpp src/Hfs.cpp
   src/Forward.cpp src/FileDialog.cpp src/PopUp.cpp src/Ink.cpp src/Controls.cpp src/Appearance.cpp src/Platinum.cpp src/Classic.cpp src/Port.cpp
   src/NotesPane.cpp src/NotesPane.h src/ScrollBar.cpp src/ScrollBar.h src/WhitePaper.cpp src/WhitePaper.h

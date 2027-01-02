@@ -10,8 +10,10 @@
 #include "updraft/discover/FoundPlace.h"
 #include "updraft/legacy/Commands.h"
 #include "updraft/legacy/Config.h"
+#include "updraft/legacy/DeskWire.h"
 #include "updraft/legacy/Export.h"
 #include "updraft/legacy/Host.h"
+#include "updraft/legacy/KeptLine.h"
 #include "updraft/legacy/State.h"
 #include "updraft/legacy/Waiting.h"
 #include "updraft/model/SealedPost.h"
@@ -58,6 +60,9 @@ public:
     // One request to the machine's side of a session at the server's relay, whose ticket came with the command
     // (Desk::Relay).
     std::string relay(const std::string& session, const Json& body, int* status, Json* answer);
+
+    // The same as one connection that stays open both ways (Desk::Open); null where that can't be.
+    std::unique_ptr<DeskWire> line(const std::string& session, const std::string& link, const std::string& ticket);
 
     // One about the files of a command (FileOrders::Post).
     std::string files(const std::string& what, const Json& body, int* status, Json* answer);
@@ -121,6 +126,7 @@ private:
     std::string m_machine;
     Save m_save;
     std::string m_server; // its key
+    KeptLine m_line{ m_host };
 
     struct
     {

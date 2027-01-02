@@ -20,12 +20,11 @@ namespace updraft::legacy
 
 std::optional<Config> Reader::read(std::string* error)
 {
-    static constexpr bool (
-        Reader::* kSteps[])() =
+    static constexpr bool (Reader::* kSteps[])() =
     {
         &Reader::keys, &Reader::source, &Reader::policy, &Reader::software, &Reader::fleet, &Reader::scripts,
         &Reader::collect, &Reader::files, &Reader::desktop, &Reader::selfService, &Reader::messages,
-        &Reader::automation, &Reader::system, &Reader::times, &Reader::proxy, &Reader::products
+        &Reader::automation, &Reader::system, &Reader::times, &Reader::restart, &Reader::proxy, &Reader::products
     };
 
     for (const auto step : kSteps)
@@ -154,8 +153,8 @@ bool Reader::keys()
                      "root_certificate", "source", "policy_path", "min_policy_serial", "machine_id", "host_groups",
                      "categories", "install_mode", "applications", "external_installers", "portal", "products",
                      "undo_window_hours", "install_schedule", "maintenance_window", "proxy", "report", "scripts",
-                     "collect", "files", "desktop", "messages", "automation", "self_service", "system", "enroll_code",
-                     "locks", "policy_repo", "policy_ref", "self_update"
+                     "collect", "files", "desktop", "messages", "restart", "automation", "self_service", "system",
+                     "enroll_code", "locks", "policy_repo", "policy_ref", "self_update"
                  }) &&
            applications();
 }
@@ -335,6 +334,43 @@ bool Reader::times()
     }
 
     return schedule(m_o, "install_schedule", &m_c.schedule);
+}
+
+bool Reader::restart() // after times(): without a window of its own it goes by the maintenance window
+{
+    const base::Json& json = m_o["restart"];
+    RestartConfig& restart = m_c.restart;
+
+    restart.window = m_c.window;
+
+    if (json.isNull())
+    {
+        return true;
+    }
+
+    if (!known(json, "restart", { "enabled", "defer_hours", "warn_minutes", "window" }) ||
+        !flag(json["enabled"], "restart.enabled", &restart.enabled) ||
+        !number(json["defer_hours"], "restart.defer_hours", 0, RestartConfig::kMaxDeferHours, &restart.deferHours) ||
+        !number(json["warn_minutes"], "restart.warn_minutes", 1, 120, &restart.warnMinutes))
+    {
+        return false;
+    }
+
+    if (!json.contains("window"))
+    {
+        return true;
+    }
+
+    std::string why;
+    const auto window = MaintenanceWindow::fromJson(json["window"], &why);
+
+    if (!window)
+    {
+        return fail("restart.window: " + why);
+    }
+
+    restart.window = *window;
+    return true;
 }
 
 bool Reader::schedule(const base::Json& o, const std::string& what, InstallSchedule* out)

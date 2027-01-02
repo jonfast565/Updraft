@@ -23,6 +23,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -42,6 +43,16 @@ public:
     using Relay =
         std::function<std::string(const std::string& session, const base::Json& body, int* status, base::Json* answer)>;
 
+    // The same as a connection that stays open; null where that can't be.
+    using Open = std::function<std::unique_ptr<DeskWire>(const std::string& session, const std::string& link,
+                                                         const std::string& ticket)>;
+
+    struct Way
+    {
+        Relay relay;
+        Open open;
+    };
+
     struct End
     {
         std::string outcome;
@@ -59,7 +70,7 @@ public:
           m_signing(signing)
     {}
 
-    End run(const fleet::Command& command, const fleet::ApprovedBy& by, const std::string& ticket, const Relay& relay);
+    End run(const fleet::Command& command, const fleet::ApprovedBy& by, const std::string& ticket, const Way& way);
 
     // This computer's key pair for one session. No random number of an old system is good enough for one, so it is
     // worked out from the computer's own secret and what only this session has. `counter`: of the last request, so not
@@ -78,7 +89,7 @@ public:
     static sealed::Handshake::KeyPair keysFor(const Seed& s);
 
 private:
-    static constexpr int kHold = 400;             // milliseconds a request may wait at the relay for something to say
+    static constexpr int kNap = 30;               // milliseconds between two looks at an open connection
     static constexpr std::uint64_t kLost = 12000; // without an answer from the relay
     static constexpr std::int64_t kTooSlow = 8;   // seconds for a signature
 

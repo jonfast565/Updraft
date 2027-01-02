@@ -1,17 +1,18 @@
 #include "Application.h"
 
 #include "Controls.h"
+#include "KeeperApp.h"
+#include "LastWords.h"
 #include "Mac9Host.h"
 #include "MacApplication.h"
 #include "MacFile.h"
 #include "MacInput.h"
 #include "MacSystem.h"
+#include "Question.h"
 #include "SettingsWindow.h"
 
-#include <cxxabi.h>
 #include <exception>
 #include <string>
-#include <typeinfo>
 #include <AppleEvents.h>
 #include <Devices.h>
 #include <Dialogs.h>
@@ -105,9 +106,23 @@ Application::Application(macos9::Mac9Host& host, legacy::Cli& cli)
     };
 }
 
+legacy::KeeperMark Application::mark()
+{
+    return { *s_host, macos9::Mac9Host::programFolder() };
+}
+
+void Application::begin()
+{
+    s_host = &m_host;
+    mark().runs();
+    macos9::KeeperApp::join(macos9::Mac9Host::programFolder());
+}
+
 void Application::run()
 {
     EventRecord event;
+
+    begin();
 
     pump(event, 5); // draw the window before the first check
     m_window.act(Action::Check);
@@ -123,6 +138,8 @@ void Application::run()
         m_window.idle();
         m_window.watch();
     }
+
+    mark().quit();
 }
 
 // Opens the version that took this one's place. False where the system can't, as System 6, or has no memory for both:
@@ -137,17 +154,38 @@ bool Application::handOver()
     }
 
     m_tried = true;
-    return macos9::MacApplication::start(next).end != legacy::RunResult::End::NotStarted;
+    mark().replacing(); // the next one writes its own
+
+    if (macos9::MacApplication::start(next).end != legacy::RunResult::End::NotStarted)
+    {
+        return true;
+    }
+
+    mark().runs();
+    return false;
 }
 
+// Nobody may be there to answer: the alert goes by itself, and the keeper opens the client again.
 void Application::giveUp()
 {
+    constexpr int kSeconds = 30;
+
+    if (s_fell) // while it said so
+    {
+        ExitToShell();
+    }
+
+    s_fell = true;
     macos9::MacInput::stop();
 
-    const std::type_info* kind = abi::__cxa_current_exception_type();
-    const std::string why = kind ? kind->name() : "an error it did not expect";
+    const std::string why = legacy::LastWords::why();
 
-    say("Updraft has to quit.", why, macos9::platinum::kStopAlert);
+    if (s_host)
+    {
+        mark().fell(why);
+    }
+
+    macos9::Question::tell("Updraft has to quit.", why, kSeconds, macos9::platinum::kStopAlert);
     ExitToShell();
 
     for (;;)

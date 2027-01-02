@@ -17,6 +17,9 @@ using namespace updraft;
 int main(int argc, char** argv)
 {
     legacy::NoRandom::install();
-    SetErrorMode(SEM_FAILCRITICALERRORS); // no CD in the drive is an answer, not a message box
+
+    // No CD in the drive is an answer, not a message box, and nobody may be there to close what is said of a program
+    // that ended.
+    SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
     return MainClient::start(MainClient::Words(argv + 1, argv + argc));
 }

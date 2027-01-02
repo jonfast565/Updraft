@@ -9,6 +9,7 @@
 #include "RiscComputer.h"
 #include "RiscDisks.h"
 #include "RiscFile.h"
+#include "RiscRestarter.h"
 #include "RiscSystem.h"
 #include "Tls.h"
 #include "updraft/legacy/Host.h"
@@ -84,7 +85,9 @@ public:
 
     bool canTell() override { return bool(onTell); }
 
-    bool tell(const Notice& notice) override { return onTell && onTell(notice); }
+    Heard tell(const Notice& notice) override { return onTell ? onTell(notice) : Heard::Nobody; }
+
+    legacy::Restarter* restarter() override { return &m_restarter; }
 
     void working(const std::string& what) override;
     void step(const legacy::Step& step) override;
@@ -95,7 +98,7 @@ public:
     std::function<void(const std::string&)> onWorking; // "" = still the same
     std::function<void(int)> onProgress;
     std::function<void(const legacy::Step&)> onStep;
-    std::function<bool(const Notice&)> onTell;
+    std::function<Heard(const Notice&)> onTell;
     std::function<bool()> onPause; // the desktop's turn; false = give up
 
 protected:
@@ -107,6 +110,7 @@ private:
     legacy::Tls m_tls{ *this, programFolder() };
     RiscComputer m_computer;
     RiscDisks m_disks;
+    RiscRestarter m_restarter;
 };
 
 } // namespace updraft::riscos

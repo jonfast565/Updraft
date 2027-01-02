@@ -2,7 +2,7 @@
 // | File:        Tasks.h                                                                             |
 // | Description: The applications of the desktop, as the Task Manager lists them.                    |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/legacy/Programs.h"
@@ -24,7 +24,8 @@ public:
     std::optional<std::vector<legacy::Program>> list(const std::vector<std::string>& services) override;
     std::string end(const legacy::Program& program, bool force) override;
 
-    static int another(int own); // the handle of another Updraft, 0 = there is none
+    // The handle of another Updraft, or of another task of that name; 0 = there is none.
+    static int another(int own, const char* name = kOwnName);
 
 private:
     struct Task

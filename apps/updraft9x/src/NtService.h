@@ -33,6 +33,7 @@ public:
     static std::string serve(Work work); // returns when Windows stops the service
 
 private:
+    static void keepRunning(SC_HANDLE service);
     static std::string failure(const char* what);
     static bool ends(const Services& services, SC_HANDLE service);
 

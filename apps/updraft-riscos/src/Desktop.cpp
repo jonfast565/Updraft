@@ -41,15 +41,21 @@ constexpr int kApplication = 0x2000; // the type of an application's folder
 
 } // namespace
 
-std::string Desktop::start()
+std::string Desktop::startUnseen(const char* name)
 {
     constexpr int kVersion = 380; // windows inside windows
     static const int messages[] = { kDataSave, kDataSaveAck, kDataLoad, kDataOpen, kClaimEntity, kDataRequest, 0 };
     const _kernel_oserror* error =
-        _swix(Wimp_Initialise, _INR(0, 3) | _OUT(1), kVersion, kTaskWord, kName, messages, &s_task);
-    if (error)
+        _swix(Wimp_Initialise, _INR(0, 3) | _OUT(1), kVersion, kTaskWord, name, messages, &s_task);
+
+    return error ? std::string(error->errmess) : std::string();
+}
+
+std::string Desktop::start()
+{
+    if (const std::string why = startUnseen(kName); !why.empty())
     {
-        return error->errmess;
+        return why;
     }
 
     int icon[9] = { -1, 0, -16, 68, 68, 0x1700301a }; // on the right: a sprite in the middle that takes clicks

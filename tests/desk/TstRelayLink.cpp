@@ -15,6 +15,7 @@
 #include "updraft/fleet/RelayTicket.h"
 #include "updraft/live/Parcel.h"
 #include "updraft/live/Transports.h"
+#include "updraft/model/LineProof.h"
 #include "updraft/ws_client/Client.h"
 
 #include <atomic>
@@ -187,6 +188,75 @@ class TstRelayLink
     }
 
 public:
+    void packedParcels()
+    {
+        live::Parcel parcel;
+        parcel.from = 7;
+        parcel.ack = 300;
+        parcel.over = "bye";
+        parcel.messages = { "", std::string(70000, 'x'), std::string("\0\xff", 2) };
+
+        const std::string bytes = parcel.pack();
+        const auto same = live::Parcel::unpack(bytes);
+
+        REQUIRE((same && same->from == 7 && same->ack == 300 && same->over == "bye" && same->carries));
+        REQUIRE(same->messages == parcel.messages);
+
+        // Cut anywhere it is none, but between two messages: those are counted elsewhere.
+        for (std::size_t n = 0; n < bytes.size(); n += n < 40 ? 1 : 997)
+        {
+            const auto cut = live::Parcel::unpack(std::string_view(bytes).substr(0, n));
+
+            REQUIRE((!cut || cut->messages.size() < parcel.messages.size()));
+        }
+
+        std::string large = bytes;
+        large[20] = char(0xff); // the length of the first message
+
+        CHECK_FALSE(live::Parcel::unpack(large));
+        large = bytes;
+        large[0] = 1; // a number no JSON can hold
+        CHECK_FALSE(live::Parcel::unpack(large));
+    }
+
+    void aLineProvesItself()
+    {
+        using End = LineProof::End;
+        using Got = LineProof::Got;
+        const std::string shared(32, 's');
+        LineProof machine(shared, "opening 1", End::Machine);
+        LineProof server(shared, "opening 1", End::Server);
+
+        const std::string frame = machine.message("hello");
+
+        REQUIRE(server.take(frame) == Got::Message);
+        UPDRAFT_COMPARE(std::string(LineProof::within(frame)), std::string("hello"));
+
+        const std::string first = machine.proof();
+
+        REQUIRE(server.take(first) == Got::Proof);
+        REQUIRE(server.take(machine.proof()) == Got::Proof);
+        REQUIRE(machine.take(server.proof()) == Got::Proof);
+
+        // The same one again, one of its own sent back, and one of another line.
+        REQUIRE(LineProof(server).take(first) == Got::Wrong);
+        REQUIRE(LineProof(machine).take(LineProof(machine).proof()) == Got::Wrong);
+        REQUIRE(LineProof(shared, "opening 2", End::Server).take(first) == Got::Wrong);
+        REQUIRE(LineProof(std::string(32, 't'), "opening 1", End::Server).take(first) == Got::Wrong);
+
+        // A message that got lost on the way, and one that somebody else put in.
+        LineProof behind = server;
+        LineProof ahead = server;
+        LineProof sender = machine;
+        const std::string lost = sender.message("two");
+        const std::string proof = sender.proof();
+
+        REQUIRE(behind.take(proof) == Got::Wrong);
+        REQUIRE((ahead.take(lost) == Got::Message && ahead.take("mextra") == Got::Message));
+        REQUIRE(ahead.take(proof) == Got::Wrong);
+        REQUIRE((server.take("") == Got::Wrong && server.take("x") == Got::Wrong && server.take("p") == Got::Wrong));
+    }
+
     void everyPairOfTransports_data()
     {
         test::Rows::column("machine");
@@ -623,6 +693,8 @@ public:
     }
 };
 
+UPDRAFT_CASE(TstRelayLink, packedParcels)
+UPDRAFT_CASE(TstRelayLink, aLineProvesItself)
 UPDRAFT_DATA_CASE(TstRelayLink, everyPairOfTransports)
 UPDRAFT_DATA_CASE(TstRelayLink, aFloodOfTinyMessages)
 UPDRAFT_DATA_CASE(TstRelayLink, stepsDownToWhatTheNetworkLetsThrough)

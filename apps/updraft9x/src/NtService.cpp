@@ -5,6 +5,8 @@
 #include "Services.h"
 #include "SystemDll.h"
 
+#include <iterator>
+
 namespace updraft::win9x
 {
 
@@ -74,7 +76,46 @@ std::string NtService::install()
         return failure("Cannot make the service");
     }
 
+    keepRunning(service);
     return services->start(service, 0, nullptr) ? std::string() : failure("The service was made, but did not start");
+}
+
+// From Windows 2000 on Windows opens a service again that ended without being told to: at once, then after 5 and 15
+// minutes, as legacy::Keeper does elsewhere.
+void NtService::keepRunning(SC_HANDLE service)
+{
+    const auto change = SystemDll::find<decltype(::ChangeServiceConfig2A)>("advapi32.dll", "ChangeServiceConfig2A");
+
+    if (!change)
+    {
+        return;
+    }
+
+    constexpr DWORD kMinute = 60 * 1000;
+    constexpr DWORD kForgiven = 24 * 60 * 60; // seconds without trouble
+
+    SC_ACTION steps[] =
+    {
+        {
+            SC_ACTION_RESTART,
+            1000
+        },
+        {
+            SC_ACTION_RESTART,
+            5 * kMinute
+        },
+        {
+            SC_ACTION_RESTART,
+            15 * kMinute
+        }
+    };
+
+    SERVICE_FAILURE_ACTIONSA all = {};
+    all.dwResetPeriod = kForgiven;
+    all.cActions = DWORD(std::size(steps));
+    all.lpsaActions = steps;
+
+    change(service, SERVICE_CONFIG_FAILURE_ACTIONS, &all);
 }
 
 std::string NtService::remove()

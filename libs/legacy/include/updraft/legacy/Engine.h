@@ -60,6 +60,10 @@ public:
     // Signed commands that came with the answer: does what they say; talk() tells how it went.
     virtual bool hasOrders() const = 0;
 
+    virtual bool isDue() const = 0; // something that was planned wants a check now: a restart
+
+    virtual bool plans() const = 0; // there is such a thing
+
     virtual void obey() = 0;
 
     virtual const std::string& fleetTrouble() const = 0;

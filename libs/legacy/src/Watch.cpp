@@ -14,7 +14,7 @@ bool Watch::wants(const std::function<bool()>& goesOn)
 {
     const std::int64_t now = this->now();
 
-    if (now >= m_nextCheck)
+    if (now >= m_nextCheck || m_cli.isDue())
     {
         return true;
     }
@@ -35,6 +35,11 @@ std::int64_t Watch::now()
     }
 
     return m_last = now;
+}
+
+bool Watch::isOff() const
+{
+    return m_off && !m_cli.plans();
 }
 
 std::string Watch::told() const

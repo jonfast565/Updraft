@@ -3,10 +3,11 @@
 // | Description: Windows 3.1 to Me (updraft9x.exe) and NT 3.1 to 8.1 (updraftnt.exe): programs       |
 // |              through CreateProcess, scripts through COMMAND.COM or, from NT on, cmd.exe.         |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2027-01-01                                                                          |
+// | Modified:    2027-01-02                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "NtFeatures.h"
+#include "NtRestarter.h"
 #include "NtSystem.h"
 #include "Tls.h"
 #include "updraft/legacy/Host.h"
@@ -19,6 +20,7 @@
 #include "updraft/stuffit/Stream.h"
 #include "WinComputer.h"
 #include "WinDisks.h"
+#include "WinRestarter.h"
 #include "WinScreen.h"
 #include "WinSystem.h"
 
@@ -60,6 +62,11 @@ public:
 
     legacy::Screen* screen() override { return &m_screen; }
 
+    legacy::Restarter* restarter() override
+    {
+        return NtSystem::version() > 0 ? static_cast<legacy::Restarter*>(&m_ntRestarter) : &m_restarter;
+    }
+
     std::string program() const override { return programFolder() + "\\" + NtSystem::client(); }
 
     OwnWay ownWay() const override;
@@ -75,7 +82,7 @@ public:
 
     bool canTell() override { return m_screen.problem(false).empty(); }
 
-    bool tell(const Notice& notice) override;
+    Heard tell(const Notice& notice) override;
     std::int64_t uptimeMilliseconds() const override;
     bool makeFolder(const std::string& path) override;
     std::unique_ptr<legacy::Stream>
@@ -153,6 +160,8 @@ private:
     WinDisks m_disks{ m_computer };
     WinSystem m_system;
     WinScreen m_screen;
+    WinRestarter m_restarter{ programFolder() };
+    NtRestarter m_ntRestarter;
 };
 
 } // namespace updraft::win9x

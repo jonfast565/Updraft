@@ -10,7 +10,7 @@ endif()
 include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/LegacyCore.cmake")
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
-set(_client src/std.cpp src/MacOSXDisks.cpp src/MacOSXDisks.h src/DiskFile.h src/MacOSXHost.cpp src/MacOSXHost.h src/MacOSXComputer.cpp src/MacOSXComputer.h src/MacSystem.cpp src/MacSystem.h src/Socket.cpp src/Tcp.cpp src/Tcp.h src/AppInstaller.cpp
+set(_client src/std.cpp src/MacOSXDisks.cpp src/MacOSXDisks.h src/DiskFile.h src/MacOSXHost.cpp src/MacOSXHost.h src/PairedLine.h src/ScreenHelper.cpp src/ScreenHelper.h src/SteadyTime.h src/MacOSXRestarter.cpp src/MacOSXRestarter.h src/MacOSXComputer.cpp src/MacOSXComputer.h src/MacSystem.cpp src/MacSystem.h src/Socket.cpp src/Tcp.cpp src/Tcp.h src/AppInstaller.cpp
                src/AppInstaller.h src/Answer.cpp src/SystemWeb.cpp src/SystemWeb.h src/OpenFile.cpp src/SitWriter.cpp src/SitWriter.h src/Tree.cpp src/Tree.h src/CodeSign.cpp src/CodeSign.h)
 add_executable(updraft-client src/MacClient.cpp src/MacClient.h src/FolderLock.cpp src/FolderLock.h src/main.cpp ${_client})
 target_link_libraries(updraft-client PRIVATE updraft_legacy_core "-framework SystemConfiguration" "-framework CoreServices" "-framework CoreFoundation")
@@ -27,7 +27,19 @@ set_target_properties(Updraft PROPERTIES MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRE
 target_link_libraries(Updraft PRIVATE updraft_legacy_core "-framework Cocoa")
 target_compile_options(Updraft PRIVATE -Wall -Wextra -Wno-deprecated-declarations)
 
+# The client's helper in the session of whoever is signed in, which shows the screen.
+add_executable(UpdraftScreen MACOSX_BUNDLE screen/main.mm screen/ScreenProgram.mm screen/ScreenProgram.h screen/MacScreen.mm screen/MacScreen.h screen/MacInput.mm screen/MacInput.h screen/Pointer.mm screen/Pointer.h screen/Panel.mm screen/Panel.h
+               screen/ShareBanner.mm screen/ShareBanner.h screen/ShareQuestion.mm screen/ShareQuestion.h screen/ScreenSource.cpp screen/ScreenSource.h screen/FramebufferSource.cpp screen/FramebufferSource.h
+               screen/ImageSource.cpp screen/ImageSource.h screen/SystemCall.h src/std.cpp)
+set_target_properties(UpdraftScreen PROPERTIES OUTPUT_NAME "Updraft Screen" MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_LIST_DIR}/screen/Info.plist.in")
+target_include_directories(UpdraftScreen PRIVATE "${UPDRAFT_ROOT}/libs/desk/src")
+target_link_libraries(UpdraftScreen PRIVATE updraft_legacy_core "-framework Cocoa" "-framework ApplicationServices" "-framework CoreServices")
+target_compile_options(UpdraftScreen PRIVATE -Wall -Wextra -Wno-deprecated-declarations)
+
 if(NOT CMAKE_CROSSCOMPILING)
+  add_executable(seen test/Colours.mm test/seen.mm src/PairedLine.h src/ScreenHelper.cpp src/ScreenHelper.h src/SteadyTime.h)   # tries the helper that shows the screen
+  target_link_libraries(seen PRIVATE updraft_legacy_core "-framework Cocoa" "-framework SystemConfiguration")
+  target_compile_options(seen PRIVATE -Wno-deprecated-declarations)
   add_executable(signer test/signer.cpp ${_client})   # the check of Windows programs that the client for Windows 95 has, for test/signer.py
   target_link_libraries(signer PRIVATE updraft_legacy_core "-framework SystemConfiguration" "-framework CoreServices" "-framework CoreFoundation")
   target_compile_options(signer PRIVATE -Wno-deprecated-declarations)
@@ -38,7 +50,7 @@ if(NOT CMAKE_CROSSCOMPILING)
 endif()
 
 if(CMAKE_CXX_COMPILER_ID STREQUAL "AppleClang" AND CMAKE_OSX_DEPLOYMENT_TARGET AND CMAKE_OSX_DEPLOYMENT_TARGET VERSION_LESS 10.13)
-  foreach(_t IN ITEMS updraft-client Updraft)
+  foreach(_t IN ITEMS updraft-client Updraft UpdraftScreen)
     add_custom_command(TARGET ${_t} POST_BUILD VERBATIM
       COMMAND Python3::Interpreter "${UPDRAFT_ROOT}/tools/oldsystems/check_mac_library.py" ${CMAKE_NM} $<TARGET_FILE:${_t}>)
   endforeach()

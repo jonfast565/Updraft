@@ -32,19 +32,23 @@ Socket::~Socket()
     }
 }
 
+int Socket::waits(bool toWrite) const
+{
+    fd_set one;
+    timeval none = {};
+
+    FD_ZERO(&one);
+    FD_SET(m_socket, &one);
+
+    return select(m_socket + 1, toWrite ? nullptr : &one, toWrite ? &one : nullptr, nullptr, &none);
+}
+
 bool Socket::ready(bool toWrite) const
 {
     const std::uint32_t start = RiscSystem::ticks();
     while (RiscSystem::ticks() - start < std::uint32_t(m_patience) * 100)
     {
-        fd_set one;
-        timeval none = {};
-
-        FD_ZERO(&one);
-        FD_SET(m_socket, &one);
-
-        const int found = select(m_socket + 1, toWrite ? nullptr : &one, toWrite ? &one : nullptr, nullptr, &none);
-        if (found != 0)
+        if (const int found = waits(toWrite); found != 0)
         {
             return found > 0;
         }

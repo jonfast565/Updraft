@@ -68,6 +68,7 @@ At most once an hour, and at most once per check. The console draws charts of it
 | Agent | version, how long it runs, check interval, waiting reports |
 | `cpu.percent`, `memory.*_gb`, `disk.*_gb` | [load, memory and the agent's own volume](fleet-console.md#load-charts) |
 | System | name and kernel version |
+| `agent.fell` | [old systems](old-systems.md#when-nobody-is-there) only: why the client had to be opened again: the kind of error, never a text or a path |
 | `machine.hypervisor`, `machine.guest_tools` | which one it runs under, and whether its guest tools run |
 | `os.package_manager`, `package.<name>.version` or `.state` | the system packages the catalogue allows. Rules can check them against [known vulnerabilities](vulnerabilities.md) |
 | `collect.lists` | the names of [lists of files](collect.md) that may be fetched, with `collect` on |

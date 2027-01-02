@@ -28,7 +28,8 @@ class Desktop
 public:
     static constexpr const char* kName = "Updraft";
 
-    static std::string start(); // "" or why there is no desktop
+    static std::string start();                       // "" or why there is no desktop
+    static std::string startUnseen(const char* name); // the same, without an icon on the icon bar
     static void stop();
 
     static int task() { return s_task; }

@@ -119,6 +119,29 @@ its contents are checked and its scripts ran on a made-up folder, but it was nev
 - They remember what happened. An unknown end is never "installed", and an install the computer did not survive shows as interrupted.
 - They never make a key by chance: these systems have no random source fit for one. Theirs is worked out from the code they join with. The build fails if other key-making code gets in.
 
+## When nobody is there
+
+An old computer can stand in a basement without a screen, and nobody has to go there to open a program again.
+
+- **A keeper opens Updraft again** when it is gone: at once, then after 1, 5 and 15 minutes when it keeps ending. Ten quiet minutes, and it starts over. Whoever chooses Quit is respected until Updraft is opened again. While the client replaces itself the keeper waits, up to 15 minutes.
+- **Why it ended** is under *This Computer*, *Opened again after*, and goes to the fleet as [`agent.fell`](reports.md#telemetry) where `report.telemetry` is on.
+- **Nothing waits for a click that never comes:** what Updraft says unasked, its own failure included, goes away by itself.
+- **[Restarts](restarts.md)** from the console, with the same switch and the same warning as on new computers.
+
+| System | What opens Updraft again |
+|---|---|
+| Windows 3.1 to Me | `updkeep.exe` (3.1: `updkeep3.exe`) beside it, which Updraft starts |
+| Windows NT 3.1 to 8.1 | the service; from 2000 on Windows starts it again when it ends unasked. Without the service nothing does |
+| Mac OS 7 to 9 | `Updraft Keeper`, in Startup Items beside Updraft. On System 6, which has no Startup Items, nothing does |
+| Mac OS X | launchd |
+| RISC OS | a task without an icon, *Updraft Keeper*, which Updraft starts |
+
+**A computer that stands still can't be helped this way.** On Windows 3.1, Mac OS 9 and RISC OS programs share the processor by giving it up, so one that hangs stops the keeper, too. That takes a power switch on the network.
+
+**Tried** in emulators (2027-01-02), with nobody at the keyboard. Mac OS 9.2: a client that crashed (error of type 2) was open again 5 seconds later, in front of the system's box about it. Windows 95: a client ended by force was there again within 25 seconds.
+Restarts from the console, from the warning to "restarted": Windows 3.1, Windows 95, Mac OS 9.2, RISC OS 5.30.
+**Not tried:** the keeper on Windows 3.1 and RISC OS, either on 98, Me, NT, a 68K Mac and old Mac OS X, and any real old computer.
+
 ## Publishing
 
 `updraftctl` as for any vendor installer ([external-installers.md](external-installers.md)); scripts, archives and disk images are recognised by their extension:
@@ -271,6 +294,7 @@ It gets them **within seconds while it runs**: it [asks the fleet server every 2
 | `desktop` | the screen, seen and controlled from the console, on Windows and Mac OS 9: [below](#seeing-and-controlling-the-screen) |
 | `run-script` with a schedule | runs at the first check after its time, while `--catch-up` lasts, so it can be an hour late. `job` stops, pauses and resumes it. [Days in words](schedule-rules.md) work here too. The window lists each with its next run, under *This computer* |
 | `message` | shown over everything at the next check, for a minute. When nobody closes it, it comes again at the next check until the command expires. `messages.enabled` switches it off |
+| `restart` | restarts the computer, with [`restart.enabled`](restarts.md) |
 | everything else | refused with `old-system`: macros, terminals, services and logs, and changes to accounts are not written for them (nor do they report accounts), and there is nothing here to run VMs, network boot (nor its boot helper) or OS packages with |
 
 - The client tells the server what it can't do (`lacks`), so [the console switches it off](fleet-console.md#what-a-machine-cant-do) for this computer.
@@ -320,7 +344,7 @@ The machine must have [joined](#joining-a-fleet), and the server needs the relay
 | Windows 3.1 | see, and control with `updinput.exe` beside the client; without it only see |
 | All of them | the computer's own mouse and keyboard [can't be locked](desktop.md#their-mouse-and-keyboard-wait) meanwhile: the client does everything in one thread, so it would keep them waiting, and the systems' own means hide the key that ends the session |
 | RISC OS | refused with `view-unsupported`: not written |
-| Mac OS X | refused with `view-unsupported`: launchd's job runs outside anyone's session, and capturing would need code for each generation of the system |
+| Mac OS X | see and control, [with a helper](#the-screen-of-an-old-mac-os-x) in the session of whoever is signed in |
 
 - **It starts within seconds** while the client runs. Nothing else is checked or installed while a session runs.
 - **The person is asked** as everywhere, with Allow, Only see and Deny, and control is then taken and given back at any time: Deny is the default, for Return and Escape too, and 30 seconds without an answer is Deny. Then a small window says who sees or controls the screen at the moment, the six digits, how long, and has **End**.
@@ -344,7 +368,7 @@ A command's number is written down before anything else happens and only a highe
 **On a Mac, input works like this**, because one program at a time has the processor:
 
 - A press waits until its release has come, and then both happen at once; a drag too. So an open menu can't be seen from the console: drag from its title to the entry, or use the keyboard. A menu that stays open all the same is closed after 2.5 seconds.
-- While another program holds the processor, or somebody holds the mouse in a menu, the picture stands still. After 12 seconds of that the session ends.
+- While another program holds the processor, shows a box that lets nobody else have a turn (the Finder's "could not be opened" is one), or somebody holds the mouse in a menu, the picture stands still, and nobody can close that box from afar. After 12 seconds of that the session ends.
 - There is no wheel and no middle button; the right one is a click with Control. The keys for a restart and for force-quitting can't be pressed.
 - The pointer is shown in black and white. In Updraft itself only Quit, the Apple menu and the session's window work meanwhile.
 - **Don't force Updraft to quit during a session**: its timer stays behind, and the Mac may freeze.
@@ -357,9 +381,22 @@ It knows the left and the right button, no wheel and no middle one. A DOS box on
 
 **On System 6** no program can bring itself to the front. With MultiFinder the Mac beeps and marks Updraft in the Apple menu while it asks; who doesn't look in 30 seconds has said Deny.
 
+### The screen of an old Mac OS X
+
+launchd's job runs outside everybody's session and sees no screen. So the client starts **Updraft Screen.app**, which lies beside it in the folder only root can change, when somebody wants the screen, and ends it with the session.
+
+- **It has the person's rights, not root's.** The client starts it inside their session (10.4 directly, 10.5 to 10.9 with `launchctl bsexec`, later with `launchctl asuser`), and the first thing it does is to give root's rights back for good.
+  The two talk over a pair of sockets nobody else can open, and the client checks what the helper says: sizes, lengths, and words it knows.
+- **The picture** comes from the screen's own memory on 10.4 and 10.5 (thousands or millions of colours, not 256), and from the system's picture of the screen since 10.6. Two pixels a point are made one. Up to 10.5 the pointer always shows as an arrow.
+- **Permissions.** Since 10.14 the system asks for Accessibility before anything may click or type, and since 10.15 for Screen Recording. The person ticks "Updraft Screen" there; until then the command is refused with `view-unsupported`, or the session only shows.
+- With nobody signed in it is `no-user`. When the helper ends in the middle, the session does, too, and no other one is started without the question.
+- A [file session](#files) shows its banner with the same helper.
+
+**Tried**: the helper, its picture and its colours, and a whole session that only looks, with the client built for this Mac on macOS 27 (20 pictures a second of 2560x1440). **Not tried**: control, the question, root's job with it, and any Mac OS X from 10.4 to 10.15.
+
 ### Slow computers
 
-Every request of a session is signed and encrypted, and the viewer takes 12 seconds without a word for the end. So a slow computer sends less at a time, and one whose last signature took 8 seconds or more refuses before it asks anybody (`view-unsupported`, "this computer is too slow").
+The session runs over [one connection that stays open](live.md#the-line-of-an-old-client), and falls back to single requests where that can't be. Each of those is signed and encrypted, and the viewer takes 12 seconds without a word for the end. So a slow computer sends less at a time, and one whose last signature took 8 seconds or more refuses before it asks anybody (`view-unsupported`, "this computer is too slow").
 Reports, updates and commands have no such limit; they only take their time.
 
 Counted for a 68000 with 7.83 MHz, as in a Macintosh Plus, SE or Classic, by running the client's code on an emulated 68000 and adding up what its instructions take. That is an estimate, not a measurement; memory shared with the screen makes a real one slower:
@@ -380,8 +417,10 @@ Before `libs/legacy/cross/m68k`, a multiplication made for this processor, a req
 - There, too, a 68K client that does what it would do on System 6: the question, a black and white picture made without Color QuickDraw, the banner over other programs, menus, windows and typing. The screen itself had colours: the emulator has no black and white one.
 - Windows 95 in QEMU with 16, 256 and 65,536 colours.
 - There, too, a client that does what it would do on Windows 3.1, with `updinput.exe`: clicks, a window dragged, typing with accents, and the refusal without it. That everything is let go when a client dies was tried with a test program in its place.
+- Windows 3.1 itself in QEMU over its own network: looking, and the pointer moved from the console, 18 pictures a second, 10 while the pointer moves all the time.
+- Windows 95 in QEMU over the open line, 640x480: looking, pointer and typing, 30 pictures a second, a picture 10 ms after a movement. At its sign-in box nobody is there (`no-user`), so a computer without a screen has to sign in by itself.
 
-**Not tried**: a real old computer, System 6 and 7, MultiFinder, a 68000 with the client's window, Windows 3.1, 98, Me and any NT.
+**Not tried**: a real old computer, System 6 and 7, MultiFinder, a 68000 with the client's window, Windows 98, Me and any NT.
 
 ## Software from the catalogue
 
@@ -453,6 +492,7 @@ What [people can do at their own computer](self-service.md), with the same setti
 - `scripts`, `collect` and [`desktop`](#seeing-and-controlling-the-screen): as the agent's ([agent-settings.md](agent-settings.md)), off until they are turned on. `desktop.macros` does not exist here.
 - [`system`](#the-operating-systems-settings): what is to be kept of the system itself.
 - `install_mode`: `ask` (the default) waits for a person, `auto` installs at the next check, once per version. For all products, or in one.
+- [`restart`](restarts.md): as the agent's, off until it is turned on.
 - `undo_window_hours`: 72 if not given, 0 = [going back](#commands) is off.
 - `install_schedule`, for all or in a product, and `maintenance_window`: as the agent's ([agent-settings.md](agent-settings.md)). They hold back what installs by itself.
 - `health_check`, in a product: a program and its arguments, or a script, that has to end with 0; `health_check_timeout_ms` (60 seconds if not given). When it fails, a package is put back; a vendor's installer cannot be, so it only counts as failed.
@@ -529,10 +569,10 @@ Windows' and Mac OS X's controls name themselves to screen readers; this is not 
 
 - **Verbs**, on Windows and Mac OS X: `check`, `status`, `install PRODUCT`, `install-all`, `pause`, `resume`, `skip PRODUCT`, `unskip PRODUCT`, `later PRODUCT window|2026-12-20T02:00`, `channel PRODUCT NAME`, `rollback PRODUCT`, `reinstall PRODUCT`, `software`, `get PACKAGE`, `remove PACKAGE`, `ask PACKAGE [NOTE]`, `ask-help SUBJECT [NOTE]` (`slow`, `program`, `device`, `network`, `account`, `other`).
 - **Windows**: put the program, its window, the help (`Updraft.hlp`, `Updraft.chm`) and `roots.pem` in one folder, on NT and later one that only administrators can change, such as `C:\Program Files\Updraft`. The window stays beside the clock as an icon when it is closed, and says there when an update is ready.
-- **Windows 95 to Me**: for a check at every start, put a shortcut to `updraft9x.exe check` in StartUp.
-- **Windows 3.1**: put `updraft9x.exe`, `Updraft.exe`, `updraft3.exe`, `updrwin3.exe`, `updinput.exe`, `Updraft.hlp` and `roots.pem` in a folder with a short name, and `updrwin3.exe` in the StartUp group. The commands have no screen to write to there: use the window.
+- **Windows 95 to Me**: `updkeep.exe` goes beside them. For Updraft at every start, put a shortcut to `Updraft.exe /tray` in StartUp.
+- **Windows 3.1**: put `updraft9x.exe`, `Updraft.exe`, `updraft3.exe`, `updrwin3.exe`, `updinput.exe`, `updkeep.exe`, `updkeep3.exe`, `Updraft.hlp` and `roots.pem` in a folder with a short name, and `updrwin3.exe` in the StartUp group. The commands have no screen to write to there: use the window.
 - **Windows NT 3.1 to 8.1**: `updraftnt.exe service-install` checks every hour and when the fleet has something, whoever is signed in; `service-remove` ends that. From Vista on take the service, not a shortcut: a program that needs an administrator is not started from StartUp.
-- **Mac OS 9**: put Updraft in a folder of its own; it checks when it opens, every hour while it is open and when the fleet has something. An alias in Startup Items opens it with the Mac.
+- **Mac OS 9**: put Updraft in a folder of its own; it checks when it opens, every hour while it is open and when the fleet has something. Aliases of Updraft and Updraft Keeper in Startup Items open both with the Mac.
 - **RISC OS**: [`!Updraft`](#risc-os) goes anywhere on the disk; `config.jsn` lies in it.
 - **Mac OS X**: `sudo ./setup.sh config.jsn` picks the programs for that Mac, installs the client so that only root can change it, and a launchd job that checks every hour and when the fleet has something. A client installed before 0.45 keeps its hourly job until its installer runs again. The window asks for an administrator's password before it changes anything.
 

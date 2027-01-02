@@ -36,7 +36,7 @@ folder() {   # name of the .zip, then what goes into it
 make_client windows updraft9x "-DCMAKE_TOOLCHAIN_FILE=$SRC/cmake/toolchains/windows9x.cmake"
 B="$W/windows"
 "$SRC/tools/oldsystems/make-help.sh" "$B"
-folder windows-3.1-to-me "$B/updraft9x.exe" "$B/updraft3.exe" "$B/updrwin3.exe" "$B/updinput.exe" "$B/Updraft.exe" "$B/Updraft.hlp" "$B/roots.pem"
+folder windows-3.1-to-me "$B/updraft9x.exe" "$B/updraft3.exe" "$B/updrwin3.exe" "$B/updinput.exe" "$B/updkeep.exe" "$B/updkeep3.exe" "$B/Updraft.exe" "$B/Updraft.hlp" "$B/roots.pem"
 folder windows-nt-3.1-to-8.1 "$B/nt/updraftnt.exe" "$B/nt/Updraft.exe" "$B/nt/Updraft.hlp" "$B/nt/Updraft.chm" "$B/nt/roots.pem"
 package windows9x-x86 "$B"; package windowsnt-x86 "$B/nt"
 installer windows "$B" "Updraft-Setup-$VERSION-windows-95-to-nt4.exe"

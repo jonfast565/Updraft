@@ -2,7 +2,7 @@
 // | File:        Download.h                                                                          |
 // | Description: One file from a server, as a stream to read.                                        |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/legacy/Address.h"
@@ -35,6 +35,9 @@ public:
     static std::unique_ptr<Stream> open(Host& host, const Address& file, std::string* why,
                                         const std::string* body = nullptr);
 
+    // A connection to the server of `file`, through its proxy and secured where the address says so.
+    static std::unique_ptr<Stream> connected(Host& host, const Address& file, std::string* why);
+
     // The answer's length from an HTTP head without its last empty line; -1 when the server did not say. nullopt with
     // *why for anything but a plain 200.
     static std::optional<std::int64_t> length(std::string_view head, std::string* why);
@@ -58,7 +61,6 @@ private:
     static std::unique_ptr<Stream> ask(Host& host, const Address& file, const std::string* body, std::string* elsewhere,
                                        std::string* why);
     static std::unique_ptr<Stream> fetched(Host& host, const Address& file, std::string* elsewhere, std::string* why);
-    static std::unique_ptr<Stream> connected(Host& host, const Address& file, std::string* why);
     static bool tunnel(Host& host, Stream& proxy, const Address& file, const Proxy& p, std::string* why);
     static std::string locationOf(std::string_view head);
     bool startHttp(const Address& file, const std::optional<Proxy>& proxy, const std::string* body,

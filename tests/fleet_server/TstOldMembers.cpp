@@ -475,16 +475,14 @@ public:
         pc.m.result.exitCode = 0;
 
         // nobody answers when it has something to say: said the next time
-        const auto network = pc.m.onConnect;
-
         pc.m.onRun = [&](const legacy::RunRequest&)
         {
-            pc.m.onConnect = {};
+            pc.m.unplug();
         };
 
         REQUIRE_MESSAGE(pc.run({ "install", "app" }) == Cli::Ok, pc.error);
         UPDRAFT_COMPARE(pc.state()["unsent"].size(), std::size_t(1));
-        pc.m.onConnect = network;
+        pc.m.plug();
         REQUIRE(pc.run() == Cli::Ok);
         UPDRAFT_COMPARE(app()["outcomes"]["succeeded"].asInt(), std::int64_t(1));
         UPDRAFT_COMPARE(pc.state()["unsent"].size(), std::size_t(0));

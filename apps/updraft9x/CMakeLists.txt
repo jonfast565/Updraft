@@ -5,6 +5,7 @@
 #   setup.exe          installs either; it holds no packages until tools/oldsystems/make-installer.sh puts them in, and without them it is
 #                      the uninstaller
 #   updinput.exe       for updraft3.exe: the mouse and the keys of a desktop session, which need a 16-bit program there
+#   updkeep.exe        opens Updraft.exe again when it is gone; updkeep3.exe runs it on Windows 3.1
 #   plain-setup.exe    not for Updraft at all: what the packager's plain installers begin with (plain/)
 #   nt/updraftnt.exe   Windows NT 3.1 to 8.1: the same, and what only those have. Each such feature has an option below.
 # A project of its own, because it needs its own compiler:
@@ -48,14 +49,14 @@ function(updraft_old_windows client window nt)
   else()
     list(APPEND flags UPDRAFT_WINDOWS31=$<BOOL:${UPDRAFT_WINDOWS31}>)
   endif()
-  add_executable(${client} src/MainClient.cpp src/Asker.cpp src/Asker.h src/BusyMark.h src/WinDisks.cpp src/WinDisks.h src/WinFile.h src/AdminFolder.cpp src/AdminFolder.h src/Permissions.cpp src/Permissions.h src/main.cpp src/TimedBox.cpp src/Win.cpp src/Win9xHost.cpp src/Win9xHost.h src/BatchWrapper.cpp src/BatchWrapper.h src/PifFile.cpp src/PifFile.h src/NtFeatures.h src/NtJob.cpp src/NtSystem.cpp src/SystemDll.cpp src/NtJob.h src/NtSystem.h
+  add_executable(${client} src/MainClient.cpp src/Asker.cpp src/Asker.h src/BusyMark.h src/WinDisks.cpp src/WinDisks.h src/WinFile.h src/AdminFolder.cpp src/AdminFolder.h src/Permissions.cpp src/Permissions.h src/main.cpp src/TimedBox.cpp src/WinRestarter.cpp src/WinRestarter.h src/NtRestarter.cpp src/NtRestarter.h src/Win.cpp src/Win9xHost.cpp src/Win9xHost.h src/BatchWrapper.cpp src/BatchWrapper.h src/PifFile.cpp src/PifFile.h src/NtFeatures.h src/NtJob.cpp src/NtSystem.cpp src/SystemDll.cpp src/NtJob.h src/NtSystem.h
     src/NtWeb.cpp src/Request.cpp src/WinHttp.cpp src/NtWeb.h src/Check.cpp src/NtSigner.cpp src/Trust.cpp src/NtSigner.h src/NtService.cpp src/Services.cpp src/NtService.h src/SystemDll.h src/SystemProxy.cpp src/SystemProxy.h src/CryptoApi.cpp src/SystemRandom.cpp src/SystemRandom.h
     src/Library.cpp src/Socket.cpp src/Winsock.cpp src/Winsock.h src/WinDatagrams.cpp src/WinDatagrams.h src/WinComputer.cpp src/WinComputer.h src/WinRegistry.h src/Api.cpp src/Key.cpp src/WinRegistry.cpp src/Open.cpp src/Restoring.cpp src/WinSystem.cpp src/WinSystemCalls.cpp src/WinSystem.h
-    src/WinScreen.cpp src/WinScreen.h src/WinInput.cpp src/WinInput.h src/InputHelper.cpp src/InputHelper.h input16/input16.h src/ShareBanner.cpp src/ShareQuestion.cpp src/ShareBanner.h src/ShareQuestion.h src/share.h window/Look.h src/ClientLock.h src/OpenWindow.cpp src/OpenWindow.h src/TakeOver.cpp src/TakeOver.h src/Older.cpp src/client.rc)
+    src/WinScreen.cpp src/WinScreen.h src/WinInput.cpp src/WinInput.h src/InputHelper.cpp src/InputHelper.h input16/input16.h src/ShareBanner.cpp src/ShareQuestion.cpp src/ShareBanner.h src/ShareQuestion.h src/share.h window/Look.h src/ClientLock.h src/OpenWindow.cpp src/OpenWindow.h src/Launch.cpp src/Launch.h src/TakeOver.cpp src/TakeOver.h src/Older.cpp src/client.rc)
   target_include_directories(${client} PRIVATE window)
   target_link_libraries(${client} PRIVATE updraft_legacy_core gdi32)
   target_compile_options(${client} PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-Wall;-Wextra;-Wno-cast-function-type>)
-  add_executable(${window} WIN32 window/main.cpp window/MainWindow.cpp window/MainWindow.h window/ShelfView.cpp window/ShelfView.h window/AskDialog.cpp window/AskDialog.h window/HelpViewer.cpp window/HelpViewer.h window/ListLook.cpp window/ListLook.h window/PageRow.cpp window/PageRow.h window/RowList.cpp window/RowList.h window/SettingsDialog.cpp window/SettingsDialog.h window/SettingsPlaces.h window/Tray.cpp window/Tray.h
+  add_executable(${window} WIN32 window/main.cpp window/Kept.cpp window/Kept.h src/KeeperHost.h src/Launch.cpp src/Launch.h window/MainWindow.cpp window/MainWindow.h window/ShelfView.cpp window/ShelfView.h window/AskDialog.cpp window/AskDialog.h window/HelpViewer.cpp window/HelpViewer.h window/ListLook.cpp window/ListLook.h window/PageRow.cpp window/PageRow.h window/RowList.cpp window/RowList.h window/SettingsDialog.cpp window/SettingsDialog.h window/SettingsPlaces.h window/Tray.cpp window/Tray.h
     window/ClientProcess.cpp window/ClientProcess.h window/Process.cpp window/WinPrograms.cpp window/WinPrograms.h window/Service.cpp window/WinServices.cpp window/WinServicesCalls.cpp window/WinServices.h window/resource.h window/Look.h window/window.rc src/NtJob.cpp src/NtSystem.cpp src/SystemDll.cpp src/NtJob.h src/NtSystem.h src/Older.cpp)
   set_target_properties(${window} PROPERTIES OUTPUT_NAME Updraft)
   target_compile_definitions(${window} PRIVATE UPDRAFT_VERSION="${PROJECT_VERSION}")
@@ -75,6 +76,22 @@ function(updraft_old_windows client window nt)
   add_custom_command(TARGET ${window} POST_BUILD VERBATIM COMMAND ${CMAKE_STRIP} $<TARGET_FILE:${window}>)
 endfunction()
 updraft_old_windows(updraft9x updraft-window 0)
+
+# Opens the window again when it is gone, on Windows 3.1 to Me. On NT there is a service, which Windows itself starts again.
+add_executable(updkeep WIN32 keeper/main.cpp keeper/KeeperWindow.cpp keeper/KeeperWindow.h keeper/Restarting.cpp keeper/Restarting.h keeper/keeper.rc src/KeeperHost.h src/Launch.cpp src/Launch.h src/NtSystem.cpp src/NtSystem.h src/SystemDll.cpp src/SystemDll.h src/Older.cpp)
+set_source_files_properties(keeper/keeper.rc PROPERTIES OBJECT_DEPENDS "${_made}/updraft_version.h")
+target_include_directories(updkeep PRIVATE keeper src)
+target_link_libraries(updkeep PRIVATE updraft_legacy_core)
+target_compile_definitions(updkeep PRIVATE UPDRAFT_NT=0 UPDRAFT_WINDOWS31=$<BOOL:${UPDRAFT_WINDOWS31}> $<$<BOOL:${UPDRAFT_TEST_WIN31}>:UPDRAFT_TEST_WIN31>)
+target_compile_options(updkeep PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-Wall;-Wextra;-Wno-cast-function-type>)
+add_custom_command(TARGET updkeep POST_BUILD VERBATIM COMMAND ${CMAKE_STRIP} $<TARGET_FILE:updkeep>)
+if(UPDRAFT_WINDOWS31)
+  # What these take from Windows has to be in win16/flat, too.
+  foreach(_t IN ITEMS updraft9x updraft-window updkeep)
+    add_custom_command(TARGET ${_t} POST_BUILD VERBATIM
+      COMMAND Python3::Interpreter "${UPDRAFT_ROOT}/tools/win9x/check_flat_names.py" "${CMAKE_CURRENT_SOURCE_DIR}/win16/flat" $<TARGET_FILE:${_t}>)
+  endforeach()
+endif()
 if(UPDRAFT_WINDOWS31)
   # The 16-bit program that gives the console's mouse and keys to Windows 3.1. No linker here makes such programs any more.
   set(_input16 "${CMAKE_CURRENT_SOURCE_DIR}/input16")
@@ -90,7 +107,7 @@ updraft_old_windows(updraftnt updraft-window-nt 1)
 # Not the vendors' kind: this one installs the client. One program for all of them, so what it does on NT is always in it.
 add_executable(setup WIN32 setup/main.cpp src/AdminFolder.cpp src/Permissions.cpp src/AdminFolder.h setup/Backdrop.cpp setup/Backdrop.h setup/FileVersion.cpp setup/FileVersion.h setup/InstallWizard.cpp setup/InstallWizard.h setup/ProgramGroup.cpp setup/ProgramGroup.h
   setup/RemoveWizard.cpp setup/RemoveWizard.h setup/SetupHost.cpp setup/SetupHost.h setup/SetupSystem.cpp setup/SetupSystem.h setup/Uninstaller.cpp setup/Uninstaller.h setup/WizardWindow.cpp setup/WizardWindow.h setup/resource.h setup/setup.rc
-  window/Look.h src/ClientLock.h src/OpenWindow.cpp src/OpenWindow.h src/NtService.cpp src/Services.cpp src/NtSystem.cpp src/SystemDll.cpp src/Win.cpp src/WinComputer.cpp src/WinRegistry.cpp src/Api.cpp src/Key.cpp src/Older.cpp)
+  window/Look.h src/ClientLock.h src/OpenWindow.cpp src/OpenWindow.h src/Launch.cpp src/Launch.h src/NtService.cpp src/Services.cpp src/NtSystem.cpp src/SystemDll.cpp src/Win.cpp src/WinComputer.cpp src/WinRegistry.cpp src/Api.cpp src/Key.cpp src/Older.cpp)
 target_include_directories(setup PRIVATE setup window src)
 target_link_libraries(setup PRIVATE updraft_legacy_core gdi32)
 target_compile_options(setup PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-Wall;-Wextra;-Wno-cast-function-type>)
@@ -125,6 +142,7 @@ if(UPDRAFT_WINDOWS31)
   include("${UPDRAFT_ROOT}/cmake/Windows16.cmake")
   updraft_windows16(updraft3 "${CMAKE_CURRENT_SOURCE_DIR}/src/client.rc" UPDRAFT9.EXE)   # as DOS shortens updraft9x.exe
   updraft_windows16(updrwin3 "${CMAKE_CURRENT_SOURCE_DIR}/window/window.rc" UPDRAFT.EXE)
+  updraft_windows16(updkeep3 "${CMAKE_CURRENT_SOURCE_DIR}/keeper/keeper.rc" UPDKEEP.EXE)
   updraft_windows16(uninst3 "${CMAKE_CURRENT_SOURCE_DIR}/setup/setup.rc" UNINST.EXE)
   updraft_windows16(setup31 "${CMAKE_CURRENT_SOURCE_DIR}/setup/setup.rc" setup)
   get_property(_all GLOBAL PROPERTY UPDRAFT_WINDOWS16)

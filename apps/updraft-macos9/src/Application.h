@@ -7,6 +7,7 @@
 #pragma once
 #include "Mac9Host.h"
 #include "MainWindow.h"
+#include "updraft/legacy/KeeperMark.h"
 
 #include <cxxabi.h>
 #include <string>
@@ -34,6 +35,7 @@ public:
 
 private:
     bool handOver();
+    void begin(); // the keeper beside it knows from here on that it runs
 
     static constexpr short kInsertBelowOthers = -1; // Apple's kInsertHierarchicalMenu
     using Action = macos9::MainWindow::Action;
@@ -92,6 +94,7 @@ private:
     [[noreturn]] static void giveUp();
 
     static void say(const std::string& what, const std::string& more, short kind);
+    static legacy::KeeperMark mark();
 
     static pascal OSErr quitAsked(const AppleEvent*, AppleEvent*, long)
     {
@@ -151,5 +154,7 @@ private:
     bool m_tried = false;           // to open the version after this one
     unsigned long m_nextBreath = 0; // in ticks
     static inline bool s_quit = false;
-    static inline short s_helpItem = 0; // in the system's Help menu; 0: there is none
+    static inline bool s_fell = false;
+    static inline macos9::Mac9Host* s_host = nullptr; // for giveUp()
+    static inline short s_helpItem = 0;               // in the system's Help menu; 0: there is none
 };

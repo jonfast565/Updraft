@@ -3,7 +3,7 @@
 // | Description: A connection of the small client on a real socket, which can record what went over  |
 // |              it.                                                                                 |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 // A connection of the small client on a real socket, and what went over it.
@@ -66,6 +66,12 @@ public:
 
         m_s.write(std::string(from, count));
         return true;
+    }
+
+    Ready ready() override
+    {
+        return !m_have.empty() || m_s.state() == TcpSocket::UnconnectedState || m_s.waitForReadyRead(0) ? Ready::Yes
+                                                                                                        : Ready::No;
     }
 
     bool finish() override { return true; }

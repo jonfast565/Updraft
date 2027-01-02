@@ -55,21 +55,26 @@ bool Socket::write(const char* from, std::size_t count)
     return true;
 }
 
+int Socket::waits(bool writing, long microseconds) const
+{
+    fd_set ok;
+    fd_set bad;
+    ok.fd_count = bad.fd_count = 1;
+    ok.fd_array[0] = bad.fd_array[0] = m_s;
+
+    const timeval step{ 0, microseconds };
+    const int n = m_w.select(0, writing ? nullptr : &ok, writing ? &ok : nullptr, writing ? &bad : nullptr, &step);
+
+    return n > 0 && ok.fd_count == 0 ? -1 : n; // `bad`: a connection that failed
+}
+
 bool Socket::ready(bool writing) const
 {
     for (const DWORD began = GetTickCount(); GetTickCount() - began < DWORD(m_patience) * 1000;)
     {
-        fd_set ok;
-        fd_set bad;
-        ok.fd_count = bad.fd_count = 1;
-        ok.fd_array[0] = bad.fd_array[0] = m_s;
-
-        const timeval step{ 0, 20 * 1000 };
-        if (const int n =
-                m_w.select(0, writing ? nullptr : &ok, writing ? &ok : nullptr, writing ? &bad : nullptr, &step);
-            n != 0)
+        if (const int n = waits(writing, 20 * 1000); n != 0)
         {
-            return n > 0 && ok.fd_count > 0; // `bad`: a connection that failed
+            return n > 0;
         }
 
         if (!m_goOn())

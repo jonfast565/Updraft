@@ -52,11 +52,11 @@ std::optional<std::vector<Tasks::Task>> Tasks::all()
     return out;
 }
 
-int Tasks::another(int own)
+int Tasks::another(int own, const char* name)
 {
     for (const Task& task : all().value_or(std::vector<Task>()))
     {
-        if (task.name == kOwnName && task.handle != own)
+        if (task.name == name && task.handle != own)
         {
             return task.handle;
         }

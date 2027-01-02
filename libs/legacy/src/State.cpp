@@ -149,6 +149,20 @@ void State::writeFleet(Json* all) const
     {
         all->set("tasks", tasks);
     }
+
+    if (restart.plan.empty())
+    {
+        return;
+    }
+
+    Json planned = Json().set("plan", restart.plan).set("heard", restart.heard);
+
+    if (restart.at)
+    {
+        planned.set("told", base::Time::toIso(*restart.at));
+    }
+
+    all->set("restart", std::move(planned));
 }
 
 void State::writeReports(Json* all) const
@@ -252,6 +266,13 @@ std::optional<State> State::fromJson(std::string_view json, std::string* error)
     }
 
     state.tasks = (*doc)["tasks"].asString();
+
+    const Json& restart = (*doc)["restart"];
+    state.restart =
+    {
+        restart["plan"].asString(), restart["heard"].asBool(false), base::Time::parseIso(restart["told"].asString())
+    };
+
     state.messages = MessagesReader::read((*doc)["messages"]);
     SelfServiceReader::read(*doc, &state);
 

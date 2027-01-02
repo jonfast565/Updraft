@@ -37,7 +37,8 @@ ClientEngine::ClientEngine(Host& host, Config config, std::string folder)
       m_ownProduct(m_common, m_record, *m_ownChange),
       m_policyCheck(m_common, m_offerFinder, m_ownProduct),
       m_systemCare(m_common),
-      m_orders(m_common, m_installs, m_chosenSoftware, m_choices, m_policyCheck)
+      m_restarts(m_common),
+      m_orders(m_common, m_installs, m_chosenSoftware, m_choices, m_policyCheck, m_restarts)
 {}
 
 std::vector<std::string> ClientEngine::services() const
@@ -48,6 +49,18 @@ std::vector<std::string> ClientEngine::services() const
 std::optional<base::TimePoint> ClientEngine::advisedAt() const
 {
     return m_common.config.selfService.health ? m_common.state.advice.at : std::nullopt;
+}
+
+std::vector<std::pair<std::string, std::string>> ClientEngine::facts() const
+{
+    auto all = m_aboutPage.facts();
+
+    if (const std::string planned = m_restarts.words(); !planned.empty())
+    {
+        all.insert(all.begin(), { "Restart planned", planned });
+    }
+
+    return all;
 }
 
 std::string ClientEngine::clock() const
@@ -131,6 +144,7 @@ bool ClientEngine::open(std::string* why)
     if (m_common.commands && !m_common.takesOver)
     {
         m_common.commands->interrupted(Common::version().toString());
+        m_restarts.open();
     }
 
     return true;

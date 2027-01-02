@@ -3,7 +3,7 @@
 // | Description: Joins the two sides of a screen-sharing or terminal session and passes whole        |
 // |              messages between them, for requests that any HttpServer hands to serve().           |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Time.h"
@@ -13,6 +13,7 @@
 #include "updraft/httpserver/Request.h"
 #include "updraft/live/Parcel.h"
 #include "updraft/live/Transport.h"
+#include "updraft/model/LineProof.h"
 
 #include <cstddef>
 #include <functional>
@@ -70,6 +71,19 @@ public:
     };
 
     void exchange(Exchange e);
+
+    // For such a machine, a WebSocket that stays open, both ways at once, with packed parcels in `proof`'s frames. They
+    // have the same numbers as those of exchange(), so it can go from one to the other at any time. A wrong or a
+    // missing proof ends the line; the session goes on with requests.
+    struct Join
+    {
+        std::string session;
+        std::string link;
+        std::string ticket;
+        LineProof proof;
+    };
+
+    void join(const http::ResponderPtr& s, const http::Request& upgrade, Join j);
 
     // This session may be joined until then. False when there are too many.
     bool allow(const std::string& session, base::TimePoint until);

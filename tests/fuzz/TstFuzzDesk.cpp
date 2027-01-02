@@ -24,6 +24,7 @@
 #include "updraft/desk_relay/RelayPath.h"
 #include "updraft/fleet/CommandAction.h"
 #include "updraft/fleet/CommandCodec.h"
+#include "updraft/live/Parcel.h"
 
 #ifdef _WIN32
 #include <process.h>
@@ -102,6 +103,39 @@ public:
     }
 
     // What decodes also encodes to the same bytes: there is one way to write each message.
+    // What an old client's open line carries: whole with one spelling, or refused.
+    void packedParcelsAreWholeOrRefused()
+    {
+        test::Random rng(0x9A2C);
+        live::Parcel parcel;
+        parcel.from = 7;
+        parcel.ack = 3;
+        parcel.messages = { "a", std::string(300, 'x'), "" };
+        parcel.over = "ended";
+
+        const std::string seed = parcel.pack();
+        int taken = 0;
+
+        REQUIRE(live::Parcel::unpack(seed));
+
+        for (int i = 0; i < kTextIters; ++i)
+        {
+            const std::string bytes = mutate(rng, seed);
+            const auto read = live::Parcel::unpack(bytes);
+
+            if (!read)
+            {
+                continue;
+            }
+
+            ++taken;
+            REQUIRE(read->messages.size() <= live::Parcel::kMaxMessages);
+            REQUIRE(read->pack() == bytes);
+        }
+
+        REQUIRE(taken > 0);
+    }
+
     void messagesHaveOneSpelling()
     {
         test::Random rng(0x317E);
@@ -494,6 +528,7 @@ public:
     }
 };
 
+UPDRAFT_CASE(TstFuzzDesk, packedParcelsAreWholeOrRefused)
 UPDRAFT_CASE(TstFuzzDesk, macrosAreRefusedOrSafe)
 UPDRAFT_CASE(TstFuzzDesk, desktopCommandsParseWholeOrNot)
 UPDRAFT_CASE(TstFuzzDesk, messagesHaveOneSpelling)

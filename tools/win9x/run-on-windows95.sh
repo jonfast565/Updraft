@@ -11,9 +11,11 @@
 # OPEN=1, with QEMU=1: it reaches this Mac and whatever this Mac reaches, and what it says to everybody arrives at 127.0.0.1.
 # KEYS="60:ret 70:ret", with QEMU=1: presses Return after so many seconds, as to sign in.
 # SLOWER=2 gives it twice the time, for a computer that has other work to do.
+# RTC=2027-01-02T10:00:00, with QEMU=1: the time it shows. Windows 95 misreads the hour from 23:00 to 24:00 there.
+# UNTIL=FILE.TXT: it goes on until GO.BAT has written that file, so a test may restart Windows.
 # CONF=<dosbox-x configuration> gives the copy the hardware that Windows was set up on; DISK2=<image> becomes drive D:.
 set -euo pipefail
-[ $# -ge 2 ] || { sed -n 2,15p "$0"; exit 2; }
+[ $# -ge 2 ] || { sed -n 2,17p "$0"; exit 2; }
 IMAGE=$1 FOLDER=$(cd "$2" && pwd) LIMIT=$((${3:-300} * ${SLOWER:-1}))
 export MTOOLS_SKIP_CHECK=1
 [ -f "$FOLDER/GO.BAT" ] || { echo "error: $FOLDER has no GO.BAT" >&2; exit 2; }
@@ -41,7 +43,7 @@ if [ -n "${QEMU:-}" ]; then
   FORWARD=
   for pair in ${SERVE:-}; do FORWARD+=",guestfwd=tcp:10.0.2.100:${pair%%:*}-cmd:nc 127.0.0.1 ${pair##*:}"; done
   # as UTM sets it up, with a network card that reaches nothing: Windows stops at a warning when the one it knows is gone
-  (cd "$WORK" && exec qemu-system-i386 -M pc,acpi=off -cpu pentium -m 64 -vga cirrus -rtc base=localtime -device ne2k_isa,netdev=n,iobase=0x300,irq=10 -netdev "user,id=n$([ -n "${OPEN:-}" ] || echo ,restrict=on)$FORWARD" -display none -monitor unix:mon,server,nowait \
+  (cd "$WORK" && exec qemu-system-i386 -M pc,acpi=off -cpu pentium -m 64 -vga cirrus -rtc base="${RTC:-localtime}" -device ne2k_isa,netdev=n,iobase=0x300,irq=10 -netdev "user,id=n$([ -n "${OPEN:-}" ] || echo ,restrict=on)$FORWARD" -display none -monitor unix:mon,server,nowait \
     -drive file=c.img,format=raw ${DISK2:+-drive file="$DISK2",format=raw} >"$WORK/dosbox.log" 2>&1) &
 else
   {
@@ -56,7 +58,7 @@ PID=$!
 
 SECONDS=0
 if [ -n "${QEMU:-}" ]; then for k in ${KEYS:-}; do (sleep "${k%%:*}"; printf 'sendkey %s\n' "${k##*:}" | nc -U -w 1 "$WORK/mon" >/dev/null || true) & done; fi
-until mdir -b -i "$C" ::/UPDRAFT/DONE.TXT >/dev/null 2>&1; do
+until mdir -b -i "$C" "::/UPDRAFT/${UNTIL:-DONE.TXT}" >/dev/null 2>&1; do
   kill -0 "$PID" 2>/dev/null || { echo "error: the emulator stopped" >&2; tail -20 "$WORK/dosbox.log" >&2; PID=; exit 1; }
   [ "$SECONDS" -lt "$LIMIT" ] || { echo "error: no result after $LIMIT s" >&2; break; }
   sleep 2

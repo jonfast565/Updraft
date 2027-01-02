@@ -3,7 +3,7 @@
 // | Description: Where the client goes on System 6 to Mac OS 9, and what goes with it: an alias in   |
 // |              the Startup Items folder.                                                           |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/legacy/InstallerSystem.h"
@@ -47,8 +47,7 @@ private:
     static bool usable(const HParamBlockRec& about);
     static bool systemLocked();                        // the disk this Mac started from
     static std::string known(const std::string& disk); // where the Finder last saw the client there
-    static std::string startAlias();                   // "" = this system starts nothing by itself
-    static std::string removeAlias();
+    static std::string removeAlias(const char* name);  // from Startup Items
 };
 
 } // namespace updraft::macos9

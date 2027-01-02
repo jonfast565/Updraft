@@ -68,8 +68,12 @@ public:
     void end(const std::string& reason); // the first reason stands; everything held is let go at once
     void finish(std::uint64_t now);      // tells the viewer why
 
+    // How long the relay may keep a request, in milliseconds: nobody looks at the screen meanwhile. Short while
+    // something moves there or the viewer does something, else as long as a beginning may go unseen.
+    int pause(std::uint64_t now) const;
+
     static constexpr int kReading = 120;              // then input has its turn
-    static constexpr std::size_t kPacket = 32 * 1024; // of a picture: more goes with the next
+    static constexpr std::size_t kPacket = 96 * 1024; // of a picture: more goes with the next
 
     bool over() const { return !m_reason.empty(); }
 
@@ -84,7 +88,9 @@ public:
 
 private:
     using M = desk::Messages;
-    static constexpr std::size_t kFrames = 3; // on their way
+    static constexpr std::size_t kFrames = 3;    // on their way
+    static constexpr std::uint64_t kBusy = 3000; // milliseconds after the last change or input
+    static constexpr int kQuietPause = 150;
     void on(const M::Ready& m);
     void on(const M::Control& m);
     void on(const M::SoundWish& m);
@@ -148,6 +154,7 @@ private:
     std::uint64_t m_joined = 0;
     std::uint64_t m_heard = 0;
     std::uint64_t m_checked = 0;
+    std::uint64_t m_moved = 0;
     std::uint64_t m_due = 0;
     std::uint64_t m_ended = 0;
     std::deque<std::uint32_t> m_onTheWay;

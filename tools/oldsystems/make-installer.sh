@@ -26,7 +26,7 @@ package() {   # platform, then its files
   "$CTL" package "$HERE/setup.uds" -p "$platform" --payload "$AT/$platform" --compression gzip -D "VERSION=$VERSION" ${more[@]+"${more[@]}"} -o "$AT/$platform.upkg"
 }
 
-windows9x() { package windows9x-x86 "$BUILD/updraft9x.exe" "$BUILD/updraft3.exe" "$BUILD/updrwin3.exe" "$BUILD/uninst3.exe" "$BUILD/updinput.exe" "$BUILD/Updraft.exe" "$BUILD/Updraft.hlp" "$BUILD/roots.pem"; }
+windows9x() { package windows9x-x86 "$BUILD/updraft9x.exe" "$BUILD/updraft3.exe" "$BUILD/updrwin3.exe" "$BUILD/uninst3.exe" "$BUILD/updinput.exe" "$BUILD/updkeep.exe" "$BUILD/updkeep3.exe" "$BUILD/Updraft.exe" "$BUILD/Updraft.hlp" "$BUILD/roots.pem"; }
 
 windows31() {
   windows9x
@@ -41,7 +41,7 @@ windows() {
 
 macos9() {
   local platform=macos9-m68k; [ ! -e "$BUILD/Updraft.pef" ] || platform=macos9-ppc
-  package "$platform" "$BUILD/Updraft.bin" "$BUILD/roots.pem"
+  package "$platform" "$BUILD/Updraft.bin" "$BUILD/Updraft Keeper.bin" "$BUILD/roots.pem"
   python3 "$HERE/mac_box.py" "$BUILD/UpdraftInstaller.bin" "$VERSION" "$OUT" "$platform=$AT/$platform.upkg"
 }
 

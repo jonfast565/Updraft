@@ -22,6 +22,14 @@ It is off until this computer is in a fleet, and somebody there switches it on.
 
 Choose it under **Programs**, then **End...**. It may ask what to save first. On System 6 there is no such page.
 
+### A restart is planned
+
+Whoever looks after this computer approved it. Updraft warns first: save your work, or choose **Postpone 1 Hour**. **Restart planned** says when it comes.
+
+### It says "Opened again after"
+
+Updraft had ended by itself, and its keeper opened it again. Nothing is left to do.
+
 ## See also
 
 - [Join a fleet](help:join-a-fleet)

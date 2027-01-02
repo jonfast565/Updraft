@@ -3,19 +3,22 @@
 // | Description: One that comes with requests: what is for it waits until it says it has it, and     |
 // |              goes out as events or as the answer to a request that was held.                     |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Side.h"
 #include "updraft/httpserver/HttpServer.h"
 #include "updraft/httpserver/Stream.h"
+#include "updraft/httpserver/WebSocket.h"
 #include "updraft/live/Parcel.h"
+#include "updraft/model/LineProof.h"
 
 #include <chrono>
 #include <cstdint>
 #include <deque>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 
 namespace updraft::desk_relay
@@ -23,7 +26,8 @@ namespace updraft::desk_relay
 
 // One that comes with requests: what is for it waits until it says it has it, and goes out as events or as the answer
 // to a request that was held. It has no connection whose end would tell, so it says goodbye, or is gone after a
-// silence.
+// silence. An old client's may also open a line that stays (offer()): a third carrier for the same numbered messages,
+// so it can change from requests to the line and back in the middle of a session and nothing is lost or comes twice.
 class HttpSide final : public Side
 {
 public:
@@ -40,6 +44,12 @@ public:
     void give(const http::ResponderPtr& s, const live::Parcel& p, bool stream,
               std::chrono::milliseconds hold = kHold); // it asks for messages
 
+    // The line counts from the first good frame that comes over it; what a proxy only seems to let through never does.
+    // `id`: which line, as an older one may still have something to say.
+    void offer(std::shared_ptr<http::WebSocket> socket, LineProof proof, int id);
+    void heard(int id, const Message& frame);
+    void lost(int id);
+
     bool ready() const override { return true; }
 
     void send(const Message& m) override;
@@ -48,7 +58,11 @@ public:
 
     std::deque<Message> unconfirmed() const override { return m_out; }
 
-    void resume() override { progress(); }
+    void resume() override
+    {
+        progress();
+        flush();
+    }
 
     void close(const std::string& why) override;
     void tick(Clock::time_point now) override;
@@ -66,6 +80,24 @@ public:
 
 private:
     static constexpr std::size_t kWindow = 1024 * 1024; // sent as events and not confirmed yet
+
+    struct Line
+    {
+        std::shared_ptr<http::WebSocket> socket;
+        LineProof proof;
+        int id = 0;
+        Clock::time_point proven{};
+        bool up = false;
+    };
+
+    void hang(const char* why); // ends the line, not the session
+    bool takeFrom(live::Parcel p);
+    void say(const live::Parcel& p);
+    void again(); // another carrier: what the one before may have lost
+
+    bool carried() const { return m_line && m_line->up; }
+
+    static constexpr std::size_t kHeldMost = 8 * 1024 * 1024; // of messages the other side does not take
     bool confirmed(std::uint64_t ack);
     void progress();
     void answerUp();
@@ -89,6 +121,8 @@ private:
     http::ResponderPtr m_up;
     http::ResponderPtr m_poll;
     std::shared_ptr<http::Stream> m_stream;
+    std::optional<Line> m_line;
+    std::uint64_t m_told = 0; // of m_taken, over the line
     Clock::time_point m_seen = Clock::now();
     Clock::time_point m_upSince{};
     Clock::time_point m_pollSince{};

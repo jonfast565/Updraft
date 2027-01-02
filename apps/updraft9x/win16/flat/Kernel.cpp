@@ -1218,6 +1218,15 @@ extern "C"
         leaveNetwork();
         Near::quit(code);
     }
+
+    void WINAPI ExitProcess(UINT code)
+    {
+        leave(int(code));
+
+        for (;;)
+        {
+        }
+    }
 }
 
 namespace updraft::win16
@@ -1228,14 +1237,14 @@ static const Export s_kernel[] =
 {
     OF(CloseHandle), OF(CompareFileTime), OF(CopyFileA), OF(CreateDirectoryA), OF(CreateEventA), OF(CreateFileA),
     OF(CreateMutexA), OF(CreateProcessA), OF(DeleteCriticalSection), OF(DeleteFileA), OF(EnterCriticalSection),
-    OF(FindClose), OF(FindFirstFileA), OF(FindNextFileA), OF(FlushFileBuffers), OF(FormatMessageA), OF(FreeLibrary),
-    OF(GetComputerNameA), OF(GetCurrentProcess), OF(GetCurrentProcessId), OF(GetCurrentThreadId), OF(GetDiskFreeSpaceA),
-    OF(GetDriveTypeA), OF(GetEnvironmentVariableA), OF(GetExitCodeProcess), OF(GetFileAttributesA),
-    OF(GetFileInformationByHandle), OF(GetFileType), OF(GetLastError), OF(GetLogicalDrives), OF(GetModuleFileNameA),
-    OF(GetModuleHandleA), OF(GetPrivateProfileStringA), OF(GetProcAddress), OF(GetProcessTimes), OF(GetProfileStringA),
-    OF(GetStartupInfoA), OF(GetSystemDirectoryA), OF(GetSystemInfo), OF(GetSystemTime), OF(GetTempPathA),
-    OF(GetTickCount), OF(GetTimeZoneInformation), OF(GetVersion), OF(GetVolumeInformationA), OF(GetWindowsDirectoryA),
-    OF(GlobalAlloc), OF(GlobalFree), OF(GlobalLock), OF(GlobalMemoryStatus), OF(GlobalUnlock),
+    OF(ExitProcess), OF(FindClose), OF(FindFirstFileA), OF(FindNextFileA), OF(FlushFileBuffers), OF(FormatMessageA),
+    OF(FreeLibrary), OF(GetComputerNameA), OF(GetCurrentProcess), OF(GetCurrentProcessId), OF(GetCurrentThreadId),
+    OF(GetDiskFreeSpaceA), OF(GetDriveTypeA), OF(GetEnvironmentVariableA), OF(GetExitCodeProcess),
+    OF(GetFileAttributesA), OF(GetFileInformationByHandle), OF(GetFileType), OF(GetLastError), OF(GetLogicalDrives),
+    OF(GetModuleFileNameA), OF(GetModuleHandleA), OF(GetPrivateProfileStringA), OF(GetProcAddress), OF(GetProcessTimes),
+    OF(GetProfileStringA), OF(GetStartupInfoA), OF(GetSystemDirectoryA), OF(GetSystemInfo), OF(GetSystemTime),
+    OF(GetTempPathA), OF(GetTickCount), OF(GetTimeZoneInformation), OF(GetVersion), OF(GetVolumeInformationA),
+    OF(GetWindowsDirectoryA), OF(GlobalAlloc), OF(GlobalFree), OF(GlobalLock), OF(GlobalMemoryStatus), OF(GlobalUnlock),
     OF(InitializeCriticalSection), OF(IsDBCSLeadByte), OF(LeaveCriticalSection), OF(LoadLibraryA), OF(LocalFree),
     OF(MoveFileA), OF(MultiByteToWideChar), OF(OpenProcess), OF(QueryPerformanceCounter), OF(ReadFile),
     OF(RemoveDirectoryA), OF(ResumeThread), OF(SetErrorMode), OF(SetEvent), OF(SetFileAttributesA), OF(SetFilePointer),

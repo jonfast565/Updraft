@@ -13,6 +13,7 @@ Section "Client" CLIENT /required
   File /r "client/*"
 !ifdef MACOSX
   Chmod "$INSTDIR/updraft-client" 0755
+  Chmod "$INSTDIR/Updraft Screen.app/Contents/MacOS/Updraft Screen" 0755
 !ifdef WINDOW
   SetOutPath "$APPDIR"
   File /r "window/*"

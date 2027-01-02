@@ -186,6 +186,11 @@ base::Json Reports::telemetryReport(const base::Json& groups) const
         facts.set("os.version", systemVersion);
     }
 
+    if (const std::string fell = m_common.fell(); !fell.empty())
+    {
+        facts.set("agent.fell", fell);
+    }
+
     return Json()
         .set("type", "telemetry")
         .set("machine", m_common.scopeId())

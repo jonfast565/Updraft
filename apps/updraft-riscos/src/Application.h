@@ -9,6 +9,7 @@
 #include "MainWindow.h"
 #include "RiscHost.h"
 #include "updraft/legacy/Cli.h"
+#include "updraft/legacy/KeeperMark.h"
 
 #include <string>
 #include <vector>
@@ -35,8 +36,12 @@ private:
     void run(bool quietly);
     void iconClicked(int button);
     void handOver() const;
+    static legacy::KeeperMark mark();
+    static void begin(); // the keeper beside it knows from here on that it runs
+    [[noreturn]] static void giveUp();
     void show();
 
+    static inline RiscHost* s_host = nullptr; // for giveUp()
     RiscHost& m_host;
     MainWindow m_window;
     bool m_shown = false;

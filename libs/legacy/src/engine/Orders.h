@@ -10,9 +10,11 @@
 #include "Common.h"
 #include "Installs.h"
 #include "PolicyCheck.h"
+#include "Restarts.h"
 #include "updraft/fleet/ApprovedBy.h"
 #include "updraft/fleet/Command.h"
 #include "updraft/legacy/Commands.h"
+#include "updraft/legacy/Desk.h"
 
 #include <string>
 
@@ -24,7 +26,7 @@ class Orders
 {
 public:
     Orders(Common& common, Installs& installs, ChosenSoftware& chosenSoftware, Choices& choices,
-           PolicyCheck& policyCheck);
+           PolicyCheck& policyCheck, Restarts& restarts);
 
     void obey();
 
@@ -34,6 +36,7 @@ private:
     Commands::Outcome installOrdered(const fleet::Command& command);
     Commands::Outcome orderedBack(const fleet::Command& command);
     Commands::Outcome orderedFiles(const fleet::Command& command, const fleet::ApprovedBy& by, std::string* said);
+    Desk::Way wayToRelay();
     Commands::Outcome orderedDesk(const fleet::Command& command, const fleet::ApprovedBy& by, std::string* said);
 
     Common& m_common;
@@ -41,6 +44,7 @@ private:
     ChosenSoftware& m_chosenSoftware;
     Choices& m_choices;
     PolicyCheck& m_policyCheck;
+    Restarts& m_restarts;
 };
 
 } // namespace updraft::legacy

@@ -88,8 +88,20 @@ legacy::Screen::Answer Question::allow(const std::string& what, const legacy::Sc
     return !asked || (hit != 1 && hit != kOther) ? Answer::Denied : hit == 1 ? Answer::Allowed : Answer::OnlySeeing;
 }
 
-bool Question::tell(const std::string& title, const std::string& text, int seconds)
+bool Question::tell(const std::string& title, const std::string& text, int seconds, short kind)
 {
+    return hear(title, text, {}, seconds, kind) != legacy::Host::Heard::Nobody;
+}
+
+legacy::Host::Heard Question::hear(const std::string& title, const std::string& text, const std::string& yes,
+                                   int seconds, short kind)
+{
+    using Heard = legacy::Host::Heard;
+    const bool chooses = !yes.empty();
+    Str255 first;
+
+    MacFile::pstring(chooses ? yes : "OK", first);
+
     Str255 head;
     Str255 body;
 
@@ -105,10 +117,10 @@ bool Question::tell(const std::string& title, const std::string& text, int secon
         false,
         false,
         UniversalProcPtr(waits),
-        "\pOK",
+        first,
+        chooses ? "\pOK" : nullptr, // Return and Escape mean this one
         nullptr,
-        nullptr,
-        1,
+        chooses ? CancelKeys::kCancel : short(1),
         0,
         0
     };
@@ -116,7 +128,13 @@ bool Question::tell(const std::string& title, const std::string& text, int secon
     short hit = 0;
 
     Patience::begin(seconds);
-    return platinum::StandardAlert(platinum::kNoteAlert, head, body, &buttons, &hit) == noErr && !Patience::over();
+
+    if (platinum::StandardAlert(kind, head, body, &buttons, &hit) != noErr || Patience::over())
+    {
+        return Heard::Nobody;
+    }
+
+    return chooses && hit == 1 ? Heard::Yes : Heard::Closed;
 }
 
 bool Question::ask(Action action, const legacy::Contents::Question& question, const Clock& now, std::string* answer)

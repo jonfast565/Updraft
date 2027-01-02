@@ -14,11 +14,11 @@ bool Programs::ofWindows(std::string_view file)
 {
     static constexpr std::string_view kTheirs[] =
     {
-        "updraft", "updraft9x", "updraft3", "updrwin3", "updraftnt", "updinput", "kernel32", "msgsrv32", "mprexe",
-        "mmtask", "explorer", "progman", "systray", "taskman", "spool32", "rpcss", "ddhelp", "pstores", "winmgmt",
-        "stmgr", "wmiexe", "system", "system idle process", "smss", "csrss", "winlogon", "wininit", "services", "lsass",
-        "lsm", "svchost", "spoolsv", "nddeagnt", "userinit", "dwm", "taskhost", "taskhostex", "sihost", "conhost",
-        "ntvdm", "wowexec"
+        "updraft", "updraft9x", "updraft3", "updrwin3", "updraftnt", "updinput", "updkeep", "updkeep3", "kernel32",
+        "msgsrv32", "mprexe", "mmtask", "explorer", "progman", "systray", "taskman", "spool32", "rpcss", "ddhelp",
+        "pstores", "winmgmt", "stmgr", "wmiexe", "system", "system idle process", "smss", "csrss", "winlogon",
+        "wininit", "services", "lsass", "lsm", "svchost", "spoolsv", "nddeagnt", "userinit", "dwm", "taskhost",
+        "taskhostex", "sihost", "conhost", "ntvdm", "wowexec"
     };
 
     std::string name = Text::lower(std::string(

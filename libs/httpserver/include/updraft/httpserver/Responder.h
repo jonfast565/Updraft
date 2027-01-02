@@ -2,7 +2,7 @@
 // | File:        Responder.h                                                                         |
 // | Description: The answer side of one request.                                                     |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
@@ -38,11 +38,14 @@ public:
         };
 
         virtual ~Connection() = default;
-        virtual void write(std::string bytes) = 0; // the whole answer; the transport closes after sending it
+        virtual void write(std::string bytes) = 0; // the whole answer; then the transport closes, unless it stays()
         // The head now, the body as the client takes it. The default reads it whole, for transports that cannot stream.
         virtual void writeStreamed(std::string head, Body body);
         virtual void abort() = 0;
         virtual bool open() const = 0;
+
+        // Whether the client may send its next request over this connection once it has the answer.
+        virtual bool stays() const { return false; }
 
         // Null in a transport without them.
         virtual std::shared_ptr<Stream> stream(std::string head)
@@ -65,7 +68,7 @@ public:
     Responder(const Responder&) = delete;
     Responder& operator=(const Responder&) = delete;
 
-    void send(int status, std::string_view body, const Headers& headers = {}); // then closes the connection
+    void send(int status, std::string_view body, const Headers& headers = {});
     void sendJson(int status, const base::Json& body, Headers headers = {});
     // A file from disk, streamed (never held in memory): 200, 206 for a single Range, 416 past its end, 404 if it is
     // not a regular file that can be read. HEAD gets the head only. `held` is let go once the file has gone out or the
@@ -82,6 +85,8 @@ public:
     bool connected() const; // the client is still there and nothing was sent yet
 
 private:
+    std::string lengthAndEnd(std::uint64_t length) const; // the last lines of a head
+
     std::shared_ptr<Connection> m_c;
     std::atomic<bool> m_answered{ false };
 };

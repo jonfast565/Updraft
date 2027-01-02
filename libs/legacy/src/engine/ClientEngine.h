@@ -61,6 +61,10 @@ public:
 
     void obey() override { m_orders.obey(); }
 
+    bool isDue() const override { return m_restarts.isDue(); }
+
+    bool plans() const override { return !m_restarts.words().empty(); }
+
     const std::string& fleetTrouble() const override { return m_common.fleetTrouble; }
 
     bool nothingYet() const override { return m_common.nothingYet; }
@@ -145,7 +149,7 @@ public:
 
     const std::vector<State::Past>& history() const override { return m_common.state.history; }
 
-    std::vector<std::pair<std::string, std::string>> facts() const override { return m_aboutPage.facts(); }
+    std::vector<std::pair<std::string, std::string>> facts() const override;
 
     std::string clock() const override;
 
@@ -172,6 +176,7 @@ private:
     OwnProduct m_ownProduct;
     PolicyCheck m_policyCheck;
     SystemCare m_systemCare;
+    Restarts m_restarts;
     Orders m_orders;
 };
 

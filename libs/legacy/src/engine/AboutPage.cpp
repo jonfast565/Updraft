@@ -58,6 +58,11 @@ std::vector<std::pair<std::string, std::string>> AboutPage::facts() const
         out.push_back({ name, value });
     }
 
+    if (const std::string fell = m_common.fell(); !fell.empty())
+    {
+        out.push_back({ "Opened again after", fell });
+    }
+
     addDetails(&out);
     out.push_back(
     {

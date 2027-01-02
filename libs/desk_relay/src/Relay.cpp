@@ -42,6 +42,7 @@ struct Relay::Impl : std::enable_shared_from_this<Relay::Impl>
     // soon: somebody waits for less than the usual second
     bool stopping = false;
     bool soon = false;
+    int lines = 0; // that were ever offered
     base::ThreadHandle sweeper;
 
     bool offers(live::Transport t) const
@@ -53,6 +54,9 @@ struct Relay::Impl : std::enable_shared_from_this<Relay::Impl>
     int refusal(const RelayPath& p, const std::string& link) const; // 0 = it may join, else the HTTP status
     void socket(const http::ResponderPtr& s, const http::Request& r, const RelayPath& p);
     void exchange(const Exchange& e, const http::ResponderPtr& s, const RelayPath& p);
+    void join(const http::ResponderPtr& s, const http::Request& upgrade, Join j, const RelayPath& p);
+    // after anything a client without a plain WebSocket said
+    void settle(const RelayPath& p, const std::shared_ptr<HttpSide>& side);
     void request(const http::ResponderPtr& s, const http::Request& r, const RelayPath& p);
     std::shared_ptr<HttpSide> httpSide(const RelayPath& p, const std::string& link, const live::Parcel& first,
                                        int* status);
@@ -509,15 +513,7 @@ void Relay::Impl::request(const http::ResponderPtr& s, const http::Request& r, c
         side->give(s, *parcel, stream);
     }
 
-    if (side->queued() < opt.maxQueued / 2)
-    {
-        goOn(p);
-    }
-
-    if (side->left(Clock::now()))
-    {
-        leave(p, side.get());
-    }
+    settle(p, side);
 }
 
 // Its messages first. What the other side does not take while this waits is not confirmed, and comes again with the
@@ -549,15 +545,7 @@ void Relay::Impl::exchange(const Exchange& e, const http::ResponderPtr& s, const
                    std::clamp<std::chrono::milliseconds>(e.hold, std::chrono::milliseconds(0), HttpSide::kHold));
     }
 
-    if (side->queued() < opt.maxQueued / 2)
-    {
-        goOn(p);
-    }
-
-    if (side->left(Clock::now()))
-    {
-        leave(p, side.get());
-    }
+    settle(p, side);
 
     if (side->dueSoon() && !std::exchange(soon, true))
     {
@@ -589,6 +577,97 @@ void Relay::exchange(Exchange e)
     }
 
     d->exchange(e, responder, path);
+}
+
+void Relay::Impl::settle(const RelayPath& p, const std::shared_ptr<HttpSide>& side)
+{
+    if (side->queued() < opt.maxQueued / 2)
+    {
+        goOn(p);
+    }
+
+    if (side->left(Clock::now()))
+    {
+        leave(p, side.get());
+    }
+}
+
+void Relay::Impl::join(const http::ResponderPtr& s, const http::Request& upgrade, Join j, const RelayPath& p)
+{
+    if (!offers(live::Transport::WebSocket))
+    {
+        return refuse(s, 426);
+    }
+
+    const std::lock_guard guard(lock);
+    int status = 404;
+    const auto side = httpSide(p, j.link, {}, &status);
+
+    if (!side)
+    {
+        return refuse(s, status);
+    }
+
+    WebSocket::Options options;
+    options.maxMessage = opt.maxMessage + live::Parcel::kBatch;
+    options.idle = std::chrono::seconds(20);
+    options.binary = true;
+
+    options.headers =
+    {
+        {
+            live::Parcel::kLink,
+            j.link
+        }
+    };
+
+    const auto self = shared_from_this();
+    const int id = ++lines;
+    WebSocket::Events events;
+
+    events.message = [self, p, side, id](const Message& m)
+    {
+        const std::lock_guard inner(self->lock);
+
+        side->heard(id, m);
+        self->settle(p, side);
+        return true;
+    };
+
+    events.closed = [self, side, id] // the session goes on with requests
+    {
+        const std::lock_guard inner(self->lock);
+
+        side->lost(id);
+    };
+
+    if (auto socket = s->upgrade(upgrade, options, std::move(events)))
+    {
+        side->offer(std::move(socket), std::move(j.proof), id);
+    }
+    else
+    {
+        s->abort();
+    }
+}
+
+void Relay::join(const http::ResponderPtr& s, const http::Request& upgrade, Join j)
+{
+    const RelayPath path{ j.session, true };
+    http::Request request;
+    request.headers["authorization"] = "Bearer " + j.ticket;
+
+    if (!fleet::DesktopGrant::validSession(j.session) || !live::Parcel::validLink(j.link))
+    {
+        return refuse(s, 400);
+    }
+
+    if (!d->admits(path, request))
+    {
+        return refuse(s, 401);
+    }
+
+    d->join(s, upgrade, std::move(j), path);
 }
 
 // The place this client has, or a new one when its first request comes.

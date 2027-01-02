@@ -2,7 +2,7 @@
 // | File:        AgentConfig.h                                                                       |
 // | Description: The agent's configuration as read from the machine's own file.                      |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent_config/CollectConfig.h"
@@ -18,7 +18,6 @@
 #include "updraft/agent_config/OwnUpdatesConfig.h"
 #include "updraft/agent_config/ProductConfig.h"
 #include "updraft/agent_config/ProxySpec.h"
-#include "updraft/agent_config/RestartConfig.h"
 #include "updraft/agent_config/Scope.h"
 #include "updraft/agent_config/SelfServiceConfig.h"
 #include "updraft/agent_config/TerminalConfig.h"
@@ -27,6 +26,7 @@
 #include "updraft/live/Transport.h"
 #include "updraft/live/Transports.h"
 #include "updraft/model/HomeFleet.h"
+#include "updraft/model/RestartConfig.h"
 #include "updraft/model/SystemItems.h"
 #include "updraft/model/UndoRule.h"
 #include "updraft/uds/SystemContext.h"

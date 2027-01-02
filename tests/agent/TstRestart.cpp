@@ -220,8 +220,8 @@ public:
         REQUIRE(BootMark::another({ "", 90000 }, { "", 40000 }));
         REQUIRE(!BootMark::another({ "", 40000 }, { "", 90000 }));
 
-        const BootMark one = BootMark::now();
-        const BootMark two = BootMark::now();
+        const BootMark one = ThisBoot::now();
+        const BootMark two = ThisBoot::now();
 
         REQUIRE(one.uptimeMs > 0);
 #ifndef _WIN32

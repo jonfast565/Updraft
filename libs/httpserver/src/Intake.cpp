@@ -72,6 +72,10 @@ void Intake::feed(const char* data, std::size_t size)
         break;
     }
 
+    // Only what asks for it in so many words, and sends nothing ahead of the answer.
+    request.staysOpen = base::Text::lower(request.header("connection")) == "keep-alive" &&
+                        m_buf.size() == m_buf.find("\r\n\r\n") + 4 + request.body.size();
+
     m_done = true;
     m_buf.clear();
     request.peer = m_peer;

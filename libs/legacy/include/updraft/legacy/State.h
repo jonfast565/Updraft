@@ -89,6 +89,14 @@ struct UPDRAFT_LEGACY_EXPORT State
         std::string replacingWith;
     } commands;
 
+    // One that a signed command asked for (fleet::RestartPlan), and whether somebody here was told.
+    struct Restart
+    {
+        std::string plan; // "" = none
+        bool heard = false;
+        std::optional<base::TimePoint> at; // when it was last said
+    } restart;
+
     std::string tasks; // scripts that run at times of their own (fleet::TaskBook::dump), "" = none
 
     struct Message

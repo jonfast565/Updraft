@@ -8,7 +8,7 @@
 #pragma once
 #include "updraft/agent/Reboot.h"
 #include "updraft/agent_work/PackageRunner.h"
-#include "updraft/machine_facts/BootMark.h"
+#include "updraft/machine_facts/ThisBoot.h"
 
 #include <functional>
 #include <string>
@@ -20,7 +20,7 @@ namespace updraft::agent
 struct Restarter
 {
     std::function<std::string()> restart = &Reboot::run;
-    std::function<BootMark()> boot = &BootMark::now;
+    std::function<BootMark()> boot = &ThisBoot::now;
     bool root = PackageRunner::isRoot();
 };
 

@@ -33,6 +33,7 @@ namespace updraft::legacy
 class Computer;
 class Datagrams;
 class DiskCalls;
+class Restarter;
 class Screen;
 class SetupWork;
 class SignerCheck;
@@ -50,6 +51,8 @@ public:
     virtual DiskCalls* disks() { return nullptr; } // null where nobody else can look at its files
 
     virtual Screen* screen() { return nullptr; } // null where it cannot be shown to anybody else
+
+    virtual Restarter* restarter() { return nullptr; } // null where nobody elsewhere can have it started again
 
     virtual const SystemAccess* system() const
     {
@@ -128,21 +131,28 @@ public:
 
     virtual bool restartsServices() const { return false; }
 
-    // What somebody of the fleet has to say to whoever is here, over all other windows. True: a person closed it.
-    // False: nobody did in that time.
+    // What somebody of the fleet has to say to whoever is here, over all other windows.
     struct Notice
     {
         std::string who;
         std::string title;
         std::string text;
         int seconds = 60;
+        std::string yes; // a second button and what it does ("Postpone 1 Hour"), "" = there is none
+    };
+
+    enum class Heard
+    {
+        Nobody, // in that time
+        Closed,
+        Yes // the second button
     };
 
     virtual bool canTell() { return false; } // now: somebody could see it
 
     virtual bool tellsPeople() const { return false; } // this system can at all
 
-    virtual bool tell(const Notice&) { return false; }
+    virtual Heard tell(const Notice&) { return Heard::Nobody; }
 
     virtual base::TimePoint now() const { return base::Time::now(); }
 

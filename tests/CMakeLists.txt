@@ -80,7 +80,7 @@ updraft_add_test(tst_command_output SOURCES fleet_server/Relay.cpp fleet_server/
 updraft_add_test(tst_update_folder SOURCES fleet_server/TstUpdateFolder.cpp legacy/FakeMachine.h legacy/UpdateFolder.h LIBS updraft_fleet_server updraft_testsupport Updraft::legacy Updraft::model Updraft::gopher_server)
 updraft_add_test(tst_machine_register SOURCES fleet_server/MachineRegisterBench.cpp fleet_server/TstMachineRegister.cpp LIBS updraft_fleet_server updraft_testsupport Updraft::agent Updraft::io_curl Updraft::certs)
 if(NOT WIN32)   # plays an old computer on this one's Unix file system
-  updraft_add_test(tst_old_commands SOURCES fleet_server/TstOldCommands.cpp fleet_server/OldBench.h fleet_server/OldPc.h fleet_server/OrdersBench.h legacy/FakeMachine.h legacy/UpdateFolder.h legacy/SocketStream.h LIBS updraft_fleet_server updraft_testsupport Updraft::legacy Updraft::keys Updraft::certs Updraft::sealed_script Updraft::bundle)
+  updraft_add_test(tst_old_commands SOURCES fleet_server/TstOldCommands.cpp legacy/PretendRestarter.h fleet_server/OldBench.h fleet_server/OldPc.h fleet_server/OrdersBench.h legacy/FakeMachine.h legacy/UpdateFolder.h legacy/SocketStream.h LIBS updraft_fleet_server updraft_testsupport Updraft::legacy Updraft::keys Updraft::certs Updraft::sealed_script Updraft::bundle)
   updraft_add_test(tst_old_watch SOURCES fleet_server/TstOldWatch.cpp fleet_server/OldBench.h fleet_server/OldPc.h fleet_server/OrdersBench.h legacy/FakeMachine.h legacy/UpdateFolder.h legacy/SocketStream.h LIBS updraft_fleet_server updraft_testsupport Updraft::legacy Updraft::keys Updraft::certs Updraft::sealed_script Updraft::bundle)
 endif()
 if(APPLE)   # an old computer's files are this one's: the client for old Mac OS X has the calls
@@ -334,6 +334,7 @@ if(NOT WIN32)   # plays an old computer on this one's Unix file system
   updraft_add_test(tst_legacy SOURCES legacy/TstLegacy.cpp legacy/FakeMachine.h legacy/UpdateFolder.h LIBS Updraft::legacy Updraft::model Updraft::publish updraft_testsupport)
 endif()
 # part of the Windows 9x client that needs no Windows
+updraft_add_test(tst_far_screen SOURCES legacy/Beside.cpp legacy/End.cpp legacy/TstFarScreen.cpp legacy/PretendScreen.h LIBS Updraft::legacy Updraft::desk)
 updraft_add_test(tst_legacy_desk SOURCES legacy/TstLegacyDesk.cpp legacy/PretendScreen.h LIBS Updraft::legacy Updraft::desk Updraft::sealed Updraft::live Updraft::model Updraft::certs)
 if(NOT WIN32)   # plays an old computer on this one's Unix file system
   updraft_add_test(tst_legacy_choices SOURCES legacy/TstLegacyChoices.cpp legacy/FakeMachine.h legacy/UpdateFolder.h LIBS Updraft::legacy Updraft::model Updraft::certs)
@@ -355,6 +356,7 @@ if(NOT WIN32)   # plays an old computer on this one's Unix file system
 endif()
 updraft_add_test(tst_legacy_settings SOURCES legacy/TstLegacySettings.cpp legacy/FakeMachine.h legacy/UpdateFolder.h LIBS Updraft::legacy Updraft::settings Updraft::model Updraft::certs)
 updraft_add_test(tst_legacy_system SOURCES legacy/TstLegacySystem.cpp legacy/FakeMachine.h legacy/UpdateFolder.h legacy/FakeAccess.h legacy/FakeValues.h legacy/Ground.h LIBS Updraft::legacy Updraft::settings Updraft::model Updraft::certs)
+updraft_add_test(tst_legacy_keeper SOURCES legacy/TstLegacyKeeper.cpp legacy/FakeMachine.h LIBS Updraft::legacy Updraft::model)
 updraft_add_test(tst_legacy_random SOURCES legacy/TstLegacyRandom.cpp legacy/FakeMachine.h legacy/UpdateFolder.h LIBS Updraft::legacy Updraft::model Updraft::certs)
 updraft_add_test(tst_legacy_network SOURCES legacy/FakeServer.cpp legacy/TstLegacyNetwork.cpp legacy/FakeMachine.h legacy/UpdateFolder.h LIBS Updraft::legacy Updraft::model Updraft::certs)
 updraft_add_test(tst_batch_wrapper SOURCES legacy/TstBatchWrapper.cpp ${CMAKE_SOURCE_DIR}/apps/updraft9x/src/BatchWrapper.cpp LIBS Updraft::legacy)

@@ -1,5 +1,7 @@
 #include "MacOSXHost.h"
 
+#include "SteadyTime.h"
+
 #include "AppInstaller.h"
 #include "CodeSign.h"
 #include "Tcp.h"
@@ -22,6 +24,7 @@
 #include <sys/time.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#include <algorithm>
 
 namespace updraft::macosx
 {
@@ -118,7 +121,7 @@ std::vector<MacOSXHost::Volume> MacOSXHost::volumes() const
     return out;
 }
 
-bool MacOSXHost::tell(const Notice& n)
+legacy::Host::Heard MacOSXHost::tell(const Notice& n)
 {
     const auto text = [](const std::string& s)
     {
@@ -128,9 +131,10 @@ bool MacOSXHost::tell(const Notice& n)
     const CFStringRef title = text(n.title);
     const CFStringRef body = text(n.text + "\n\nFrom " + n.who);
     CFOptionFlags said = kCFUserNotificationCancelResponse;
+    const CFStringRef yes = n.yes.empty() ? nullptr : text(n.yes);
     const bool shown = title && body &&
                        CFUserNotificationDisplayAlert(n.seconds, kCFUserNotificationNoteAlertLevel, nullptr, nullptr,
-                                                      nullptr, title, body, nullptr, nullptr, nullptr, &said) == 0;
+                                                      nullptr, title, body, nullptr, yes, nullptr, &said) == 0;
 
     if (title)
     {
@@ -142,7 +146,19 @@ bool MacOSXHost::tell(const Notice& n)
         CFRelease(body);
     }
 
-    return shown && (said & 3) == kCFUserNotificationDefaultResponse;
+    if (yes)
+    {
+        CFRelease(yes);
+    }
+
+    const CFOptionFlags button = said & 3;
+
+    if (!shown || (button != kCFUserNotificationDefaultResponse && button != kCFUserNotificationAlternateResponse))
+    {
+        return Heard::Nobody;
+    }
+
+    return button == kCFUserNotificationAlternateResponse ? Heard::Yes : Heard::Closed;
 }
 
 std::int64_t MacOSXHost::uptimeMilliseconds() const
@@ -289,6 +305,32 @@ std::string MacOSXHost::systemVersion() const
 
     at += std::strlen("<string>");
     return std::string(at, std::strspn(at, "0123456789."));
+}
+
+legacy::FarScreen::Ground MacOSXHost::ground()
+{
+    const auto start = [this]
+    {
+        return m_helper.start();
+    };
+
+    const auto stop = [this]
+    {
+        m_helper.stop();
+    };
+
+    // not the time of day, which somebody may set
+    const auto milliseconds = []
+    {
+        return SteadyTime::milliseconds();
+    };
+
+    const auto rest = [](int ms)
+    {
+        usleep(useconds_t(std::max(ms, 0)) * 1000);
+    };
+
+    return { start, stop, milliseconds, rest };
 }
 
 std::unique_ptr<legacy::Datagrams> MacOSXHost::datagrams()

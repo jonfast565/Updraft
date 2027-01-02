@@ -10,7 +10,7 @@ else()
 endif()
 updraft_add_library(machine_facts
   SOURCES ${_system} src/system/FactSource.cpp
- src/TelemetryCollector.cpp src/GuestProbe.cpp include/updraft/machine_facts/GuestProbe.h src/BootMark.cpp include/updraft/machine_facts/BootMark.h include/updraft/machine_facts/OwnedVm.h include/updraft/machine_facts/TelemetryCollector.h
+ src/TelemetryCollector.cpp src/GuestProbe.cpp include/updraft/machine_facts/GuestProbe.h src/ThisBoot.cpp include/updraft/machine_facts/ThisBoot.h include/updraft/machine_facts/OwnedVm.h include/updraft/machine_facts/TelemetryCollector.h
           src/PostureParser.cpp include/updraft/machine_facts/PostureFact.h include/updraft/machine_facts/PostureParser.h src/BlockDevices.cpp include/updraft/machine_facts/BlockDevices.h src/LinuxPosture.cpp src/Posture.cpp src/PostureCollector.cpp include/updraft/machine_facts/Posture.h include/updraft/machine_facts/PostureCollector.h include/updraft/machine_facts/PostureRunner.h include/updraft/machine_facts/BackgroundFact.h include/updraft/machine_facts/ComApartment.h src/DiskCollector.cpp src/LinuxDisks.cpp include/updraft/machine_facts/DiskCollector.h
 
  src/OsUpdates.cpp src/UpdateHolds.cpp

@@ -200,6 +200,11 @@ void FilesDesk::serve(DeskLink& link)
 
         answered = turn == DeskLink::Turn::Fine ? now : answered;
 
+        if (link.stays() && !busy && in.empty())
+        {
+            idle(kNap);
+        }
+
         if (turn == DeskLink::Turn::Over || (turn == DeskLink::Turn::Failed && now - answered > kQuiet))
         {
             end("disconnected");
@@ -246,7 +251,7 @@ void FilesDesk::begin(const fleet::Command& c, const std::string& by)
 }
 
 Desk::End FilesDesk::run(const fleet::Command& c, const fleet::ApprovedBy& by, const std::string& ticket,
-                         const Desk::Relay& relay)
+                         const Desk::Way& way)
 {
     if (const std::string why = refusal(c); !why.empty())
     {
@@ -286,10 +291,26 @@ Desk::End FilesDesk::run(const fleet::Command& c, const fleet::ApprovedBy& by, c
 
     const auto post = [&](const base::Json& body, int* status, base::Json* answer)
     {
-        return relay(c.files.session, body, status, answer);
+        return way.relay(c.files.session, body, status, answer);
     };
 
-    DeskLink link(post, name, ticket);
+    DeskLink::Standing standing;
+
+    if (way.open)
+    {
+        standing.open = [&]
+        {
+            return way.open(c.files.session, name, ticket);
+        };
+
+        standing.seconds = [this]
+        {
+            return m_host.uptimeSeconds();
+        };
+    }
+
+    DeskLink link(post, name, ticket, std::move(standing));
+
     files::Exchange::Events events;
 
     events.send = [this, &link](const std::string& plain)

@@ -122,6 +122,7 @@ void DeskSession::on(const InputEvent& e)
         return notice("input-refused");
     }
 
+    m_moved = m_heard;
     m_held.note(e);
 
     if (e.kind == InputEvent::Kind::Key && e.down)
@@ -307,10 +308,27 @@ void DeskSession::draw(std::uint64_t now, int reading, std::size_t most)
         return end("capture");
     }
 
-    if (!data.empty())
+    if (data.empty())
     {
-        picture(std::move(data), false, now);
+        // Nothing new: where looking takes long, the computer gets as much time for itself.
+        const std::uint64_t ready = m_screen.milliseconds();
+
+        m_due = std::max(m_due, ready + (ready - std::min(ready, now)));
+        return;
     }
+
+    m_moved = now;
+    picture(std::move(data), false, now);
+}
+
+int DeskSession::pause(std::uint64_t now) const
+{
+    if (!m_live || now - m_moved > kBusy)
+    {
+        return kQuietPause;
+    }
+
+    return m_due > now ? int(m_due - now) : 0;
 }
 
 void DeskSession::picture(std::string data, bool key, std::uint64_t now)

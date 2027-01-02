@@ -45,10 +45,11 @@ public:
     {}
 
     Desk::End run(const fleet::Command& c, const fleet::ApprovedBy& by, const std::string& ticket,
-                  const Desk::Relay& relay);
+                  const Desk::Way& way);
 
 private:
-    static constexpr int kHold = 400;              // milliseconds a request may wait at the relay, when nothing runs
+    static constexpr int kNap = 20;   // milliseconds between two looks at an open connection that has nothing
+    static constexpr int kHold = 400; // milliseconds a request may wait at the relay, when nothing runs
     static constexpr std::uint64_t kQuiet = 12000; // without a word: it is over
     static constexpr std::uint64_t kJoin =
         12 * 60 * 1000;                          // for the console to appear, and a person to compare the codes

@@ -21,7 +21,9 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
+#include <string_view>
 
 // The way in for systems that cannot do TLS (docs/old-systems.md), over plain HTTP on a port of its own: the same
 // requests as /v1/enroll,
@@ -66,9 +68,25 @@ private:
     void serve(const updraft::http::ResponderPtr& s, const updraft::http::Request& r);
     void post(const updraft::http::ResponderPtr& s, const updraft::http::Request& r);
 
+    // A sealed request, opened. `shared`: what the two keys agree on. nullopt: refused, and `s` has its answer.
+    struct Opened
+    {
+        updraft::http::Request inner;
+        std::string from; // the key it was sealed with
+        std::string shared;
+        std::string answerKey;
+    };
+
+    std::optional<Opened> opened(const updraft::http::ResponderPtr& s, const updraft::http::Request& r,
+                                 std::string_view sealed) const;
+
     // {"link", "ticket", "hold": milliseconds, "parcel": live::Parcel} -> {"parcel"}. The machine asks one thing at a
     // time, so one request does both ways.
     void share(const updraft::http::ResponderPtr& s, const updraft::http::Request& inner, const std::string& answerKey);
+
+    // The same for the whole session: a WebSocket that stays open, both ways at once. Its request has the sealed one
+    // ({"link", "ticket"}) in a header, and what goes over it is in LineProof's frames.
+    void line(const updraft::http::ResponderPtr& s, const updraft::http::Request& r);
 
     // /v1/live: whether anything waits for the machine, answered at once. It may keep no line open, so it asks again.
     void live(const updraft::http::ResponderPtr& s, const updraft::http::Request& inner, const std::string& answerKey);

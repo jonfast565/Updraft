@@ -3,7 +3,7 @@
 // | Description: Build switches for what only the Windows NT client has, apart from the one for      |
 // |              Windows 3.1 to Me.                                                                  |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-28                                                                          |
+// | Modified:    2027-01-02                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 
@@ -44,10 +44,13 @@
 #define UPDRAFT_CLIENT31 "updraft3.exe"
 #define UPDRAFT_WINDOW31 "updrwin3.exe"
 #define UPDRAFT_REMOVER31 "uninst3.exe"
+#define UPDRAFT_KEEPER31 "updkeep3.exe"
 
 // How the client finds the window, to close it before it is replaced.
 #define UPDRAFT_WINDOW_CLASS "UpdraftWindow"
+#define UPDRAFT_KEEPER_CLASS "UpdraftKeeper"
 #define UPDRAFT_WINDOW_EXIT 120   // IDM_EXIT
+#define UPDRAFT_KEEPER_RESTART (WM_APP + 1)   // to the keeper: restart Windows
 
 #if UPDRAFT_NT
 #define UPDRAFT_CLIENT "updraftnt.exe"

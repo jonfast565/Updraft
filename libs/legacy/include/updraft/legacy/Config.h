@@ -13,6 +13,7 @@
 #include "updraft/legacy/Proxy.h"
 #include "updraft/model/InstallSchedule.h"
 #include "updraft/model/MaintenanceWindow.h"
+#include "updraft/model/RestartConfig.h"
 #include "updraft/model/SystemItems.h"
 #include "updraft/model/UndoRule.h"
 
@@ -89,6 +90,7 @@ struct UPDRAFT_LEGACY_EXPORT Config
     } scripts;
 
     bool selfUpdate = true;  // this client takes newer versions of itself
+    RestartConfig restart;   // of a signed command
     bool messages = true;    // shows what a signed command has to say to the people here
     SystemItems system;      // how the operating system is to be
     bool automation = false; // takes commands that no person signed (Account::Kind::Automation)

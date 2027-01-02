@@ -2,7 +2,7 @@
 // | File:        Socket.h                                                                            |
 // | Description: A socket that never blocks for longer than it should.                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "Library.h"
@@ -43,10 +43,13 @@ public:
 
     bool write(const char* from, std::size_t count) override;
 
+    Ready ready() override { return waits(false, 0) != 0 ? Ready::Yes : Ready::No; }
+
     bool finish() override { return true; }
 
 private:
     bool ready(bool writing) const;
+    int waits(bool writing, long microseconds) const; // 1: it can; 0: not yet; -1: the connection failed
 
     const Library& m_w;
     int m_patience;

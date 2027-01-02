@@ -160,7 +160,7 @@ std::optional<Desk::End> Desk::turnedAway(const fleet::Command& c, const fleet::
     return std::nullopt;
 }
 
-Desk::End Desk::run(const fleet::Command& c, const fleet::ApprovedBy& by, const std::string& ticket, const Relay& relay)
+Desk::End Desk::run(const fleet::Command& c, const fleet::ApprovedBy& by, const std::string& ticket, const Way& way)
 {
     if (const std::optional<End> ending = turnedAway(c, by, ticket))
     {
@@ -185,10 +185,26 @@ Desk::End Desk::run(const fleet::Command& c, const fleet::ApprovedBy& by, const 
 
     const auto post = [&](const base::Json& body, int* status, base::Json* answer)
     {
-        return relay(grant.session, body, status, answer);
+        return way.relay(grant.session, body, status, answer);
     };
 
-    DeskLink line(post, link, ticket);
+    DeskLink::Standing standing;
+
+    if (way.open)
+    {
+        standing.open = [&]
+        {
+            return way.open(grant.session, link, ticket);
+        };
+
+        standing.seconds = [this]
+        {
+            return m_host.uptimeSeconds();
+        };
+    }
+
+    DeskLink line(post, link, ticket, std::move(standing));
+
     DeskSession::Options options;
     options.control = m_whyNot.empty();
     options.whyNotControl = m_whyNot;
@@ -222,16 +238,21 @@ void Desk::serve(DeskSession& session, DeskLink& link, const Screen::Banner& ban
     Screen& screen = *m_host.screen();
     const ShownBanner shown(screen);
 
-    const auto goOn = [&]
+    const auto alive = [&]
     {
         Screen::Banner otherBanner = banner;
         otherBanner.what = what(session.controls());
         otherBanner.minutes = int((session.left(screen.milliseconds()) + 59999) / 60000);
 
         screen.show(otherBanner);
-        screen.idle(0);
         session.tick(screen.milliseconds());
         return !session.over();
+    };
+
+    const auto goOn = [&]
+    {
+        screen.idle(0);
+        return alive();
     };
 
     std::uint64_t answered = screen.milliseconds();
@@ -239,14 +260,14 @@ void Desk::serve(DeskSession& session, DeskLink& link, const Screen::Banner& ban
     {
         const Meanwhile meanwhile(m_host, goOn);
 
-        while (goOn())
+        while (alive())
         {
             // On a slow computer a request takes longer than the picture: then it is worth to have more in it.
             session.draw(screen.milliseconds(), std::clamp(int(took / 2), DeskSession::kReading, 1500), link.most());
 
             const std::uint64_t began = screen.milliseconds();
             std::vector<std::string> in;
-            const auto turn = link.turn(kHold, &in);
+            const auto turn = link.turn(session.pause(began), &in);
             const std::uint64_t now = screen.milliseconds();
 
             took = now - began;
@@ -267,19 +288,16 @@ void Desk::serve(DeskSession& session, DeskLink& link, const Screen::Banner& ban
                 answered = now;
             }
 
-            if (turn != DeskLink::Turn::Failed)
-            {
-                continue;
-            }
+            const bool failed = turn == DeskLink::Turn::Failed;
 
-            if (now - answered > kLost)
+            if (failed && now - answered > kLost)
             {
                 session.end("disconnected");
             }
-            else
-            {
-                screen.idle(250);
-            }
+
+            // Once in each turn: the other programs, and the pointer the viewer has moved, need it before the next
+            // look.
+            screen.idle(failed ? 250 : link.stays() ? std::min(session.pause(now), kNap) : 0);
         }
     }
 

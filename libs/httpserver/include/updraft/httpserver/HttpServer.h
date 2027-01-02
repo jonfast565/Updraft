@@ -1,9 +1,9 @@
 // +--------------------------------------------------------------------------------------------------+
 // | File:        HttpServer.h                                                                        |
-// | Description: One request per connection ("Connection: close"), which is all an installer, an     |
-// |              agent or an admin tool needs.                                                       |
+// | Description: One request per connection ("Connection: close"), which is all an installer or an   |
+// |              admin tool needs.                                                                   |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
@@ -26,7 +26,9 @@ namespace updraft::http
 class Transport;
 using ResponderPtr = std::shared_ptr<Responder>;
 
-// One request per connection ("Connection: close"), which is all an installer, an agent or an admin tool needs.
+// One request per connection ("Connection: close"), which is all an installer or an admin tool needs. A client that
+// says
+// "Connection: keep-alive" gets the connection left open for its next request, and the next.
 // Requests larger than maxRequest bytes are answered 413 and never reach the handler.
 //
 // By default it runs on Boost.Asio with two threads of its own: one for the connections, one for the handlers, which
@@ -49,6 +51,7 @@ public:
         std::size_t maxUnasked =
             128; // connections of one network that have not sent their request yet; not for a trusted proxy
         std::chrono::seconds stalled{ 60 }; // so long may a client take nothing of an answer
+        std::chrono::seconds unused{ 60 };  // so long is a connection kept for the next request; 0 = not at all
         std::function<std::unique_ptr<Transport>(const Options&,
                                                  const std::function<void(const ResponderPtr&, const Request&)>&)>
             transport; // empty = Asio (+ OpenSSL)

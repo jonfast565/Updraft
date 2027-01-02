@@ -1,14 +1,7 @@
-#include "updraft/machine_facts/BootMark.h"
+#include "updraft/model/BootMark.h"
 
-#include "system/FactSource.h"
-
-namespace updraft::agent
+namespace updraft
 {
-
-BootMark BootMark::now()
-{
-    return FactSource::here().boot();
-}
 
 bool BootMark::another(const BootMark& then, const BootMark& now)
 {
@@ -20,4 +13,4 @@ bool BootMark::another(const BootMark& then, const BootMark& now)
     return now.uptimeMs < then.uptimeMs;
 }
 
-} // namespace updraft::agent
+} // namespace updraft

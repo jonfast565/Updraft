@@ -1,5 +1,6 @@
 #include "OpenWindow.h"
 
+#include "Launch.h"
 #include "NtFeatures.h"
 #include "NtSystem.h"
 
@@ -10,6 +11,9 @@ OpenWindow::OpenWindow(std::string folder)
     : m_folder(std::move(folder))
 {
     constexpr DWORD kPatience = 15000;
+
+    closeKeeper();
+
     const HWND window = FindWindowA(UPDRAFT_WINDOW_CLASS, nullptr);
 
     if (!window)
@@ -38,6 +42,30 @@ OpenWindow::OpenWindow(std::string folder)
     CloseHandle(program);
 }
 
+void OpenWindow::closeKeeper()
+{
+    constexpr DWORD kPatience = 5000;
+    const HWND keeper = FindWindowA(UPDRAFT_KEEPER_CLASS, nullptr);
+    DWORD id = 0;
+
+    if (!keeper)
+    {
+        return;
+    }
+
+    GetWindowThreadProcessId(keeper, &id);
+
+    const HANDLE program = OpenProcess(SYNCHRONIZE, FALSE, id);
+
+    PostMessageA(keeper, WM_CLOSE, 0, 0);
+
+    if (program)
+    {
+        NtSystem::ended(program, kPatience);
+        CloseHandle(program);
+    }
+}
+
 OpenWindow::~OpenWindow()
 {
     if (!m_was)
@@ -45,20 +73,7 @@ OpenWindow::~OpenWindow()
         return;
     }
 
-    const std::string program = m_folder + "\\" + NtSystem::window();
-    std::string line = "\"" + program + "\"" + (m_shown ? "" : " /tray");
-    STARTUPINFOA how = {};
-    how.cb = sizeof how;
-    PROCESS_INFORMATION made = {};
-
-    if (!CreateProcessA(program.c_str(), line.data(), nullptr, nullptr, FALSE, 0, nullptr, m_folder.c_str(), &how,
-                        &made))
-    {
-        return;
-    }
-
-    CloseHandle(made.hThread);
-    CloseHandle(made.hProcess);
+    Launch::open(m_folder, NtSystem::window(), m_shown ? "" : "/tray");
 }
 
 } // namespace updraft::win9x

@@ -267,6 +267,16 @@ Waiting Cli::hear()
     return m_engine ? m_engine->hear() : Waiting();
 }
 
+bool Cli::isDue() const
+{
+    return m_engine && m_engine->isDue();
+}
+
+bool Cli::plans() const
+{
+    return m_engine && m_engine->plans();
+}
+
 void Cli::refresh()
 {
     if (!m_engine || !m_engine->isCurrent())

@@ -1,19 +1,18 @@
 // +--------------------------------------------------------------------------------------------------+
 // | File:        RestartConfig.h                                                                     |
-// | Description: Restarting this machine for a signed restart command (machine-wide agents only).    |
+// | Description: Restarting this machine for a signed restart command.                               |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-01                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
-#include "updraft/agent_config/Export.h"
 #include "updraft/model/MaintenanceWindow.h"
 
-namespace updraft::agent
+namespace updraft
 {
 
-// Restarting this machine for a signed restart command (machine-wide agents only). When, and how long the person at
+// Restarting this machine for a signed restart command. When, and how long the person at
 // it may put it off, is the owner's alone; the command carries neither.
-struct UPDRAFT_AGENT_CONFIG_EXPORT RestartConfig
+struct RestartConfig
 {
     static constexpr int kMaxDeferHours = 7 * 24;
     bool enabled = false;
@@ -22,4 +21,4 @@ struct UPDRAFT_AGENT_CONFIG_EXPORT RestartConfig
     MaintenanceWindow window; // default: maintenance_window; without either, any time
 };
 
-} // namespace updraft::agent
+} // namespace updraft

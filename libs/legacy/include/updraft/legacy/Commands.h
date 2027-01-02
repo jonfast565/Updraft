@@ -53,6 +53,7 @@ public:
         std::function<Outcome(const fleet::Command&, const fleet::ApprovedBy&, std::string* said)> files;
         std::function<Outcome(const fleet::Command&, const fleet::ApprovedBy&)> fileJob;
         std::function<std::optional<Outcome>(const fleet::JobControl&)> control; // nothing: not its work
+        std::function<Outcome(const fleet::Command&, const fleet::ApprovedBy&)> restart;
     };
 
     Commands(Host& host, const Config& config, State& state, const Trust& trust, std::string machine,

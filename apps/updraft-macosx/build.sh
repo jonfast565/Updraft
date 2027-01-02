@@ -17,12 +17,12 @@ build() {   # name, CMake options...
 
 rm -rf "$TO"; mkdir -p "$TO/x86_64"
 build x86_64 -DCMAKE_OSX_ARCHITECTURES=x86_64 -DCMAKE_OSX_DEPLOYMENT_TARGET=10.9 ${SDK:+-DCMAKE_OSX_SYSROOT="$SDK"}
-cp -R "$OUT/x86_64/updraft-client" "$OUT/x86_64/roots.pem" "$OUT/x86_64/Updraft.app" "$TO/x86_64/"
+cp -R "$OUT/x86_64/updraft-client" "$OUT/x86_64/roots.pem" "$OUT/x86_64/Updraft.app" "$OUT/x86_64/Updraft Screen.app" "$TO/x86_64/"
 
 if [ -n "${MACOSX_OLD_TOOLS:-}" ] && [ -n "${MACOSX_OLD_SDK:-}" ]; then
   for t in powerpc i686; do build "$t" -DCMAKE_TOOLCHAIN_FILE="$ROOT/cmake/toolchains/macosx-old.cmake" -DMACOSX_OLD_TARGET=$t-apple-darwin8; done
-  mkdir -p "$TO/ppc-i386"; cp -R "$OUT/powerpc/roots.pem" "$OUT/powerpc/Updraft.app" "$TO/ppc-i386/"
-  for f in updraft-client Updraft.app/Contents/MacOS/Updraft; do lipo -create "$OUT/powerpc/$f" "$OUT/i686/$f" -output "$TO/ppc-i386/$f"; done
+  mkdir -p "$TO/ppc-i386"; cp -R "$OUT/powerpc/roots.pem" "$OUT/powerpc/Updraft.app" "$OUT/powerpc/Updraft Screen.app" "$TO/ppc-i386/"
+  for f in updraft-client Updraft.app/Contents/MacOS/Updraft "Updraft Screen.app/Contents/MacOS/Updraft Screen"; do lipo -create "$OUT/powerpc/$f" "$OUT/i686/$f" -output "$TO/ppc-i386/$f"; done
 else
   echo "Without PowerPC and 32-bit Intel (10.4 to 10.8): MACOSX_OLD_TOOLS and MACOSX_OLD_SDK are not set"
 fi

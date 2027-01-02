@@ -207,6 +207,27 @@ Json OwnFile::inForce(const Config& c, const std::string& path)
             }
         },
         {
+            "restart.enabled",
+            [](const Config& x)
+            {
+                return Json(x.restart.enabled);
+            }
+        },
+        {
+            "restart.defer_hours",
+            [](const Config& x)
+            {
+                return Json(x.restart.deferHours);
+            }
+        },
+        {
+            "restart.warn_minutes",
+            [](const Config& x)
+            {
+                return Json(x.restart.warnMinutes);
+            }
+        },
+        {
             "messages.enabled",
             [](const Config& x)
             {
