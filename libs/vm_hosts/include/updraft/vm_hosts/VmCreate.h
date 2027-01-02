@@ -3,7 +3,7 @@
 // | Description: What a host needs to make a new virtual machine: template or copy source, disks and |
 // |              network.                                                                            |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-30                                                                          |
+// | Modified:    2027-01-02                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/fleet/VmEntry.h"
@@ -28,6 +28,10 @@ struct UPDRAFT_VM_HOSTS_EXPORT VmCreate
     std::string
         disk = {}; // a ready disk in the host's diskFormat(), for the host to take as the VM's own; "" = an empty one
     std::string image = {}; // or the image itself, for a host that turns it into a disk by its own means
+    // A copy that shares the template's disk and keeps only what differs: for a VM that is soon gone. Proxmox only.
+    bool linked = false;
+    int cpus = 0; // of a linked copy, and its memory; 0 = the template's
+    int memoryMib = 0;
 };
 
 } // namespace updraft::vm_hosts

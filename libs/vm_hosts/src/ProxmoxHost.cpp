@@ -19,8 +19,6 @@ using base::Text;
 namespace
 {
 
-constexpr int kPollMs = 1000;
-constexpr int kLostPolls = 30;
 constexpr int kMinutes = 5;
 constexpr int kCopyMinutes = 120;
 
@@ -102,107 +100,12 @@ VmPower ProxmoxHost::powerFrom(const Json& current)
     return current["lock"].asString() == "suspended" ? VmPower::Suspended : VmPower::Stopped;
 }
 
-// Where the VM is now (a cluster may have moved it), and proof that it is the one this agent made.
-ProxmoxHost::Place ProxmoxHost::find(const std::string& text) const
-{
-    const auto id = idFrom(text);
-
-    if (!id)
-    {
-        return { {}, {}, "the agent's record of this VM cannot be read", {} };
-    }
-
-    const auto all = m_api.get("/cluster/resources", { { "type", "vm" } });
-
-    if (!all.ok())
-    {
-        return { {}, {}, all.error, {} };
-    }
-
-    for (const Json& vm : all.data.array())
-    {
-        const std::string node = vm["node"].asString();
-
-        if (ProxmoxConfig::textOf(vm["vmid"]) != std::to_string(id->vmid) || vm["type"].asString() != "qemu" ||
-            !ProxmoxApi::validId(node))
-        {
-            continue;
-        }
-
-        const std::string path = "/nodes/" + node + "/qemu/" + std::to_string(id->vmid);
-        const auto config = m_api.get(path + "/config");
-
-        if (!config.ok())
-        {
-            return { {}, {}, config.error, {} };
-        }
-
-        if (ProxmoxConfig::uuidFrom(config.data["smbios1"].asString()) != id->uuid)
-        {
-            return { {}, {}, "this number now belongs to another VM, so it was not touched", {} };
-        }
-
-        return { path, node, {}, config.data };
-    }
-
-    return { {}, {}, "Proxmox shows this token no such VM", {} };
-}
-
-// A task's id names the node it runs on: UPID:<node>:... A lost answer is asked for again; the task runs on regardless.
-std::string ProxmoxHost::finished(const ProxmoxApi::Reply& started, const std::string& what, int minutes) const
-{
-    if (!started.ok())
-    {
-        return started.error;
-    }
-
-    const std::string upid = started.data.asString();
-    const auto parts = Text::split(upid, ':');
-
-    if (parts.size() < 3 || parts[0] != "UPID" || !ProxmoxApi::validId(parts[1]))
-    {
-        return what + ": Proxmox named no task";
-    }
-
-    const std::string path = "/nodes/" + parts[1] + "/tasks/" + base::Url::percentEncode(upid) + "/status";
-    int lost = 0;
-    for (int i = 0; i < minutes * 60 * 1000 / kPollMs; ++i)
-    {
-        const auto now = m_api.get(path);
-
-        lost = now.ok() ? 0 : lost + 1;
-
-        if (lost > kLostPolls)
-        {
-            return what + ": not known how it ended: " + now.error;
-        }
-
-        if (now.ok() && now.data["status"].asString() == "stopped")
-        {
-            const std::string how = now.data["exitstatus"].asString();
-
-            return how == "OK" || how.starts_with("WARNINGS")
-                       ? std::string()
-                       : what + ": " +
-                             (how.empty() ? "failed" : ProxmoxApi::withoutWord(Text::leftUtf16(how, 300), parts[1]));
-        }
-
-        if (m_leave && m_leave())
-        {
-            return what + ": the agent is quitting; Proxmox goes on with it";
-        }
-
-        m_pause(kPollMs);
-    }
-
-    return what + ": not done after " + std::to_string(minutes) + " minutes; Proxmox goes on with it";
-}
-
 std::string ProxmoxHost::act(const std::string& id, const std::string& verb, const ProxmoxApi::Form& form)
 {
-    const Place vm = find(id);
+    const ProxmoxServer::Place vm = m_on.find(id);
 
-    return vm.error.empty() ? finished(m_api.post(vm.path + "/status/" + verb, form), verb, kMinutes) : vm.error;
+    return vm.error.empty() ? m_on.finished(m_on.api().post(vm.path + "/status/" + verb, form), verb, kMinutes)
+                            : vm.error;
 }
 
 std::string ProxmoxHost::suspend(const std::string& id)
@@ -212,21 +115,21 @@ std::string ProxmoxHost::suspend(const std::string& id)
 
 VmPower ProxmoxHost::power(const std::string& id)
 {
-    const Place vm = find(id);
+    const ProxmoxServer::Place vm = m_on.find(id);
 
     if (!vm.error.empty())
     {
         return VmPower::Unknown;
     }
 
-    const auto current = m_api.get(vm.path + "/status/current");
+    const auto current = m_on.api().get(vm.path + "/status/current");
 
     return current.ok() ? powerFrom(current.data) : VmPower::Unknown;
 }
 
 std::optional<std::vector<Json>> ProxmoxHost::snapshotsAt(const std::string& path, std::string* why) const
 {
-    const auto all = m_api.get(path + "/snapshot");
+    const auto all = m_on.api().get(path + "/snapshot");
 
     if (!all.ok() || !all.data.isArray())
     {
@@ -253,7 +156,7 @@ std::optional<std::vector<Json>> ProxmoxHost::snapshotsAt(const std::string& pat
 
 std::optional<std::vector<std::string>> ProxmoxHost::snapshots(const std::string& id, std::string* why)
 {
-    const Place vm = find(id);
+    const ProxmoxServer::Place vm = m_on.find(id);
 
     if (!vm.error.empty())
     {
@@ -285,14 +188,14 @@ std::optional<std::vector<std::string>> ProxmoxHost::snapshots(const std::string
 // The memory of a running VM goes with it, so that going back to it goes on from there.
 std::string ProxmoxHost::takeSnapshot(const std::string& id, const std::string& name)
 {
-    const Place vm = find(id);
+    const ProxmoxServer::Place vm = m_on.find(id);
 
     if (!vm.error.empty())
     {
         return vm.error;
     }
 
-    const auto can = m_api.get(vm.path + "/feature", { { "feature", "snapshot" } });
+    const auto can = m_on.api().get(vm.path + "/feature", { { "feature", "snapshot" } });
 
     if (!can.ok())
     {
@@ -304,7 +207,7 @@ std::string ProxmoxHost::takeSnapshot(const std::string& id, const std::string& 
         return "the storage of one of its disks makes no snapshots (LVM-thin, ZFS, Ceph and qcow2 files do)";
     }
 
-    const auto current = m_api.get(vm.path + "/status/current");
+    const auto current = m_on.api().get(vm.path + "/status/current");
 
     if (!current.ok())
     {
@@ -313,33 +216,35 @@ std::string ProxmoxHost::takeSnapshot(const std::string& id, const std::string& 
 
     const bool runs = powerFrom(current.data) == VmPower::Running;
 
-    return finished(m_api.post(vm.path + "/snapshot", { { "snapname", name }, { "vmstate", runs ? "1" : "0" } }),
-                    "snapshot", kCopyMinutes);
+    return m_on.finished(
+        m_on.api().post(vm.path + "/snapshot", { { "snapname", name }, { "vmstate", runs ? "1" : "0" } }), "snapshot",
+        kCopyMinutes);
 }
 
 std::string ProxmoxHost::revertTo(const std::string& id, const std::string& name)
 {
-    const Place vm = find(id);
+    const ProxmoxServer::Place vm = m_on.find(id);
 
     return vm.error.empty()
-               ? finished(m_api.post(vm.path + "/snapshot/" + base::Url::percentEncode(name) + "/rollback"), "rollback",
-                          kCopyMinutes)
+               ? m_on.finished(m_on.api().post(vm.path + "/snapshot/" + base::Url::percentEncode(name) + "/rollback"),
+                               "rollback", kCopyMinutes)
                : vm.error;
 }
 
 std::string ProxmoxHost::deleteSnapshot(const std::string& id, const std::string& name)
 {
-    const Place vm = find(id);
+    const ProxmoxServer::Place vm = m_on.find(id);
 
-    return vm.error.empty() ? finished(m_api.remove(vm.path + "/snapshot/" + base::Url::percentEncode(name), {}),
-                                       "delete snapshot", kCopyMinutes)
-                            : vm.error;
+    return vm.error.empty()
+               ? m_on.finished(m_on.api().remove(vm.path + "/snapshot/" + base::Url::percentEncode(name), {}),
+                               "delete snapshot", kCopyMinutes)
+               : vm.error;
 }
 
 // Proxmox says what is free on the storage, and not what a VM's disks really take there.
 std::optional<VmSpace> ProxmoxHost::space(const std::string& id)
 {
-    const Place vm = find(id);
+    const ProxmoxServer::Place vm = m_on.find(id);
     const std::string storage = vm.error.empty() ? ProxmoxConfig::storageOf(vm.config) : std::string();
 
     if (storage.empty())
@@ -347,7 +252,7 @@ std::optional<VmSpace> ProxmoxHost::space(const std::string& id)
         return std::nullopt;
     }
 
-    const auto room = m_api.get("/nodes/" + vm.node + "/storage/" + storage + "/status");
+    const auto room = m_on.api().get("/nodes/" + vm.node + "/storage/" + storage + "/status");
     const auto all = snapshotsAt(vm.path, nullptr);
     const auto free = room.data["avail"].integer();
 
@@ -382,7 +287,7 @@ std::optional<VmSpace> ProxmoxHost::space(const std::string& id)
 // Those on the configured node that the token may see.
 std::optional<std::vector<VmOther>> ProxmoxHost::others(std::string* why)
 {
-    const auto api = m_api.get(nodePath() + "/qemu");
+    const auto api = m_on.api().get(nodePath() + "/qemu");
 
     if (!api.ok() || !api.data.isArray())
     {
@@ -410,7 +315,7 @@ std::optional<std::vector<VmOther>> ProxmoxHost::others(std::string* why)
 std::string ProxmoxHost::adopt(const VmOther& vm, std::string* why)
 {
     const auto vmid = ProxmoxConfig::number(vm.templateRef, ProxmoxConfig::kLowestVmid, ProxmoxConfig::kHighestVmid);
-    const auto config = m_api.get(nodePath() + "/qemu/" + (vmid ? std::to_string(*vmid) : "0") + "/config");
+    const auto config = m_on.api().get(nodePath() + "/qemu/" + (vmid ? std::to_string(*vmid) : "0") + "/config");
 
     if (!vmid || !config.ok())
     {
@@ -440,21 +345,21 @@ std::string ProxmoxHost::adopt(const VmOther& vm, std::string* why)
 
 VmSource ProxmoxHost::source(const std::string& id)
 {
-    const Place vm = find(id);
+    const ProxmoxServer::Place vm = m_on.find(id);
 
     return vm.error.empty() ? VmSource{ ProxmoxConfig::diskBytes(vm.config), -1, -1 } : VmSource{};
 }
 
 std::string ProxmoxHost::remove(const std::string& id)
 {
-    const Place vm = find(id);
+    const ProxmoxServer::Place vm = m_on.find(id);
 
     if (!vm.error.empty())
     {
         return vm.error;
     }
 
-    const auto current = m_api.get(vm.path + "/status/current");
+    const auto current = m_on.api().get(vm.path + "/status/current");
 
     if (!current.ok())
     {
@@ -470,22 +375,24 @@ std::string ProxmoxHost::remove(const std::string& id)
 
     if (power == VmPower::Running)
     {
-        if (const std::string why = finished(m_api.post(vm.path + "/status/stop"), "stop", kMinutes); !why.empty())
+        if (const std::string why = m_on.finished(m_on.api().post(vm.path + "/status/stop"), "stop", kMinutes);
+            !why.empty())
         {
             return why;
         }
     }
 
     // only the disks its description names: others with its number may be somebody's
-    return finished(m_api.remove(vm.path, { { "purge", "1" }, { "destroy-unreferenced-disks", "0" } }), "delete",
-                    kMinutes);
+    return m_on.finished(m_on.api().remove(vm.path, { { "purge", "1" }, { "destroy-unreferenced-disks", "0" } }),
+                         "delete", kMinutes);
 }
 
 // Proxmox lets two VMs have one name. "" = free. The cluster's list has a new VM's name only after some seconds, the
 // node's own list at once.
 std::string ProxmoxHost::nameTaken(const std::string& name) const
 {
-    for (const auto& all : { m_api.get("/cluster/resources", { { "type", "vm" } }), m_api.get(nodePath() + "/qemu") })
+    for (const auto& all :
+         { m_on.api().get("/cluster/resources", { { "type", "vm" } }), m_on.api().get(nodePath() + "/qemu") })
     {
         if (!all.ok())
         {
@@ -511,7 +418,7 @@ std::string ProxmoxHost::nameTaken(const std::string& name) const
 // The machine types a node offers tell its architecture, which its status shows to administrators only.
 std::string ProxmoxHost::wrongArch(const std::string& arch) const
 {
-    const auto machines = m_api.get(nodePath() + "/capabilities/qemu/machines");
+    const auto machines = m_on.api().get(nodePath() + "/capabilities/qemu/machines");
 
     if (!machines.ok())
     {
@@ -542,7 +449,7 @@ std::string ProxmoxHost::wrongArch(const std::string& arch) const
 
 std::string ProxmoxHost::freeNumber(int* vmid) const
 {
-    const auto next = m_api.get("/cluster/nextid");
+    const auto next = m_on.api().get("/cluster/nextid");
 
     if (!next.ok())
     {
@@ -588,13 +495,13 @@ ProxmoxApi::Form ProxmoxHost::specForm(const VmCreate& c, const std::string& uui
         { "ostype", windows ? "win11" : "l26" },
         { "bios", "ovmf" },
         { "machine", spec.arch == "arm64" ? "virt" : "q35" },
-        { "efidisk0", m_server.storage + ":1,efitype=4m,pre-enrolled-keys=0" },
+        { "efidisk0", m_on.settings().storage + ":1,efitype=4m,pre-enrolled-keys=0" },
         { "cores", std::to_string(spec.cpus) },
         { "memory", std::to_string(spec.memoryMib) },
         { "agent", "1" },
         { "scsihw", "virtio-scsi-pci" },
         {
-            disk, m_server.storage + ":" +
+            disk, m_on.settings().storage + ":" +
                       (c.image.empty() ? std::to_string(spec.diskGib) : "0,import-from=" + c.image)
         },
         {
@@ -610,9 +517,9 @@ ProxmoxApi::Form ProxmoxHost::specForm(const VmCreate& c, const std::string& uui
         form.push_back({ "cpu", "x86-64-v2-AES" });
     }
 
-    if (!m_server.pool.empty())
+    if (!m_on.settings().pool.empty())
     {
-        form.push_back({ "pool", m_server.pool });
+        form.push_back({ "pool", m_on.settings().pool });
     }
 
     return form;
@@ -638,9 +545,9 @@ VmCreated ProxmoxHost::fromSpec(const VmCreate& c)
     form.push_back({ "vmid", std::to_string(vmid) });
 
     std::string why =
-        finished(m_api.post(nodePath() + "/qemu", form), "create", c.image.empty() ? kMinutes : kCopyMinutes);
+        m_on.finished(m_on.api().post(nodePath() + "/qemu", form), "create", c.image.empty() ? kMinutes : kCopyMinutes);
     const bool unfinished = goesOn(why);
-    const Place made = find(id); // by the UUID chosen here: also there when the answer got lost
+    const ProxmoxServer::Place made = m_on.find(id); // by the UUID chosen here: also there when the answer got lost
 
     if (!made.error.empty())
     {
@@ -649,8 +556,8 @@ VmCreated ProxmoxHost::fromSpec(const VmCreate& c)
 
     if (why.empty() && !c.image.empty()) // Proxmox takes the image's own size; it never makes a disk smaller
     {
-        why = finished(
-            m_api.put(made.path + "/resize",
+        why = m_on.finished(
+            m_on.api().put(made.path + "/resize",
             {
                 { "disk", c.entry.spec->guest == "windows" ? "sata0" : "scsi0" },
                 { "size", std::to_string(c.entry.spec->diskGib) + "G" }
@@ -666,9 +573,19 @@ VmCreated ProxmoxHost::fromSpec(const VmCreate& c)
     return { id, ProxmoxConfig::macFrom(made.config["net0"].asString()), {}, {} };
 }
 
-std::string ProxmoxHost::notATemplate(const std::string& path) const
+std::string ProxmoxHost::notATemplate(const std::string& path, bool linked) const
 {
-    const auto state = m_api.get(path + "/status/current");
+    if (linked)
+    {
+        const auto config = m_on.api().get(path + "/config");
+
+        return !config.ok() ? config.error
+               : ProxmoxConfig::textOf(config.data["template"]) == "1"
+                   ? ""
+                   : "the original must be made a template in Proxmox first";
+    }
+
+    const auto state = m_on.api().get(path + "/status/current");
 
     if (!state.ok())
     {
@@ -699,19 +616,37 @@ std::string ProxmoxHost::setCard(const std::string& path, const Json& config, co
         }
     }
 
+    if (c.linked)
+    {
+        set.push_back({ "onboot", "0" });     // one that is left over must not come back by itself
+        set.push_back({ "protection", "0" }); // the template's own may forbid to delete it
+    }
+
+    if (c.cpus > 0)
+    {
+        set.push_back({ "sockets", "1" });
+        set.push_back({ "cores", std::to_string(c.cpus) });
+    }
+
+    if (c.memoryMib > 0)
+    {
+        set.push_back({ "memory", std::to_string(c.memoryMib) });
+        set.push_back({ "balloon", "0" });
+    }
+
     if (!others.empty())
     {
         set.push_back({ "delete", others });
     }
 
-    return finished(m_api.post(path + "/config", set), "configure", kMinutes);
+    return m_on.finished(m_on.api().post(path + "/config", set), "configure", kMinutes);
 }
 
 std::string ProxmoxHost::original(const VmCreate& c, std::string* path) const
 {
     if (!c.sourceId.empty())
     {
-        const Place vm = find(c.sourceId);
+        const ProxmoxServer::Place vm = m_on.find(c.sourceId);
         *path = vm.path;
 
         return vm.error;
@@ -734,19 +669,23 @@ bool ProxmoxHost::goesOn(const std::string& why)
     return Text::contains(why, "Proxmox goes on with it") || Text::contains(why, "not known how it ended");
 }
 
-ProxmoxApi::Form ProxmoxHost::cloneForm(int vmid, const std::string& name) const
+ProxmoxApi::Form ProxmoxHost::cloneForm(int vmid, const VmCreate& c) const
 {
     ProxmoxApi::Form form
     {
         { "newid", std::to_string(vmid) },
-        { "name", name },
-        { "full", "1" },
-        { "storage", m_server.storage }
+        { "name", c.entry.name },
+        { "full", c.linked ? "0" : "1" }
     };
 
-    if (!m_server.pool.empty())
+    if (!c.linked) // that one is where its template is
     {
-        form.push_back({ "pool", m_server.pool });
+        form.push_back({ "storage", m_on.settings().storage });
+    }
+
+    if (!m_on.settings().pool.empty())
+    {
+        form.push_back({ "pool", m_on.settings().pool });
     }
 
     return form;
@@ -766,7 +705,7 @@ VmCreated ProxmoxHost::fromTemplate(const VmCreate& c)
     const std::string node = from.substr(0, from.rfind('/')); // /nodes/<node>/qemu
     int vmid = 0;
 
-    why = notATemplate(from);
+    why = notATemplate(from, c.linked);
 
     if (why.empty())
     {
@@ -778,18 +717,18 @@ VmCreated ProxmoxHost::fromTemplate(const VmCreate& c)
         return { {}, {}, "tool", why };
     }
 
-    const auto started = m_api.post(from + "/clone", cloneForm(vmid, c.entry.name));
+    const auto started = m_on.api().post(from + "/clone", cloneForm(vmid, c));
 
     if (!started.ok())
     {
         return { {}, {}, "tool", started.error };
     }
 
-    why = finished(started, "clone", kCopyMinutes);
+    why = m_on.finished(started, "clone", kCopyMinutes);
 
     const std::string path = node + "/" + std::to_string(vmid);
     const bool unfinished = goesOn(why);
-    const auto made = m_api.get(path + "/config");
+    const auto made = m_on.api().get(path + "/config");
     const std::string uuid = made.data["name"].asString() == c.entry.name
                                  ? ProxmoxConfig::uuidFrom(made.data["smbios1"].asString())
                                  : std::string();
@@ -818,7 +757,7 @@ VmCreated ProxmoxHost::fromTemplate(const VmCreate& c)
         return { idText(vmid, uuid), {}, "tool", why, unfinished };
     }
 
-    const auto now = m_api.get(path + "/config");
+    const auto now = m_on.api().get(path + "/config");
     return
     {
         idText(vmid, uuid), ProxmoxConfig::macFrom(now.data["net0"].asString()), now.ok() ? "" : "tool", now.error,

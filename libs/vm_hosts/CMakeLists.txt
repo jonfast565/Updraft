@@ -29,8 +29,6 @@ updraft_add_library(vm_hosts
           src/DiskImage.cpp
           src/DomainWriter.cpp
           src/DomainWriter.h
-          src/Exchange.cpp
-          src/Exchange.h
           src/FusionHost.cpp
           src/GuestType.h
           src/HyperVHost.cpp
@@ -40,7 +38,7 @@ updraft_add_library(vm_hosts
           src/NetworkKind.h
           src/OsType.h
           src/ProxmoxApi.cpp
-          src/ProxmoxConfig.cpp src/ProxmoxHost.cpp
+          src/ProxmoxConfig.cpp src/ProxmoxHost.cpp include/updraft/vm_hosts/ProxmoxServer.h src/ProxmoxServer.cpp
           src/QemuHost.cpp
           src/QmpClient.cpp
           src/TartHost.cpp

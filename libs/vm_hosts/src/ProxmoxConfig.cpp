@@ -100,7 +100,7 @@ std::string ProxmoxConfig::netValue(const std::string& model, const std::string&
 {
     const std::size_t colon = network.find(':');
 
-    return model + "=" + mac + ",bridge=" + network.substr(0, colon) +
+    return model + (mac.empty() ? "" : "=" + mac) + ",bridge=" + network.substr(0, colon) +
            (colon == std::string::npos ? "" : ",tag=" + network.substr(colon + 1));
 }
 

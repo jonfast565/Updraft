@@ -32,6 +32,8 @@ struct Proxmox
     std::map<int, Fields> vms;
     std::map<int, Fields> states;
     std::map<int, std::vector<std::pair<std::string, bool>>> shots; // name, and whether the memory is in it
+    std::map<int, std::pair<std::string, std::string>> written;     // file and content, by way of the guest agent
+    bool guestAnswers = true;
     bool canSnapshot = true;
     std::string avail = "500000000000";
     std::string machine = "q35";

@@ -1,10 +1,8 @@
 #include "updraft/vm_hosts/ProxmoxApi.h"
 
-#include "Exchange.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/Url.h"
-#include "updraft/io/EventLoop.h"
-#include "updraft/io_curl/CurlHttpClient.h"
+#include "updraft/io_curl/OneRequest.h"
 
 #include <algorithm>
 
@@ -184,7 +182,16 @@ ProxmoxApi::Send ProxmoxApi::overHttps(const VmSettings::Proxmox& server)
             request.url += "?" + encode(form);
         }
 
-        return Exchange(server.caFile).run(std::move(request));
+        io::OneRequest::Answer a = io::OneRequest(server.caFile).run(std::move(request), kMaxAnswer);
+        return Answer
+        {
+            a.status,
+            std::move(a.body),
+            a.status     ? ""
+            : a.insecure ? "the server's certificate is not trusted (vms.proxmox.ca_file)"
+            : a.timedOut ? "the server did not answer in time"
+                         : "no connection to the server, or it broke off"
+        };
     };
 }
 

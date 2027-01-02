@@ -138,6 +138,21 @@ ProxmoxApi::Answer Proxmox::change(const std::string& method, const std::string&
 
     const std::string verb = parts.back();
 
+    if (parts.size() > 5 && parts[5] == "agent")
+    {
+        if (states[vmid]["status"] != "running" || !guestAnswers)
+        {
+            return { 500, R"({"data":null,"message":"QEMU guest agent is not running"})", {} };
+        }
+
+        if (verb == "file-write")
+        {
+            written[vmid] = { f["file"], f["content"] };
+        }
+
+        return ok({});
+    }
+
     if (method == "GET")
     {
         return ok(object(verb == "config" ? vms[vmid] : states[vmid]));
@@ -148,6 +163,13 @@ ProxmoxApi::Answer Proxmox::change(const std::string& method, const std::string&
         Fields copy = vms[vmid];
         copy["name"] = f["name"];
         copy["smbios1"] = "uuid=0c0c0c0c-1111-2222-3333-444444444444";
+
+        if (f["full"] == "0") // real ones differ each
+        {
+            copy["smbios1"] = "uuid=0c0c0c0c-1111-2222-3333-" + std::to_string(444444444000 + std::stoi(f["newid"]));
+            copy.erase("template");
+            ++next;
+        }
 
         if (exit == "OK")
         {
