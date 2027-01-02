@@ -9,6 +9,7 @@
 #include "updraft/fleet_ui/Export.h"
 #include "updraft/fleet/VmEntry.h"
 #include "updraft/fleet_forms/RowsModel.h"
+#include "updraft/fleet_ui/MachinePools.h"
 #include "updraft/fleet_ui/VmCopy.h"
 #include "updraft/fleet_forms/VmFacts.h"
 
@@ -37,6 +38,8 @@ class UPDRAFT_FLEET_UI_EXPORT MachineVms : public QObject
     Q_PROPERTY(updraft::quick_style::RowsModel* snapshots READ snapshots CONSTANT FINAL) // name, line, ticked
     Q_PROPERTY(QVariantList acts READ acts NOTIFY changed FINAL) // [{op, text, reach, glyph, on, why}]
     Q_PROPERTY(int total READ total NOTIFY changed FINAL)
+    Q_PROPERTY(bool any READ any NOTIFY changed FINAL) // VMs, some to take over, or a build pool
+    Q_PROPERTY(updraft::fleet_ui::MachinePools* pools READ pools CONSTANT FINAL)
     Q_PROPERTY(QStringList offers READ offers NOTIFY changed FINAL) // VMs of the host to take over
     Q_PROPERTY(QString pageHost READ pageHost NOTIFY changed FINAL) // where the chosen one has a page, or ""
     Q_PROPERTY(QString one READ one NOTIFY changed FINAL)           // the only one ticked, or ""
@@ -62,6 +65,10 @@ public:
     QVariantList acts() const;
 
     int total() const { return m_facts.value(u"vms.count").toInt(m_rows.count()); }
+
+    bool any() const { return total() > 0 || !offers().isEmpty() || m_pools.count() > 0; }
+
+    MachinePools* pools() { return &m_pools; }
 
     QString one() const { return m_ticked.size() == 1 ? *m_ticked.begin() : QString(); }
 
@@ -120,6 +127,7 @@ private:
     RowsModel m_rows;
     RowsModel m_snapshots;
     VmCopy m_copy;
+    MachinePools m_pools;
 };
 
 } // namespace updraft::fleet_ui

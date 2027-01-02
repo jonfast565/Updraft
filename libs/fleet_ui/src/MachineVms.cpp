@@ -16,7 +16,8 @@ MachineVms::MachineVms(ConsoleCore* core, QObject* parent)
     : QObject(parent),
       m_core(core),
       m_rows({ "name", "line", "ticked" }),
-      m_snapshots({ "name", "line", "ticked" })
+      m_snapshots({ "name", "line", "ticked" }),
+      m_pools(core)
 {}
 
 const QList<MachineVms::Act>& MachineVms::all()
@@ -96,6 +97,7 @@ void MachineVms::show(const QString& machine, const QJsonObject& facts)
 
     m_machine = machine;
     m_facts = facts;
+    m_pools.show(machine, facts);
     rebuild();
 }
 

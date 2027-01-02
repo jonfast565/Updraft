@@ -205,7 +205,7 @@ void MachineDetail::put()
     m_vms.show(machine(), facts());
     m_accounts.show(machine(), m_detail.value(u"accounts").toObject(), m_detail.value(u"admin_terms").toArray());
 
-    if (m_tab == Vms && m_vms.total() == 0)
+    if (m_tab == Vms && !m_vms.any())
     {
         m_tab = Summary;
     }

@@ -103,7 +103,7 @@ bool VmPush::readOp()
     if (!op || *op == VmEntry::Op::Create || m_p.values("vm").empty())
     {
         return wrong(
-            "vm needs --vms FILE, or --op adopt|copy|start|shutdown|stop|reset|suspend|resume|keep|release|delete|snapshot|revert|delete-snapshot and --vm NAME");
+            "vm needs --vms FILE, or --op adopt|copy|start|shutdown|stop|reset|suspend|resume|keep|release|delete|snapshot|revert|delete-snapshot and --vm NAME, or --op pause-pool|resume-pool and --vm POOL");
     }
 
     if (Vms::usesSnapshot(*op) != m_p.isSet("snapshot"))

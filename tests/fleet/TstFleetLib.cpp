@@ -1996,7 +1996,9 @@ public:
         UPDRAFT_COMPARE(fields(Vms::check(entry)), std::string("snapshot"));
         entry.snapshot = "s1";
         UPDRAFT_COMPARE(fields(Vms::check(Vms{ { entry, entry } }, 0)), std::string("name"));
-        UPDRAFT_COMPARE(Vms::ops().size(), std::size_t(14));
+        UPDRAFT_COMPARE(Vms::ops().size(), std::size_t(16));
+        REQUIRE((Vms::isBuildName("build-linux-0123456789ab") && !Vms::isBuildName("build-linux-0123456789aX") &&
+                 !Vms::isBuildName("build-0123456789ab") && !Vms::isBuildName("build-server")));
 
         Vms back;
         std::string why;

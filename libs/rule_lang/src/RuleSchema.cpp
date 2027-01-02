@@ -221,6 +221,28 @@ const std::vector<ObjectDef>& RuleSchema::objects()
             }
         },
         {
+            "vms",
+            "Virtual machines the agent runs, with vms.enabled on",
+            false,
+            {
+                { "count", FieldType::Number, "vms.count", {}, "How many VMs its commands made or took over" },
+                {
+                    "pools_stopped",
+                    FieldType::Number,
+                    "vms.pools_stopped",
+                    {},
+                    "Build pools that stopped after failures; unknown without a pool"
+                },
+                {
+                    "pool_runner_days",
+                    FieldType::Number,
+                    "vms.pool_runner_days",
+                    {},
+                    "Days until GitHub gives the runner in the build VMs no more jobs; below 0 it has ended"
+                }
+            }
+        },
+        {
             "accounts",
             "The local accounts people can sign in with, without root, with report.accounts on",
             false,

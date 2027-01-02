@@ -108,6 +108,9 @@ Every field has one type, and the type decides the operators and the form of the
 | `disk.total` | Size of that volume | size (reported in GB) | `disk.total_gb` | `==`, `!=`, `<`, `<=`, `>`, `>=`, `exists`, `missing` |
 | `disks.fullest_percent` | Used share of the fullest volume, 0 to 100 | number | `disks.fullest_percent` | `==`, `!=`, `<`, `<=`, `>`, `>=`, `exists`, `missing` |
 | `disks.failing` | Whether a disk says that it is failing; unknown unless every disk could be asked | choice (`"yes"`, `"no"`) | `disks.failing` | `==`, `!=`, `exists`, `missing` |
+| `vms.count` | How many VMs its commands made or took over | number | `vms.count` | `==`, `!=`, `<`, `<=`, `>`, `>=`, `exists`, `missing` |
+| `vms.pools_stopped` | Build pools that stopped after failures; unknown without a pool | number | `vms.pools_stopped` | `==`, `!=`, `<`, `<=`, `>`, `>=`, `exists`, `missing` |
+| `vms.pool_runner_days` | Days until GitHub gives the runner in the build VMs no more jobs; below 0 it has ended | number | `vms.pool_runner_days` | `==`, `!=`, `<`, `<=`, `>`, `>=`, `exists`, `missing` |
 | `accounts.admins` | How many of them are administrators; unknown unless that is certain of each | number | `accounts.admins` | `==`, `!=`, `<`, `<=`, `>`, `>=`, `exists`, `missing` |
 | `accounts.enabled` | How many of them are not locked; unknown unless that is certain of each | number | `accounts.enabled` | `==`, `!=`, `<`, `<=`, `>`, `>=`, `exists`, `missing` |
 | `kept.differing` | How many of them are not as they should be; unknown unless that is certain of each. Those that are managed elsewhere or not possible there don't count | number | `kept.differing` | `==`, `!=`, `<`, `<=`, `>`, `>=`, `exists`, `missing` |
@@ -126,15 +129,6 @@ Every field has one type, and the type decides the operators and the form of the
 | `tag.<name>.set` | Whether the machine has the tag; a machine without it is a definite no | bool | `tag.<name>.set` | `==`, `!=`, `exists`, `missing` |
 
 Size units: B, KB, MB, GB, TB. Duration units: s, m, h, d.
-
-An unknown object or field, an operator the type does not allow, a value of the wrong type and a missing unit are all errors
-that say what was expected, with the nearest valid name when it looks like a typo.
-
-## One condition as a search
-A condition on its own, without `rule` and `:`, finds machines: the field on the console's Machines page, `updraftctl fleet machines --where`
-and `fleet push --where` ([fleet-console.md](fleet-console.md#finding-machines-by-a-condition)). It may have 2000 characters.
-
-## Editing in the console
 
 The rule editor's **Text** tab colours keywords, objects, fields, operators, values and units, underlines the part the parser
 rejects (hover for the message), and completes names from this schema (Ctrl+Space, or as you type). The **Form** tab and the text

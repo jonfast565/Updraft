@@ -91,6 +91,7 @@ const char* const kUsageText =
     "                                 | --release-update KB ... | --release-updates | --refresh)\n"
     "       updraftctl fleet push ... --action vm --vms FILE                 (create, start, stop, suspend, resume or delete VMs on a VM host)\n"
     "       updraftctl fleet push ... --action vm --op start|shutdown|stop|reset|suspend|resume|keep|release|delete --vm NAME ...\n"
+    "       updraftctl fleet push ... --action vm --op pause-pool|resume-pool --vm POOL ...   (a build pool of a VM host)\n"
     "       updraftctl fleet push ... --action vm --op copy --vm NAME --as NEW ... --hypervisor NAME --network NAME [--no-start]\n"
     "       updraftctl fleet push ... --action vm --op adopt --vm NAME --as NEW --hypervisor proxmox\n"
     "       updraftctl fleet push ... --action vm --op snapshot|revert|delete-snapshot --vm NAME ... --snapshot NAME [--confirm NAME]\n"

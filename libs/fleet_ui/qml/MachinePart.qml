@@ -54,13 +54,13 @@ Loader {
         id: virtuals
         Column {
             MachineVmsView {
-                visible: part.one.vms.total > 0 || part.one.vms.offers.length > 0
+                visible: part.one.vms.any
                 width: parent.width
                 vms: part.one.vms
                 why: part.one.whyNotVms
             }
             UText {
-                visible: part.one.vms.total === 0 && part.one.vms.offers.length === 0
+                visible: !part.one.vms.any
                 x: Theme.pad
                 topPadding: 10
                 text: part.one.known ? qsTr("None.") : qsTr("Loading")

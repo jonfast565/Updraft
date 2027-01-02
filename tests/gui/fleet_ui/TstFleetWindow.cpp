@@ -1127,7 +1127,7 @@ public:
 
         world.report(
             FleetWindowWorld::kLow, "Build Mac",
-            R"({"vms.count":2,"vm.lab01":"started","vm.lab02":"suspended","vms.networks":"lab office","vms.templates":"base","vms.on.fusion":"lab01 lab02","vms.permanent":"lab02","vms.page.proxmox":"https://pve.lab:8006","vmpage.lab01":"105","vms.adopting":true,"vms.others.proxmox":"Windows XP/files","vmsnaps.lab01":"1","vmsnap.lab01.clean":"2026-12-01T10:00:00Z 100 without"})");
+            R"({"vms.count":2,"vm.lab01":"started","vm.lab02":"suspended","vms.networks":"lab office","vms.templates":"base","vms.on.fusion":"lab01 lab02","vms.permanent":"lab02","vms.page.proxmox":"https://pve.lab:8006","vmpage.lab01":"105","vms.adopting":true,"vmpool.linux":"state=on vms=0/1/2/0/3 done=41 failed=1 last=overran at=2026-12-20T10:00:00Z","vmpool.windows":"state=stopped vms=0/0/0/0/2 done=7 failed=3 last=guest-silent at=2026-12-30T10:00:00Z","vmpool.x":"state=<b>","vms.others.proxmox":"Windows XP/files","vmsnaps.lab01":"1","vmsnap.lab01.clean":"2026-12-01T10:00:00Z 100 without"})");
         world.raw(
             R"({"type":"install_log","machine":")" + id +
             R"(","log":"job-00000000000000b2","product":"acme-app","version":"2.1.0","kind":"update","state":"running"})");
@@ -1169,6 +1169,9 @@ public:
             return QuickLook::item(world.w(), "vmAct" + QString::number(int(op)));
         };
 
+        UPDRAFT_COMPARE(one->vms()->pools()->count(), 2); // and not what makes no sense
+        REQUIRE((QuickLook::item(world.w(), "pausePool-linux")->property("tip").toString() == "Pause linux" &&
+                 QuickLook::item(world.w(), "pausePool-windows")->property("tip").toString() == "Let windows go on"));
         REQUIRE(!act(fleet::VmEntry::Op::Stop)->isEnabled()); // none is ticked
         REQUIRE(QuickLook::click(world.w(), "vm-lab01"));
         UPDRAFT_COMPARE(one->vms()->one(), QString("lab01"));

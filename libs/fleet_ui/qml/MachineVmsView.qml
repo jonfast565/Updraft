@@ -22,6 +22,73 @@ Column {
         Keys.onReturnPressed: wanted()
     }
     GroupHeading {
+        visible: pools.count > 0
+        text: qsTr("Build pools")
+    }
+    Repeater {
+        id: pools
+        model: view.vms.pools.rows
+        Item {
+            id: pool
+            required property string key
+            required property string name
+            required property string line
+            required property string standing
+            required property int tone
+            required property string failed
+            required property bool goes
+            objectName: "pool-" + key
+            width: view.width
+            height: Math.max(told.height, pausing.height) + 12
+            Column {
+                id: told
+                anchors {
+                    left: parent.left
+                    leftMargin: Theme.pad
+                    right: pausing.left
+                    rightMargin: 10
+                    verticalCenter: parent.verticalCenter
+                }
+                UText {
+                    width: parent.width
+                    text: pool.name
+                    font.weight: Font.DemiBold
+                }
+                Repeater {
+                    model: [pool.line, pool.standing, pool.failed].filter(s => s !== "")
+                    UText {
+                        required property string modelData
+                        width: told.width
+                        text: modelData
+                        font.pixelSize: Theme.small
+                        color: modelData === pool.standing ? Theme.tones[pool.tone] : Theme.muted
+                    }
+                }
+            }
+            UButton {
+                id: pausing
+                objectName: "pausePool-" + pool.key
+                anchors {
+                    right: parent.right
+                    rightMargin: Theme.pad
+                    verticalCenter: parent.verticalCenter
+                }
+                glyph: pool.goes ? UIcon.Pause : UIcon.Resume
+                tip: pool.goes ? qsTr("Pause %1").arg(pool.name) : qsTr("Let %1 go on").arg(pool.name)
+                enabled: view.why === ""
+                why: view.why
+                onClicked: view.vms.pools.pause(pool.key, pool.goes)
+            }
+            Rectangle {
+                anchors.bottom: parent.bottom
+                width: parent.width
+                height: 1
+                color: Theme.line
+            }
+        }
+    }
+    GroupHeading {
+        visible: view.vms.total > 0 || view.vms.offers.length > 0
         text: view.vms.total > view.vms.rows.count ? qsTr("%1 of %2 listed").arg(view.vms.rows.count).arg(view.vms.total) : qsTr("Run by this agent")
     }
     Repeater {

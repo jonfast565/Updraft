@@ -272,6 +272,27 @@ public:
         REQUIRE(TelemetryCollector::collect(cfg, in)["facts"]["cpu.percent"].isNull());
     }
 
+    // Counts and one word for each pool, and the two numbers alerts go by.
+    void buildPools()
+    {
+        const ::updraft::test::TempDir dir;
+        AgentConfig cfg;
+        cfg.vms.enabled = true;
+        cfg.stateDir = dir.path();
+        TelemetryCollector::Inputs in;
+
+        REQUIRE(!TelemetryCollector::collect(cfg, in)["facts"].contains("vms.pools_stopped"));
+        in.pools["linux"].waiting = 1;
+        in.pools["windows"].state = "stopped";
+        in.runnerDays = -2;
+
+        const base::Json facts = TelemetryCollector::collect(cfg, in)["facts"];
+
+        UPDRAFT_COMPARE(facts["vmpool.linux"].asString(), std::string("state=on vms=0/1/0/0/0 done=0 failed=0"));
+        UPDRAFT_COMPARE(facts["vms.pools_stopped"].asNumber(), 1.0);
+        UPDRAFT_COMPARE(facts["vms.pool_runner_days"].asNumber(), -2.0);
+    }
+
     // No version is not the end of it: the agent says whether the package is absent or whether it cannot tell.
     void packagesWithoutAVersionSayWhy()
     {
@@ -613,6 +634,7 @@ UPDRAFT_CASE(TstTelemetry, commandsUseTheTargetsOperations)
 UPDRAFT_CASE(TstTelemetry, loadFactsFromProcText)
 UPDRAFT_CASE(TstTelemetry, liveReadingsAreSane)
 UPDRAFT_CASE(TstTelemetry, telemetryCarriesLoadFacts)
+UPDRAFT_CASE(TstTelemetry, buildPools)
 UPDRAFT_CASE(TstTelemetry, packagesWithoutAVersionSayWhy)
 UPDRAFT_CASE(TstTelemetry, vmFactsNameWhatWasLastDone)
 UPDRAFT_CASE(TstTelemetry, namesOfMacVersions)

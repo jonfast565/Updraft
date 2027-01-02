@@ -2,7 +2,7 @@
 // | File:        MachineDetail.h                                                                     |
 // | Description: Everything the console says about one machine.                                      |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2027-01-01                                                                          |
+// | Modified:    2027-01-02                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/console_core/MachineAccounts.h"
@@ -126,7 +126,7 @@ public:
 
     bool hasAccounts() const { return m_accounts.told(); }
 
-    bool hasVms() const { return m_vms.total() > 0; }
+    bool hasVms() const { return m_vms.any(); }
 
     QString whyNotAccounts() const { return whyNot(fleet::CommandAction::LocalAccount); }
 

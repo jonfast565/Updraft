@@ -1,0 +1,3 @@
+# A VM host with build pools (docs/build-pool.md). Ticked under Settings, Alerts, each of them tells people when it fails.
+rule build-pools-run "No build pool has stopped": vms.pools_stopped == 0
+rule build-runner-current "The runner in the build VMs is good for two more weeks": vms.pool_runner_days >= 14

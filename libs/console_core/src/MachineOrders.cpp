@@ -154,6 +154,17 @@ QString MachineOrders::vmSummary(const fleet::VmEntry& e, const QString& machine
         return QStringLiteral("Reset the VM “%1” on %2. What isn't saved in it is lost.").arg(vm, machineName);
     }
 
+    if (e.op == Op::PausePool)
+    {
+        return QStringLiteral("Pause the build pool “%1” on %2. Jobs that run go on, and no new VM is made.")
+            .arg(vm, machineName);
+    }
+
+    if (e.op == Op::ResumePool)
+    {
+        return QStringLiteral("Let the build pool “%1” on %2 go on.").arg(vm, machineName);
+    }
+
     if (e.op == Op::Keep)
     {
         return QStringLiteral("Make the VM “%1” on %2 permanent: nobody can delete it until it is released.")

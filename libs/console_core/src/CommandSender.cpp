@@ -120,7 +120,8 @@ bool CommandSender::harmless(const fleet::Command& c)
 
     const VmOp op = c.vms.vms.front().op;
 
-    return op == VmOp::Start || op == VmOp::Resume || op == VmOp::Suspend || op == VmOp::Snapshot;
+    return op == VmOp::Start || op == VmOp::Resume || op == VmOp::Suspend || op == VmOp::Snapshot ||
+           op == VmOp::PausePool || op == VmOp::ResumePool;
 }
 
 bool CommandSender::sendsAtOnce(const fleet::Command& c)

@@ -30,6 +30,7 @@ updraft_add_library(fleet_ui MOC
           include/updraft/fleet_ui/MachineInstalls.h include/updraft/fleet_ui/MachineHistory.h src/MachineInstalls.cpp src/MachineHistory.cpp
           include/updraft/fleet_ui/MachineList.h src/MachineList.cpp
           include/updraft/fleet_ui/MachineSettingsDesk.h src/MachineSettingsDesk.cpp src/settings/PlaceOffers.cpp src/settings/SettingPlaces.cpp src/settings/SettingsApproval.cpp src/settings/SettingStands.cpp src/Plain.cpp
+          include/updraft/fleet_ui/MachinePools.h src/MachinePools.cpp
           include/updraft/fleet_ui/MachineVms.h src/MachineVms.cpp
           include/updraft/fleet_ui/VmCopy.h src/VmCopy.cpp
           include/updraft/fleet_ui/MachinesDesk.h src/MachinesDesk.cpp src/machines/ChosenMachines.cpp src/machines/ChosenMachines.h src/machines/ConditionSearch.cpp src/machines/ConditionSearch.h src/machines/ValueFilter.cpp src/machines/ValueFilter.h

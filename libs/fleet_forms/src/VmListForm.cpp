@@ -490,7 +490,10 @@ QVariantMap VmListForm::choices() const
 
     for (const Op op : Vms::ops())
     {
-        ops << choice(q(Vms::opName(op)), opName(op));
+        if (!Vms::isForPool(op)) // those are beside the pool
+        {
+            ops << choice(q(Vms::opName(op)), opName(op));
+        }
     }
 
     for (const std::string& h : Vms::hypervisors())
