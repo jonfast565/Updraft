@@ -303,8 +303,8 @@ QStringList MachineVms::offers() const
     return m_facts.value(u"vms.adopting").toBool() ? VmFacts::othersIn(m_facts, "proxmox") : QStringList();
 }
 
-// The VM's own place in Proxmox's pages, behind Proxmox's sign-in. What the machine says of it is checked: only https,
-// only a host and a port, and only a number go into it.
+// The VM's screen in Proxmox's pages, behind Proxmox's sign-in (the form is PVE.StateProvider's: 8 is its console).
+// What the machine says of it is checked: only https, only a host and a port, and only a number go into it.
 QUrl MachineVms::pageUrl() const
 {
     const QUrl at(m_facts.value(u"vms.page.proxmox").toString(), QUrl::StrictMode);
@@ -323,7 +323,7 @@ QUrl MachineVms::pageUrl() const
     out.setHost(at.host());
     out.setPort(at.port());
     out.setPath(QStringLiteral("/"));
-    out.setFragment(QStringLiteral("v1:0:=qemu%2F%1:4:::::::").arg(number), QUrl::StrictMode);
+    out.setFragment(QStringLiteral("v1:0:=qemu%2F%1:4:::::8::").arg(number), QUrl::StrictMode);
     return out;
 }
 

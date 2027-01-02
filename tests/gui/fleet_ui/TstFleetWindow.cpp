@@ -1191,7 +1191,7 @@ public:
         world.look("console-14-page");
         REQUIRE(QuickLook::click(world.w(), "yes"));
         UPDRAFT_COMPARE(opened.toString(QUrl::FullyEncoded),
-                        QString("https://pve.lab:8006/#v1:0:=qemu%2F105:4:::::::"));
+                        QString("https://pve.lab:8006/#v1:0:=qemu%2F105:4:::::8::"));
         QuickLook::settle();
         REQUIRE(QuickLook::click(world.w(), "adoptVm"));
         UPDRAFT_TRY(QuickLook::item(world.w(), "adoptOffer"), 5000);

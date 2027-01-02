@@ -17,6 +17,7 @@
 
 #include <cstdlib>
 #include <string>
+#include <thread>
 #include <vector>
 
 using namespace updraft;
@@ -768,6 +769,59 @@ public:
         UPDRAFT_COMPARE(host.suspend(made.id), std::string());
         UPDRAFT_COMPARE(host.remove(made.id), std::string()); // with its memory saved
         REQUIRE((host.power(made.id) == VmPower::Unknown));
+
+        if (const char* name = std::getenv("UPDRAFT_PROXMOX_ADOPT"))
+        {
+            theOwnersVm(host, name);
+        }
+    }
+
+    // A VM `proxmox-setup --adopt` gave the rights to, whose system switches itself off when asked to.
+    static void theOwnersVm(ProxmoxHost& host, const std::string& name)
+    {
+        std::string why;
+        const auto all = host.others(&why);
+
+        REQUIRE_MESSAGE(all, why);
+
+        const auto it = std::ranges::find(*all, name, &VmOther::name);
+
+        REQUIRE(it != all->end());
+
+        const std::string id = host.adopt(*it, &why);
+
+        REQUIRE_MESSAGE(!id.empty(), why);
+
+        UPDRAFT_COMPARE(host.start(id), std::string());
+        UPDRAFT_COMPARE(host.takeSnapshot(id, "with-memory"), std::string());
+        UPDRAFT_COMPARE(host.reset(id), std::string());
+        REQUIRE((host.power(id) == VmPower::Running));
+        std::this_thread::sleep_for(std::chrono::seconds(25)); // its system starts
+        UPDRAFT_COMPARE(host.shutDown(id), std::string());
+
+        for (int i = 0; i < 60 && host.power(id) != VmPower::Stopped; ++i)
+        {
+            std::this_thread::sleep_for(std::chrono::seconds(1));
+        }
+
+        REQUIRE((host.power(id) == VmPower::Stopped));
+        UPDRAFT_COMPARE(host.takeSnapshot(id, "off"), std::string());
+
+        auto names = host.snapshots(id, &why);
+
+        REQUIRE_MESSAGE(names, why);
+        UPDRAFT_COMPARE(names->size(), std::size_t(2));
+        UPDRAFT_COMPARE(host.revertTo(id, "with-memory"), std::string());
+        UPDRAFT_COMPARE(host.stop(id), std::string());
+        UPDRAFT_COMPARE(host.deleteSnapshot(id, "off"), std::string());
+        UPDRAFT_COMPARE(host.deleteSnapshot(id, "with-memory"), std::string());
+        names = host.snapshots(id, &why);
+        REQUIRE((names && names->empty()));
+
+        const std::string refused = host.remove(id); // the token has no right to
+
+        MESSAGE("deleting it: " << refused);
+        REQUIRE((!refused.empty() && host.power(id) == VmPower::Stopped));
     }
 };
 

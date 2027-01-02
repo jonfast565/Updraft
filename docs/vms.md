@@ -500,6 +500,9 @@ Proxmox VE (9.3.1 on arm64, itself in a VM): with a token limited to the rights 
 real fleet server and agent; suspend, resume, stop and delete worked, also after the agent was restarted; the empty VM tried to start from the network. A VM that somebody
 else had made under a number used before was left alone, and a server whose certificate is not trusted was refused. That server had no KVM, so its default was
 changed to emulate guests. Not tried: an installed guest, an x86-64 server, a cluster of several nodes, VLAN tags, Windows guests.
-`UPDRAFT_PROXMOX_TESTS=<an agent's config> tst_proxmox` does it again on the server that config names, with `UPDRAFT_PROXMOX_IMAGE=<volume>` and `UPDRAFT_PROXMOX_OTHER=<a VM's name>` also from those.
+On the same kind of server with 0.47.0: `proxmox-setup --adopt` for a VM made by hand, then with the agent's own token taking it over, snapshots with and without memory, going back, deleting them, `reset`, and `shutdown` of a small Linux that listens for its power button.
+Deleting it was refused by Proxmox itself (403), and so was anything with a VM that was not handed over. Commands from a fleet, a Windows VM, and a click on **Open in Proxmox** were not tried there; the link's form is from Proxmox's own code.
+
+`UPDRAFT_PROXMOX_TESTS=<an agent's config> tst_proxmox` does it again on the server that config names, with `UPDRAFT_PROXMOX_IMAGE=<volume>` and `UPDRAFT_PROXMOX_OTHER=<a VM's name>` also from those, and with `UPDRAFT_PROXMOX_ADOPT=<a VM's name>` the one that was handed over.
 
 Not verified: copies of Windows guests, snapshots of a guest with an installed system, Intel Macs, VMware Workstation and ESXi.
