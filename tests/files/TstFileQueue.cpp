@@ -4,6 +4,7 @@
 
 #include "support/Test.h"
 #include "updraft/files/FileQueue.h"
+#include "updraft/files/FileTurn.h"
 
 #include <atomic>
 
@@ -25,6 +26,7 @@ public:
     void removedWhileItRuns();
     void survivesARestart();
     void waitsForWhoLeft();
+    void stoppedAsTheOtherSideLeaves();
 
 private:
     static Operation op(Kind kind, std::vector<std::string> paths, const std::string& to = {})
@@ -378,6 +380,34 @@ void TstFileQueue::waitsForWhoLeft()
     CHECK(g.has("a"));
 }
 
+// What is said during the very step that finds nobody there counts, too.
+void TstFileQueue::stoppedAsTheOtherSideLeaves()
+{
+    Ground g;
+
+    const auto around = [&](const Operation&)
+    {
+        return g.around();
+    };
+
+    const auto now = base::Time::now();
+    for (const bool pause : { false, true })
+    {
+        FileBook book;
+        FileTurn turn(around);
+        std::string half;
+        const auto n = book.add(op(Kind::Send, { "a" }, g.root), now);
+
+        REQUIRE(turn.pick(&book, false));
+        turn.work();
+        REQUIRE((pause ? book.pause(n, now) : book.remove(n, now, &half)));
+        CHECK(turn.settle(&book));
+        turn.work();
+        CHECK_FALSE(turn.settle(&book));
+        CHECK(book.rows().front().state == (pause ? State::Paused : State::Removed));
+    }
+}
+
 UPDRAFT_CASE(TstFileQueue, theSamePathWaits)
 UPDRAFT_CASE(TstFileQueue, pausedRemovedAndForgotten)
 UPDRAFT_CASE(TstFileQueue, isKeptAndReadAgain)
@@ -387,3 +417,4 @@ UPDRAFT_CASE(TstFileQueue, aSmallOneDoesNotWait)
 UPDRAFT_CASE(TstFileQueue, removedWhileItRuns)
 UPDRAFT_CASE(TstFileQueue, survivesARestart)
 UPDRAFT_CASE(TstFileQueue, waitsForWhoLeft)
+UPDRAFT_CASE(TstFileQueue, stoppedAsTheOtherSideLeaves)

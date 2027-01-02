@@ -181,11 +181,16 @@ void TstFilesBroker::switchedOff()
     rig.config.change = false;
     rig.makeFiles();
 
-    const auto rows = rig.files->rows();
+    REQUIRE(rig.files->rows().size() == 2);
 
-    REQUIRE(rows.size() == 2);
-    CHECK_FALSE(rows[0].over());
-    CHECK(rows[1].state == State::Removed);
+    // a worker may have begun it already, and then it ends with its step
+    const auto removed = [&]
+    {
+        return rig.files->rows()[1].state == State::Removed;
+    };
+
+    CHECK(test::Wait::waitFor(removed));
+    CHECK_FALSE(rig.files->rows()[0].over());
 }
 
 void TstFilesBroker::theCommandIsForOneMachine()

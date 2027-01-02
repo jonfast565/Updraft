@@ -79,14 +79,16 @@ bool FileTurn::settle(FileBook* book)
         return false;
     }
 
-    if (m_turn == Task::Turn::Away)
+    m_wanted = book->wanted(m_op.number);
+
+    // stopped or paused during this step: the next one sees to it, or it would begin again once the other side is back
+    if (m_turn == Task::Turn::Away && m_wanted == Wanted::Go)
     {
         book->ended(m_op.number, State::Away, {}, {}, now);
         m_task.reset();
         return false;
     }
 
-    m_wanted = book->wanted(m_op.number);
     return true;
 }
 
