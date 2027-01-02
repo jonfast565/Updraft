@@ -115,7 +115,19 @@ struct AutomationBench : OrdersBench
 
     void vouch()
     {
-        const auto otherMachine = OldBench::machine();
+        certs::EnrolledMachine otherMachine;
+
+        for (const Json& m : machines().array())
+        {
+            const auto one = certs::EnrolledMachine::read(m, OldBench::now(), fleet.root, { sam });
+            if (one && one->machine == machine)
+            {
+                otherMachine = *one;
+            }
+        }
+
+        REQUIRE(!otherMachine.key.empty());
+
         const auto mine = certs::Certificate::parse(now().file()->find("sam")->certificates.back().x509, nullptr);
 
         REQUIRE(mine);

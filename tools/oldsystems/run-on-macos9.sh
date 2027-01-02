@@ -8,7 +8,7 @@
 # window and, if there is one, the file "Proof" from the disk's top. CD and DISK are only read.
 # SERVE="80:8445": 10.0.2.100 answers there on port 80 with this Mac's port 8445. The machine reaches nothing else.
 # OPEN=1: it reaches this Mac and whatever this Mac reaches, and what it says to everybody arrives at 127.0.0.1.
-# STEPS="key:tab shot:tab.png": instead of checking, these steps of mac9.py; pictures go to FOLDER/result. BUILD=macos68k: that client. DEPTH=8: colors, in bits. VIA=pmu: a USB mouse and keyboard.
+# STEPS="key:tab shot:tab.png": instead of checking, these steps of mac9.py; pictures go to FOLDER/result. BUILD=macos68k: that client. DEPTH=8: colors, in bits. MAKE=Builds: a folder at the top of the disk. VIA=pmu: a USB mouse and keyboard.
 # Needs qemu-system-ppc, build/macos9 and Retro68's hfsutils (HFS=<folder>, or on the PATH).
 set -euo pipefail
 [ $# -ge 3 ] || { sed -n 2,12p "$0"; exit 2; }
@@ -23,6 +23,7 @@ trap cleanup EXIT
 cp "$DISK" "$WORK/disk.img"
 hformat -l Updraft "$WORK/disk.img" 1 >/dev/null
 hmkdir :Client
+[ -z "${MAKE:-}" ] || hmkdir ":$MAKE"
 hcopy -m "$ROOT/build/${BUILD:-macos9}/Updraft.bin" :Client:
 hcopy -r "$FOLDER/config.jsn" :Client:config.jsn
 humount

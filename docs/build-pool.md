@@ -2,7 +2,7 @@
 
 Virtual machines on your Proxmox VE server that each do one GitHub Actions job and are then deleted. A person approves a pool and its limits once; inside those limits nobody is asked again.
 
-**Tried** so far: everything against made-up answers of GitHub and Proxmox, the network on a real Linux, and both template scripts in real VMs with a made-up runner. **Not tried:** the whole of it with GitHub itself and a real Proxmox server.
+**Tried** so far: everything against made-up answers of GitHub and Proxmox, the network on a real Linux, both template scripts in real VMs with a made-up runner, and [an old machine as a step](#an-old-machine-as-a-step) with Mac OS 9.2 in an emulator. **Not tried:** the whole of it with GitHub itself and a real Proxmox server.
 
 ## The life of a build VM
 
@@ -132,8 +132,10 @@ A build can send files to an old Mac or PC, run a script there and get the resul
 ```json
 "automation": {"enabled": true, "build_folder": "Macintosh HD:Builds"},
 "files": {"enabled": true, "change": true},
-"scripts": {"enabled": true, "interpreters": ["applescript"]}
+"scripts": {"enabled": true, "interpreters": ["osascript"]}
 ```
+
+Make the folder there yourself: Updraft doesn't, and refuses with `gone` while it is missing.
 
 What no person approved may send into that folder and get out of it. It may not delete, copy or look around, and no link leads out. **A script is not held to the folder**: it can do what the client can. So use a machine for this that holds nothing else.
 

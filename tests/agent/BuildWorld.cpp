@@ -204,7 +204,8 @@ std::string BuildWorld::copy(const std::string& name, const PoolSettings&, std::
         return {};
     }
 
-    const std::string id = std::to_string(++number) + "/u" + std::to_string(number);
+    const std::string next = std::to_string(++number);
+    const std::string id = next + "/u" + next;
 
     vms[id] = { name };
     most = std::max(most, builds());

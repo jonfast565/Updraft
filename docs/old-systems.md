@@ -298,7 +298,7 @@ It gets them **within seconds while it runs**: it [asks the fleet server every 2
 | everything else | refused with `old-system`: macros, terminals, services and logs, and changes to accounts are not written for them (nor do they report accounts), and there is nothing here to run VMs, network boot (nor its boot helper) or OS packages with |
 
 - The client tells the server what it can't do (`lacks`), so [the console switches it off](fleet-console.md#what-a-machine-cant-do) for this computer.
-- Commands that [no person approved](central-control.md#automation) need `automation.enabled`, as with the agent, and for files a folder in `automation.build_folder`. Both are off. With them the computer can be [a step of a build](build-pool.md#an-old-machine-as-a-step).
+- Commands that [no person approved](central-control.md#automation) need `automation.enabled`, as with the agent, and for files a folder in `automation.build_folder`. Both are off. With them the computer can be [a step of a build](build-pool.md#an-old-machine-as-a-step): tried on Mac OS 9.2 in an emulator.
 - Scripts, their output and collected files are [encrypted](encrypted-scripts.md) as everywhere, so the machine has to be vouched for.
 - **The output comes when the script has ended**, in one go. Mac OS 9 gives the text of a script's result, as its Script Editor shows it, or of its error; Windows 95 to Me leaves out what programs write as errors.
 - Checks of the kind `program` are refused with `old-system`, arguments that cannot be passed there safely with `arguments` (on Mac OS 9: any).

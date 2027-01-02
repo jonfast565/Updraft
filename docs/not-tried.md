@@ -40,7 +40,7 @@ Guides with a list of their own are at the end.
 - [Files on machines](files.md) on Windows NT, Windows 3.1 and a 68K Mac, and by people in an everyday fleet. Fifty machines at once were made-up ones on one computer.
 - Hyper-V. Copies of Windows machines. Suspending a machine on Fusion and UTM: [vms.md](vms.md#what-is-verified).
 - Permanent VMs, shutdown, reset and snapshots on a Proxmox server with KVM, and [all of the basement guide](home-lab.md) on real hardware.
-- [Build pools](build-pool.md) with GitHub itself, its real runner and a real Proxmox server: GitHub and Proxmox were made up, the network and the templates were tried by themselves. An old machine as a step of a build with a real old computer: it was the client for old systems on a new one.
+- [Build pools](build-pool.md) with GitHub itself, its real runner and a real Proxmox server: GitHub and Proxmox were made up, the network and the templates were tried by themselves. An old machine as a step of a build was tried with Mac OS 9.2 in an emulator, not from a workflow.
 - Starting a real computer over the network: [netboot.md](netboot.md).
 
 ## In their guides

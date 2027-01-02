@@ -271,7 +271,8 @@ public:
 
             for (int k = 0; k < 3; ++k)
             {
-                junk[(seed = seed * 1103515245 + 12345) / 65536 % junk.size()] = char(seed >> 24);
+                seed = seed * 1103515245 + 12345;
+                junk[seed / 65536 % junk.size()] = char(seed >> 24);
             }
 
             const std::string got = MachineCopy::fromSmbios(junk);

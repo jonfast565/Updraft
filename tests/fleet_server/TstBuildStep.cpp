@@ -5,6 +5,7 @@
 #include "AutomationBench.h"
 #include "support/CtlSession.h"
 #include "support/TestUtil.h"
+#include "updraft/base/Crypto.h"
 #include "updraft/base/Process.h"
 
 #include <cstdlib>
@@ -31,7 +32,9 @@ class TstBuildStep
         std::unique_ptr<FakeComputer> computer;
         std::unique_ptr<AutomationBench> b;
 
-        explicit Bench(bool folder = true)
+        std::future<base::Process::Outcome> vm; // a real old system, instead of the one made up here
+
+        explicit Bench(bool folder = true, bool vouched = true)
         {
             REQUIRE((Fs::makeDirs(builds) && Fs::makeDirs(mine)));
             computer = std::make_unique<FakeComputer>(root + "/there");
@@ -50,13 +53,18 @@ class TstBuildStep
             }
 
             b = std::make_unique<AutomationBench>(
-                true, true,
+                true, vouched,
                 Json().set("files", Json().set("enabled", true).set("change", true)).set("automation", automation),
                 give);
             b->shelf = root + "/shelf";
             b->maxRequest = 4 << 20;
             b->again();
-            b->grant({ "command:run-script", "command:file-job", "command:job" });
+
+            if (vouched)
+            {
+                b->grant({ "command:run-script", "command:file-job", "command:job" });
+            }
+
             setenv("UPDRAFT_ROOT", b->rootFile.c_str(), 1);
         }
 
@@ -84,12 +92,64 @@ class TstBuildStep
 
             while (running.wait_for(std::chrono::milliseconds(200)) != std::future_status::ready)
             {
-                b->pc.run();
+                if (!vm.valid())
+                {
+                    b->pc.run();
+                }
             }
 
             const auto done = running.get();
 
             return { done.exitCode, done.output, done.errorOutput };
+        }
+
+        void join(const char* program, const std::string& there)
+        {
+            const std::string port = std::to_string(b->s->server().oldClientsPort());
+            const std::string server = "http://10.0.2.100";
+            const std::string file = root + "/config.jsn";
+            const Json config =
+                Json()
+                    .set("root_certificate", base::Crypto::toBase64(b->fleet.root.front().der()))
+                    .set("source", Json().set("url", server + "/updates"))
+                    .set("report", Json().set("url", server).set("commands", true).set("identify", true))
+                    .set("enroll_code", b->code())
+                    .set("proxy", "none")
+                    .set("files", Json().set("enabled", true).set("change", true))
+                    .set("automation", Json().set("enabled", true).set("build_folder", there))
+                    .set("scripts", Json().set("enabled", true).set("interpreters", Json(Json::Array{ "osascript" })));
+
+            write(file, config.dump());
+
+            const auto work = [program = std::string(program), file, port]
+            {
+                base::Process::Options options;
+                options.timeoutMs = 900'000;
+                options.captureStderr = true;
+
+                return base::Process::run(program, { file, port }, options);
+            };
+
+            vm = std::async(std::launch::async, work);
+
+            while (b->machines().size() < 2)
+            {
+                REQUIRE_MESSAGE(vm.wait_for(std::chrono::milliseconds(500)) != std::future_status::ready,
+                                "the emulator ended before it joined");
+            }
+
+            const std::string madeUp = b->machine;
+            for (const Json& m : b->machines().array())
+            {
+                if (m["machine"].asString() != madeUp)
+                {
+                    b->machine = m["machine"].asString();
+                }
+            }
+
+            b->vouch();
+            b->grant({ "command:run-script", "command:file-job", "command:job" });
+            std::puts("joined");
         }
 
         void write(const std::string& path, const std::string& text) const
@@ -105,6 +165,61 @@ class TstBuildStep
     };
 
 public:
+    // UPDRAFT_OLD_BUILD=PROGRAM: PROGRAM CONFIG.JSN PORT starts a Mac OS 9 whose disk "Updraft" has the client and
+    // the empty folder "Builds". It reaches the server's PORT of this computer as 10.0.2.100.
+    void aRealOldMac()
+    {
+        const char* program = std::getenv("UPDRAFT_OLD_BUILD");
+
+        if (!program)
+        {
+            return;
+        }
+
+        Bench bench(true, false);
+
+        bench.join(program, "Updraft:Builds");
+        bench.write(bench.mine + "/app/main.c", "int main;");
+        bench.write(bench.mine + "/build.applescript",
+                    "set made to open for access file \"Updraft:Builds:app:made\" with write permission\n"
+                    "write \"built from \" & (read file \"Updraft:Builds:app:main.c\") to made\n"
+                    "close access made\n"
+                    "\"built \" & (6 * 7)\n");
+
+        const auto step = [&](const std::vector<std::string>& args)
+        {
+            const auto said = bench.ctl(args);
+
+            std::printf("%d: %s%s\n", said.code, said.out.c_str(), said.err.c_str());
+            std::fflush(stdout);
+            return said;
+        };
+
+        CHECK(
+            step({ "--action", "file-job", "--send", bench.mine + "/app", "--to", "/Updraft/Builds", "--wait" }).code ==
+            0);
+
+        const auto built = step(
+        {
+            "--action", "run-script", "--script", bench.mine + "/build.applescript", "--interpreter", "osascript",
+            "--wait"
+        });
+
+        CHECK((built.code == 0 && Text::contains(built.out, "built 42")));
+        CHECK(
+            step({ "--action", "file-job", "--get", "/Updraft/Builds/app/made", "--out", bench.mine + "/got" }).code ==
+            0);
+
+        for (const auto& e : std::filesystem::recursive_directory_iterator(bench.mine + "/got"))
+        {
+            std::printf("got %s\n", e.path().c_str());
+            CHECK((e.is_directory() || Bench::read(e.path().string()) == "built from int main;"));
+        }
+
+        CHECK(step({ "--action", "file-job", "--get", "/Updraft/Client/config.jsn", "--out", bench.mine }).code != 0);
+        bench.vm.wait();
+    }
+
     void sendBuildAndGet()
     {
         Bench bench;
@@ -240,3 +355,4 @@ UPDRAFT_CASE(TstBuildStep, onlyInItsFolder)
 UPDRAFT_CASE(TstBuildStep, onlyWhereItsOwnerNamedOne)
 UPDRAFT_CASE(TstBuildStep, aKeyForRunningReachesNoMore)
 UPDRAFT_CASE(TstBuildStep, aKeyThatMayNotRunLeavesNothing)
+UPDRAFT_CASE(TstBuildStep, aRealOldMac)

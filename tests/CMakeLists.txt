@@ -86,7 +86,7 @@ endif()
 if(APPLE)   # an old computer's files are this one's: the client for old Mac OS X has the calls
   updraft_add_test(tst_old_files SOURCES fleet_server/TstOldFiles.cpp fleet_server/OldBench.h fleet_server/OldPc.h fleet_server/OrdersBench.h legacy/FakeMachine.h legacy/FakeComputer.cpp legacy/FakeComputer.h legacy/FakeRegistry.cpp legacy/FakeRegistry.h legacy/PretendScreen.h legacy/SocketStream.h ${PROJECT_SOURCE_DIR}/apps/updraft-macosx/src/MacOSXDisks.cpp LIBS updraft_fleet_server updraft_testsupport Updraft::legacy Updraft::files Updraft::file_session Updraft::file_post Updraft::desk_net Updraft::keys Updraft::certs Updraft::sealed_script Updraft::bundle)
 endif()
-if(NOT WIN32)   # the same: an old computer on a Unix file system
+if(APPLE)   # the same
   updraft_add_test(tst_build_step PARTS 1 2 3 SOURCES fleet_server/TstBuildStep.cpp fleet_server/AutomationBench.h fleet_server/OldBench.h fleet_server/OldPc.h fleet_server/OrdersBench.h legacy/FakeMachine.h legacy/FakeComputer.cpp legacy/FakeComputer.h legacy/FakeRegistry.cpp legacy/FakeRegistry.h legacy/SocketStream.h ${PROJECT_SOURCE_DIR}/apps/updraft-macosx/src/MacOSXDisks.cpp LIBS updraft_fleet_server updraft_testsupport Updraft::legacy Updraft::files Updraft::keys Updraft::certs Updraft::sealed_script Updraft::secret_store Updraft::io_curl)
   target_compile_definitions(tst_build_step PRIVATE UPDRAFTCTL_EXE="$<TARGET_FILE:updraftctl>")
   add_dependencies(tst_build_step updraftctl)
