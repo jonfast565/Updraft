@@ -49,6 +49,10 @@ Mac OS 9 and Windows 95 speak only old forms of file sharing, which modern ones 
 
 Snapshots are no backup: they are on the same disks.
 
-## 6. From elsewhere
+## 6. Builds
+
+The same server can do your GitHub builds, each in a VM of its own that is deleted afterwards, and the old Mac can be a step of them: [build pools](build-pool.md).
+
+## 7. From elsewhere
 
 Use a VPN into your network, for example the one in your router. Updraft brings none, and neither Proxmox's pages nor an old computer belongs on the open internet.

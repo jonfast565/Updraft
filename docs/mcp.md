@@ -39,7 +39,7 @@ It acts in the name of the person who made it, and never does more than that per
   sign-in changes, its second factor is turned on or off, or it is disabled.
 - A person has at most 20. An admin sees and ends everybody's (**Keys, Access keys**) and can switch all of them off with one rule there.
 - Accounts that sign in through a company have none: a key would outlive losing access at the provider. They can [sign in](#signing-in-instead-of-a-key).
-- A key works at `/mcp` only, and a session doesn't work there.
+- A key works at `/mcp` only, and a session doesn't work there. One exception: a key with `run` also works where [a build step](build-pool.md#an-old-machine-as-a-step) with `updraftctl` needs it, which is running commands, leaving and fetching the files of those, how they went, and which machines there are.
 
 ## Signing in instead of a key
 

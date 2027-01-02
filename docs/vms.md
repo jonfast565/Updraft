@@ -77,6 +77,7 @@ TTY it names.
   it still has the pinned hash.
 
 - `manage_others`: approved commands may take over VMs that somebody else made, on Proxmox only. Off by default. See [Permanent VMs](#permanent-vms).
+- `pools`: VMs that are made for one GitHub job each, with no approval for each: [build pools](build-pool.md).
 
 The agent keeps a record of the VMs it created: the `.vmx` path for Fusion, the VM's name and a random mark in its folder for Tart, the VM's number and hardware UUID for Proxmox, the VM's id for the others. It starts, stops and deletes only
 those (`not-ours` otherwise). Template VMs and anything else on the machine are never touched.
@@ -135,6 +136,7 @@ systemctl restart updraftd
 - Everything is checked before anything is changed, and `--dry-run` shows the steps. Run it again to change something; it keeps the token.
   With another `--storage`, `--bridge` or `--pool` the rights on the old one stay: take them away with `pveum acl delete`.
 - To let new machines enroll, add `netboot.agent_config` yourself, with an `enroll_code`: it goes over plain HTTP on that bridge.
+- `--builds BRIDGE` makes a network for [build pools](build-pool.md#1-a-network-for-builds) instead.
 
 To undo it: `pveum user delete agent@pve`, `pveum pool delete updraft`, `pveum role delete` for `UpdraftVms`, `UpdraftStore` and `UpdraftNet`,
 and take the bridge out in Proxmox's page.

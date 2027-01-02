@@ -33,7 +33,8 @@ public:
     // The rules behind the texts of more than one setting.
     static bool absolute(const std::string& path); // on any system: the machine may be another one
     static std::string path(const std::string& p);
-    static std::string pathOrNone(const std::string& p);
+    static std::string folder(const std::string& p); // as its system writes it, a classic Mac and RISC OS too
+    static std::string folderOrNone(const std::string& p);
     static std::string pattern(const std::string& p);
     static std::string time(const std::string& t);
     static std::string moment(const std::string& t);

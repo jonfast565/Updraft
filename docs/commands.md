@@ -24,7 +24,7 @@ A machine takes commands once `report.commands` is on. They come with the answer
 | `desktop`, `macro` | shows and controls the screen | `desktop` | [desktop.md](desktop.md) |
 | `terminal` | opens a shell | `terminal` | [terminal.md](terminal.md) |
 | `manage` | services, processes and the log | `manage` | [manage.md](manage.md) |
-| `vm` | makes and runs virtual machines | `vms` | [vms.md](vms.md) |
+| `vm` | makes and runs virtual machines, pauses [build pools](build-pool.md) | `vms` | [vms.md](vms.md) |
 | `netboot` | installs machines over the network | `netboot` | [netboot.md](netboot.md) |
 | `wake` | wakes others | `wake.send` | [wake.md](wake.md) |
 

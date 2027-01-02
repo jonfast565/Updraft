@@ -298,9 +298,9 @@ It gets them **within seconds while it runs**: it [asks the fleet server every 2
 | everything else | refused with `old-system`: macros, terminals, services and logs, and changes to accounts are not written for them (nor do they report accounts), and there is nothing here to run VMs, network boot (nor its boot helper) or OS packages with |
 
 - The client tells the server what it can't do (`lacks`), so [the console switches it off](fleet-console.md#what-a-machine-cant-do) for this computer.
-- Commands that [no person approved](central-control.md#automation) need `automation.enabled`, as with the agent. It is off.
+- Commands that [no person approved](central-control.md#automation) need `automation.enabled`, as with the agent, and for files a folder in `automation.build_folder`. Both are off. With them the computer can be [a step of a build](build-pool.md#an-old-machine-as-a-step).
 - Scripts, their output and collected files are [encrypted](encrypted-scripts.md) as everywhere, so the machine has to be vouched for.
-- **The output comes when the script has ended**, in one go. Mac OS 9 gives a script's error text and nothing else; Windows 95 to Me leaves out what programs write as errors.
+- **The output comes when the script has ended**, in one go. Mac OS 9 gives the text of a script's result, as its Script Editor shows it, or of its error; Windows 95 to Me leaves out what programs write as errors.
 - Checks of the kind `program` are refused with `old-system`, arguments that cannot be passed there safely with `arguments` (on Mac OS 9: any).
 - **Going back**, by a person or by `rollback`: as with the agent, only to the version before, within `undo_window_hours` of the update, and not past a release published with `--no-undo`.
   A release published with `--allow-downgrade`, the policy, and the way back after a failed health check are not held to that. When the client doesn't know when an update was installed, or the clock went back since, it refuses. The button stays and gives the reason.
@@ -308,6 +308,7 @@ It gets them **within seconds while it runs**: it [asks the fleet server every 2
 - A refused command is reported once. After 32 different ones, a new one is reported only when the oldest is more than an hour old.
 - After a computer changed its key, scripts encrypted for the one before can be opened for 31 days.
 - One command after the other. A computer that went off in the middle reports `interrupted`.
+- A script holds the client up while it runs: on Mac OS 9 and Windows 3.1 nobody can see the screen or send anything else until it ends.
 - Collected files are not compressed, so less of a long log fits than with the agent.
 - An install of the client itself is reported by the client that comes after it.
 - **What the computer is**: name and system everywhere. Also the processor on Windows from 98 and NT on; who is signed in on Windows 95 to Me and Mac OS X, the owner's name on Mac OS 9; maker, model and processor on Mac OS X. No serial number, no addresses: the server's *Last seen from* is all there is.

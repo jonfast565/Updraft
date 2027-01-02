@@ -62,11 +62,12 @@ An account of the kind `automation` approves commands without a person, for AI c
 by the trust file **and** by each machine:
 
 - Named machines only, never `"all"`, and at most 50 over all automation accounts together. Every machine refuses a trust file with more. The console names those that lead to others: the fleet server's own computer and hosts of virtual machines.
-- Only `check-now`, `install`, `rollback`, `restart`, `run-script`, `packages` and `job`. A trust file that gives it anything else is refused as a whole.
+- Only `check-now`, `install`, `rollback`, `restart`, `run-script`, `packages`, `job` and `file-job`. A trust file that gives it anything else is refused as a whole. **Versions before 0.48 refuse one with `file-job`:** update every machine before you grant it.
 - A certificate lasts 30 days at most (31 are taken, for clocks that differ). It is never renewed along with the others: a person picks it, or it ends.
 - It approves alone, once and at once: no script with a schedule, never as one of two people. An action in `require_cosign` stays closed to it. An approval it adds to somebody else's command counts for nothing.
 - Scripts of people that wait for a second approval are not encrypted for it.
 - **`automation.enabled`** in the machine's settings has to be on. It is off by default, protected (the fleet server can't set it) and can be locked. Otherwise the machine refuses with `automation-off`, for good: turning it on later runs nothing that was refused before.
+- **`file-job`** reaches the one folder in `automation.build_folder`, which is protected and empty from the start. It may send into that and get out of it, and nothing else, and `files` has to be on, too. What it is for: [an old machine as a step of a build](build-pool.md#an-old-machine-as-a-step).
 - In the mode `people` it loses its rights.
 
 Grant it in the console under **Keys** with the kind *Automation*, or with `updraftctl cert issue bot.csr --fingerprint … --automation --may command:run-script --machine ID`. `cert allow ID --may … --machine ID` changes both later. `cert revoke` ends it for good.
@@ -76,11 +77,12 @@ Grant it in the console under **Keys** with the kind *Automation*, or with `updr
 `automation: {"account": "bot-berlin", "keys": "<folder>"}` in the fleet server's settings, or `--automate-as` and `--automate-keys`. It needs `updates` and `root`, and an account and a folder of its own, apart from
 [the server's approver](#the-servers-approver), whose rules for the folder and the fingerprint hold here too. A key that was granted to an account of another kind approves nothing.
 
-- **Who can cause a command:** only an [access key](mcp.md#what-a-key-may-do) that an admin ticked `run` for. No session.
+- **Who can cause a command:** only an [access key](mcp.md#what-a-key-may-do) that an admin ticked `run` for. No session. An AI client uses it at `/mcp`, a build with `updraftctl fleet push --automatic`.
 - It approves one command at a time with a reason, for at most 20 machines and 4 hours (15 minutes unless said otherwise), and at most 60 in an hour. It refuses what the machines would refuse, accepts no licences, and controls only the work of its own commands.
 - **It reaches only machines that a person [vouched for](#machines), key and name**, with every action and not only scripts: whoever asks picks a machine by what it calls itself. One that has another name or key since, or is shut out, gets nothing until a person looked at it.
   Only the work of automation's own commands can be stopped, paused and resumed anywhere.
 - A script is encrypted for its machines, for automation, and for everybody who may approve scripts, so that people can read what ran. If they are more than 64, it approves none.
+- Files it sends were locked by a key that the server knows, so the server can read them. What a machine sends back is locked for the run of `updraftctl` that asked.
 - **Stop automation** (console: at each such command, and under **Keys, Everyday work**; `updraftctl fleet automation stop`; or an AI client): from the role operator. It holds across a restart, works also when the option was removed since, and takes back for good what no machine has fetched yet. What already runs goes on.
   Only an admin turns it on again. Stopping is a matter of the server: whoever took that over is stopped only by `cert revoke`, or by the machines' owners.
 - The record names the person, their key and the reason. In the lists of commands it is marked **Automatic**.

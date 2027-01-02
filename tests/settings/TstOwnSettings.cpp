@@ -429,6 +429,19 @@ public:
         {
             CHECK_MESSAGE(!SettingCheck::address(bad).empty(), bad);
         }
+
+        // folders as each system writes them
+        for (const char* good : { "/srv/b", "C:\\b", "\\\\pc\\b", "Macintosh HD:b", "ADFS::HardDisc4.$.b" })
+        {
+            CHECK_MESSAGE(SettingCheck::folder(good).empty(), good);
+        }
+
+        for (const char* bad : { "", "b", "C:b", ":b", "https://b" })
+        {
+            CHECK_MESSAGE(!SettingCheck::folder(bad).empty(), bad);
+        }
+
+        CHECK(SettingCheck::folderOrNone("").empty());
     }
 };
 

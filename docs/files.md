@@ -32,12 +32,12 @@ In the machine's agent config, or for many machines from the [console's settings
 
 The fleet server needs `--desk` for the window, the relay that terminals use too, and `--files-dir FOLDER` for commands that send or get. It keeps at most `--files-limit` GiB there (20).
 
-**People only.** Neither the server's approver nor [automation](central-control.md#automation) may do any of this, and an [AI client](mcp.md) can't either. Where any action needs two people, one person may only look and get; `file-job` can itself be one that needs two.
+**People only**, with one exception: [automation](central-control.md#automation) may send into and get out of the one folder that the machine's owner named for it (`automation.build_folder`). The server's approver may do nothing here, and an [AI client](mcp.md) has no tool for it. Where any action needs two people, one person may only look and get; `file-job` can itself be one that needs two.
 
 ## What is never touched
 
 - **Updraft's own folders**: its keys, settings and records, whatever path or link leads there.
-- **A link is shown, and never followed.** Each folder on the way is opened by itself, so nobody can put a link in between. On Windows this is checked by path: whoever can already change a folder there could swap it in that moment.
+- **A link is shown, and never followed.** Each folder on the way is opened by itself, so nobody can put a link in between. Below a folder in `folders` no link counts as a way, on no system. On Windows this is checked by path: whoever can already change a folder there could swap it in that moment.
 - Devices, pipes and folders like `/proc`.
 - The system's own folders and the top of a disk can't be deleted, moved or renamed.
 
@@ -92,7 +92,7 @@ updraftctl fleet push --server URL --action job --machine M --operation 12 --op 
 
 ## What the server knows
 
-**No name, path or content.** A session is encrypted from the machine to the console. For a command, the files are encrypted once on the sender's computer, and key, names and paths go to each machine in a letter of its own. That needs the machine's [vouched](central-control.md#machines) key. What comes back is encrypted for whoever approved.
+**No name, path or content.** A session is encrypted from the machine to the console. For a command, the files are encrypted once on the sender's computer, and key, names and paths go to each machine in a letter of its own. That needs the machine's [vouched](central-control.md#machines) key. What comes back is encrypted for whoever approved. What [automation](central-control.md#automation) sends is the exception: the server can read that.
 
 It does see who did it, when, on which machines, how large it was, how far it is, and how it ended.
 

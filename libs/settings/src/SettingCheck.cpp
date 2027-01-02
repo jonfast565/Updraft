@@ -135,9 +135,19 @@ std::string SettingCheck::path(const std::string& p)
     return absolute(p) ? "" : kPath;
 }
 
-std::string SettingCheck::pathOrNone(const std::string& p)
+// "Macintosh HD:Builds", "ADFS::HardDisc4.$.Builds": a disk, a colon, and the rest.
+std::string SettingCheck::folder(const std::string& p)
 {
-    return p.empty() ? "" : path(p);
+    const std::size_t colon = p.find(':');
+    const bool disk = colon != std::string::npos && colon > 0 && colon <= 27 && !(colon == 1 && letter(p[0])) &&
+                      p.compare(colon, 3, "://") != 0;
+
+    return absolute(p) || disk ? "" : "The whole path, such as /srv/builds, C:\\Builds or Macintosh HD:Builds.";
+}
+
+std::string SettingCheck::folderOrNone(const std::string& p)
+{
+    return p.empty() ? "" : folder(p);
 }
 
 // The parser reads paths as the system it runs on does, so a Windows path is shown to it in the other spelling.
@@ -278,11 +288,11 @@ std::string SettingCheck::text(const std::string& path, const std::string& one, 
         },
         {
             "files.folders",
-            &SettingCheck::path
+            &SettingCheck::folder
         },
         {
             "automation.build_folder",
-            &SettingCheck::pathOrNone
+            &SettingCheck::folderOrNone
         },
         {
             "terminal.shell",

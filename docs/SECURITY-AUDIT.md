@@ -961,13 +961,21 @@ Accepted, or open:
 - **`.msi`:** `wixl`, `msibuild` and `msiinfo` of msitools are started with separate arguments in a private folder, and only for files the person chose. They are neither linked nor shipped.
 
 ## Files of machines (design review, not an audit of the code)
-- **This is the agent's power over a disk, given to a person.** Mostly that is root's: reading reaches password files, writing can take the machine over. So it is off, `enabled`, `change` and `folders` are protected settings, and no service account, automation account, access key or AI tool may send `files` or `file-job`.
+- **This is the agent's power over a disk, given to a person.** Mostly that is root's: reading reaches password files, writing can take the machine over. So it is off, `enabled`, `change` and `folders` are protected settings, and no service account or AI tool may send `files` or `file-job`. Automation may send `file-job` into [one folder](#builds-design-review-not-an-audit-of-the-code) and nothing else.
 - **One class says what may be touched** (`files::Reach`), for the window, for commands and for the clients of old systems. Updraft's keys, settings and records are out of reach by the identity of the file, not only by its path, so a hard link or another spelling leads nowhere.
-- **Links are never followed.** On POSIX each folder is opened from the one before without following links. On Windows and in the old clients it is checked by path, so whoever may change a folder on the way can swap it in that moment. They gain what the operation does, as the agent.
+- **Links are never followed.** On POSIX each folder is opened from the one before without following links. Below a listed folder `files::Reach` refuses a way through a link, too: until 0.48 the client for old Mac OS X followed one that lay in there. On Windows and in the old clients it is checked by path, so whoever may change a folder on the way can swap it in that moment. They gain what the operation does, as the agent.
 - **A file gets its name only when it is whole** and its SHA-256 fits. A new one is never executable. A replaced one keeps owner and permissions.
 - **The server holds only what it can't read.** The content is encrypted once with a random key; the key, names and paths are in a letter for each machine, bound to the command and that machine. Each part is bound to its place, so parts can't be swapped or left out. The server can lose or hold back a file, and it sees sizes and times.
 - **Names from a machine are untrusted:** cleaned of what this computer can't have, never opened by themselves, marked as from elsewhere, and shown as plain text.
 - **What stays:** whoever may send `file-job` with `change` can do about what `run-script` can. Give the rights to the same people. And the sender's computer has in clear what it got.
+
+## Builds (design review, not an audit of the code)
+- **VMs without a person, inside a pool that a person approved** (decided by the owner). `vms.pools` is protected; template, network, size, number and time are all in it, and nothing outside of it is made. Automation accounts still may not use `vm`.
+- **A job is a stranger's code.** It runs as a user without rights, in a VM that is deleted after it, on a network that reaches nothing at home but one address at most. The VMs of one network see each other. What is left is a flaw in KVM, and what the job does on the internet from your address.
+- **Repositories decide who may run code there.** Updraft can't see whether a runner group is open to public ones; the guide says to leave it closed.
+- **The GitHub key** may only manage runners. It is in the host's own file and never leaves it; a build VM gets a registration for one job, by way of Proxmox's guest agent, not in an argument or a log. Whoever is root on the host has the key and can add runners to the organization.
+- **The pool deletes only what its record names**, by number and hardware UUID; a record that can't be read stops everything.
+- **An old machine as a step:** whoever has the access key with `run`, or the fleet server, runs scripts on the machines granted for it. The folder limits files, not scripts. The key works outside of `/mcp` only where such a step needs it, and sees of commands only those that automation approved.
 
 ## Checked and fine
 - Policies and manifests are signature-checked before they are parsed, and an unverified policy is never used as a fallback. Older serials, and changes made under the same serial, are rejected.

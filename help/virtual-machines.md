@@ -27,6 +27,12 @@ On Proxmox VE it can also take one over: press **Take over…** and choose it. T
 
 Tick it and press **Make permanent**. Those you took over are permanent already. **Release** ends it.
 
+### What are the build pools above the list?
+
+Machines that are made for one build each and deleted afterwards. The line shows how many wait, work and were done, and why a pool stands still. The button beside it pauses the pool: builds that run go on, and no new machine is made.
+
+A pool that stopped after three failures goes on when you press the same button. Look at the reason first.
+
 ## See also
 
 - [Look after a machine](help:look-after-a-machine)

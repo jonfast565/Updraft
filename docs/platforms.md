@@ -262,6 +262,8 @@ An agent makes and runs VMs with these ([vms.md](vms.md)). Haiku and the old sys
 
 (1) Tart copies a template. (2) `.vhdx` only. A Windows host makes no boot disks and no seed disks.
 
+[Build pools](build-pool.md) are on Proxmox VE only, with VMs of Debian, Ubuntu or Windows. **Untried** with GitHub itself.
+
 [Network boot](netboot.md) runs on macOS and Linux. It installs Ubuntu, Debian, the RHEL family, Proxmox VE and Windows 11. It was tried with virtual machines, not with a real computer.
 
 ## What a machine can't do

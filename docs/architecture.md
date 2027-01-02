@@ -89,6 +89,7 @@ base                                        text, versions, JSON, files, process
 | `agent_run`, `agent_install`, `agent_work`, `agent_sessions` | scripts and vendors' installers; installing; network boot, VMs and system packages; screens, terminals, services |
 | `agent` | puts them together, and answers windows and the server |
 | `os_packages`, `vm_hosts` | package managers and hypervisors, a class for each |
+| `build_pool` | VMs that exist for one build: what is to be done next with each, their record, GitHub's runners. `agent_work`'s `PoolKeeper` carries it out |
 | `boot_net`, `boot_helper` | the boot server's network, and root's part of it |
 | `files`, `file_session`, `file_post` | operations with files and what may be touched; the live session; encrypted files by way of the server |
 | `session`, `terminal`, `manage`, `desk`, `desk_net`, `desk_helper` | live sessions: what they share, and one library for each kind |

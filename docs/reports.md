@@ -83,6 +83,8 @@ A VM host also sends, with `vms` on:
 | `vms.permanent`, `vms.adopting` | which of them are permanent; that `vms.manage_others` is on |
 | `vms.page.proxmox`, `vmpage.<name>` | only with `vms.proxmox.page` set: that address, and the VMs' numbers there |
 | `vms.others.<hypervisor>` | with `vms.copy_any` or `vms.manage_others`: names of up to 32 other VMs of the host |
+| `vmpool.<name>` | for each [build pool](build-pool.md): how many VMs wait, work, were done and failed, and a word for why it stands still. No job, no repository, no organization |
+| `vms.pools_stopped`, `vms.pool_runner_days` | how many pools stopped after failures; days until GitHub gives the runner in the template no more jobs |
 
 ## Security posture
 
