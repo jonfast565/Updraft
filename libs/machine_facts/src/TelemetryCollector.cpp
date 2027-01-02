@@ -64,6 +64,7 @@ Json TelemetryCollector::facts(const AgentConfig& config, const Inputs& in)
 
     if (config.vms.enabled)
     {
+        poolFacts(in, &json); // few, and alerts go by them: before the VMs, which may not all fit
         vmFacts(config, in, &json);
     }
 
@@ -152,6 +153,28 @@ void TelemetryCollector::addWord(std::string* to, const std::string& word)
     if (to->size() + word.size() + 1 <= kMaxText)
     {
         *to += (to->empty() ? "" : " ") + word;
+    }
+}
+
+// How each build pool stands, and for a rule to go by: how many stopped, and how long the templates are good for.
+void TelemetryCollector::poolFacts(const Inputs& in, Json* f)
+{
+    int stopped = 0;
+
+    for (const auto& [name, pool] : in.pools)
+    {
+        f->set("vmpool." + name, pool.toText());
+        stopped += pool.state == "stopped" || pool.state == "record" ? 1 : 0;
+    }
+
+    if (!in.pools.empty())
+    {
+        f->set("vms.pools_stopped", double(stopped));
+    }
+
+    if (in.runnerDays)
+    {
+        f->set("vms.pool_runner_days", double(*in.runnerDays));
     }
 }
 

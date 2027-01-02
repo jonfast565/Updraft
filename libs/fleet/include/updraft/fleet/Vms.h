@@ -68,8 +68,10 @@ struct UPDRAFT_FLEET_EXPORT Vms
     static bool
     validOtherName(std::string_view name); // of a VM the agent did not make: any text of one line, up to 200 bytes
     static bool validSnapshotName(std::string_view name);
-    static bool usesSnapshot(VmEntry::Op op);      // snapshot, revert, delete-snapshot
-    static bool needsConfirmation(VmEntry::Op op); // revert (loses data) and delete-snapshot (loses the way back)
+    static bool usesSnapshot(VmEntry::Op op);       // snapshot, revert, delete-snapshot
+    static bool isForPool(VmEntry::Op op);          // pause-pool, resume-pool: `name` is a build pool's
+    static bool isBuildName(std::string_view name); // kept for VMs of a build pool
+    static bool needsConfirmation(VmEntry::Op op);  // revert (loses data) and delete-snapshot (loses the way back)
     // What a person must know before signing `e`; "" for an op that needs no confirmation.
     static std::string warning(const VmEntry& e);
     // A sentence for the codes an agent answers a snapshot op or a copy with (a refusal carries only its code); "" for

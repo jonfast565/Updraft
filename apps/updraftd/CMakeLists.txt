@@ -1,4 +1,4 @@
-add_executable(updraftd Daemon.cpp main.cpp KeepUpdatedCommand.cpp KeepUpdatedCommand.h ProxmoxSetupCommand.cpp ProxmoxSetupCommand.h ProtectDnsmasqCommand.cpp ProtectDnsmasqCommand.h
+add_executable(updraftd Daemon.cpp main.cpp GitHubSetupCommand.cpp GitHubSetupCommand.h KeepUpdatedCommand.cpp KeepUpdatedCommand.h ProxmoxSetupCommand.cpp ProxmoxSetupCommand.h ProtectDnsmasqCommand.cpp ProtectDnsmasqCommand.h
   HeldPackages.cpp HeldPackages.h ProcessHost.cpp ProcessHost.h ServiceSetup.cpp ServiceSetup.h)
 updraft_program_version(updraftd "Updraft agent")
 # Standard C++20 only: the agent links no Qt (tests/no_qt_links.cmake checks it).

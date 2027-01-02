@@ -36,7 +36,7 @@ std::vector<std::string> VmRunner::othersOn(vm_hosts::VmHost& host)
     std::string why;
     for (const vm_hosts::VmOther& other : host.others(&why).value_or(std::vector<vm_hosts::VmOther>{}))
     {
-        if (fleet::Vms::validOtherName(other.name))
+        if (fleet::Vms::validOtherName(other.name) && !fleet::Vms::isBuildName(other.name))
         {
             names.push_back(other.name);
         }

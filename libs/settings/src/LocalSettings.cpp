@@ -112,6 +112,10 @@ const std::vector<LocalSettings::Hidden>& LocalSettings::hidden()
             "it is asked for when a computer joins, and used once"
         },
         {
+            "vms.github",
+            "updraftd github-setup tries it with GitHub before it writes it down"
+        },
+        {
             "swap_helper",
             "for tests and installers"
         },

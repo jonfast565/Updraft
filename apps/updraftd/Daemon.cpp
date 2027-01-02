@@ -1,5 +1,6 @@
 #include "Daemon.h"
 
+#include "GitHubSetupCommand.h"
 #include "HeldPackages.h"
 #include "KeepUpdatedCommand.h"
 #include "ProcessHost.h"
@@ -40,7 +41,7 @@ base::CommandLine Daemon::commandLine()
     line.sayVersion();
     line.positionals(
         0, 1,
-        "[install-service | uninstall-service | restart-service | keep-updated | enroll | fingerprint | held-packages | prepare-state | settings-apply | setting-choices | proxmox-setup | protect-dnsmasq]");
+        "[install-service | uninstall-service | restart-service | keep-updated | enroll | fingerprint | held-packages | prepare-state | settings-apply | setting-choices | proxmox-setup | github-setup | protect-dnsmasq]");
     line.add({ "config", "file", "Agent configuration (JSON); default: " + base::AppPaths::configFile(Scope::System) })
         .add({ "foreground", "", "Run in the foreground (default; for launchd/systemd/dev)" })
         .add({ "daemonize", "", "Detach from the terminal (POSIX; for systems without a service manager)" })
@@ -64,6 +65,11 @@ base::CommandLine Daemon::commandLine()
 int Daemon::main(int argc, char** argv)
 {
     const std::vector<std::string> args = base::Process::arguments(argc, argv);
+
+    if (!args.empty() && args[0] == "github-setup")
+    {
+        return GitHubSetupCommand::run({ args.begin() + 1, args.end() });
+    }
 
     if (!args.empty() && args[0] == "proxmox-setup")
     {

@@ -102,7 +102,7 @@ foreach(_f IN ITEMS Answer FleetPapers FoundPlace Place Question)
   list(APPEND _core "${UPDRAFT_ROOT}/libs/discover/src/${_f}.cpp")
 endforeach()
 # How commands are read and checked: the agent's own code.
-foreach(_f IN ITEMS Abilities RestartPlan AccountChange Collect Command CommandCodec CommandField CommandJson Fetch FetchReader FileJob FileJobBook QueueRecord SealedFileJob MachineLetter JobControl Script ScriptCheck ScriptReader CommandDoor CommandEnvelope CommandSigner CommandVerifier SentCommand SerialsJson VerifiedCommand DeskEnding DesktopGrant FilesGrant ManageGrant RelayTicket SessionGrant SessionProof TerminalGrant KeyCombo Keys Macro MacroReader MacroStep BootPlaceholders ExampleNames GuestTools Netboot ProfileCheck ProfileReader ProfilesFile SealedScript ApprovedBy Approver Rights ScheduledTask TaskBook TaskJson TaskRun TaskSchedule TaskScheduleReader Written UserMessage Words EntryCheck EntryReader Vms Wake)
+foreach(_f IN ITEMS Abilities RestartPlan AccountChange Collect Command CommandCodec CommandField CommandJson Fetch FetchReader FileJob FileJobBook QueueRecord SealedFileJob MachineLetter JobControl Script ScriptCheck ScriptReader CommandDoor CommandEnvelope CommandSigner CommandVerifier SentCommand SerialsJson VerifiedCommand DeskEnding DesktopGrant FilesGrant ManageGrant RelayTicket SessionGrant SessionProof TerminalGrant KeyCombo Keys Macro MacroReader MacroStep BootPlaceholders ExampleNames GuestTools Netboot ProfileCheck ProfileReader ProfilesFile SealedScript ApprovedBy Approver Rights ScheduledTask TaskBook TaskJson TaskRun TaskSchedule TaskScheduleReader Written UserMessage Words EntryCheck EntryReader PoolSettings Vms Wake)
   list(APPEND _core "${UPDRAFT_ROOT}/libs/fleet/src/${_f}.cpp")
 endforeach()
 # File operations of a command, as every agent reads them.
@@ -129,7 +129,7 @@ foreach(_f IN ITEMS RegValue Registry setup/InstallLog setup/Leftovers setup/Set
   list(APPEND _core "${UPDRAFT_ROOT}/libs/legacy/src/${_f}.cpp")
 endforeach()
 # The settings as a window shows and changes them: the agent's own code, without what only its settings need.
-foreach(_f IN ITEMS LocalSettings ProxyAddress OwnSettings SettingsEdit Numeric SettingCheck SettingDrafts SettingEditor SettingRows BootRules Make ProxmoxRules SettingPart SettingShape SystemForms VmRules Words SettingWords)
+foreach(_f IN ITEMS LocalSettings ProxyAddress OwnSettings SettingsEdit Numeric SettingCheck SettingDrafts SettingEditor SettingRows BootRules Make PoolForm ProxmoxRules SettingPart SettingShape SystemForms VmRules Words SettingWords)
   list(APPEND _core "${UPDRAFT_ROOT}/libs/settings/src/${_f}.cpp")
 endforeach()
 # A desktop session: its sealed messages, what travels in them, and the pictures.

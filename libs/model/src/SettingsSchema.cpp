@@ -664,6 +664,11 @@ const std::vector<SettingsSchema::Entry>& SettingsSchema::entries()
             P,
             T::Object
         },
+        {
+            "vms.pools",
+            P,
+            T::Object
+        },
         // how the operating system is to be (SystemItems). What the server may sign can only make a machine stricter:
         // there is no value to loosen anything
         {

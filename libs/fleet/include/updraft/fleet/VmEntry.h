@@ -30,9 +30,11 @@ struct UPDRAFT_FLEET_EXPORT VmEntry
         Snapshot,
         Revert,
         DeleteSnapshot,
-        Adopt,  // a VM the host has already, by the name its hypervisor shows; it is permanent from then on
-        Keep,   // one of the agent's own is permanent: nothing deletes it
-        Release // no longer: an adopted one is left to its owner, one of the agent's own may be deleted again
+        Adopt,     // a VM the host has already, by the name its hypervisor shows; it is permanent from then on
+        Keep,      // one of the agent's own is permanent: nothing deletes it
+        Release,   // no longer: an adopted one is left to its owner, one of the agent's own may be deleted again
+        PausePool, // the build pool `name` makes no more VMs; jobs that run go on
+        ResumePool // it goes on, also one that stopped after failures
     };
     Op op = Op::Create;
     std::string name;       // the VM's label: lower case letters, digits and -, 1..40, starting with a letter

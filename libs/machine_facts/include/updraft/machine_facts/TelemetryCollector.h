@@ -6,10 +6,11 @@
 // |              and its compliance rules. report.posture adds the protection settings, or sends     |
 // |              them alone when telemetry is off.                                                   |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-02                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/base/Json.h"
+#include "updraft/fleet/PoolReport.h"
 #include "updraft/machine_facts/Export.h"
 #include "updraft/machine_facts/OwnedVm.h"
 
@@ -39,8 +40,10 @@ public:
         double cpuPercent = -1;   // busy share since the previous report, 0..100; -1 when not measured yet
         std::vector<OwnedVm> vms; // the VMs signed commands made here (while the owner's vms is on)
         std::map<std::string, std::vector<std::string>> otherVms; // VmRunner::others()
-        base::Json posture = {};                // PostureRunner's facts, sent only with report.posture
-        std::vector<std::string> packages = {}; // the system packages the catalogue has a grant for
+        base::Json posture = {};                             // PostureRunner's facts, sent only with report.posture
+        std::vector<std::string> packages = {};              // the system packages the catalogue has a grant for
+        std::map<std::string, fleet::PoolReport> pools = {}; // build pools
+        std::optional<int> runnerDays = {}; // until GitHub gives the runner in their templates no more jobs
     };
 
     static constexpr std::size_t kMaxVmFacts = 16;
@@ -59,6 +62,7 @@ private:
     static void loadFacts(const AgentConfig& config, const Inputs& in, base::Json* f);
     static void packageFacts(const AgentConfig& config, const Inputs& in, base::Json* f);
     static void vmFacts(const AgentConfig& config, const Inputs& in, base::Json* f);
+    static void poolFacts(const Inputs& in, base::Json* f);
     static void snapshotFacts(const AgentConfig& config, const Inputs& in, base::Json* f);
     static void addWord(std::string* to, const std::string& word); // left out when it does not fit
 

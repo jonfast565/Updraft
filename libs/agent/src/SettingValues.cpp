@@ -772,6 +772,10 @@ const std::map<std::string, Read>& table()
             &nothing
         },
         {
+            "vms.pools",
+            &nothing
+        },
+        {
             "vms.proxmox",
             &nothing
         },

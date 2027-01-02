@@ -165,6 +165,8 @@ What whoever sits there may do: [self-service.md](self-service.md).
 | `vms.copy_any` **P** | off | copy any VM of the host, with all that is in it |
 | `vms.manage_others` **P** | off | [take over](vms.md#permanent-vms) VMs of a Proxmox server that the agent did not make |
 | `vms.proxmox` **F** | none | the Proxmox server and its token |
+| `vms.pools` **P** | none | [build pools](build-pool.md): VMs that are made for one build each, within limits a person approved |
+| `vms.github` | none | the GitHub App of those pools; `updraftd github-setup` enters it. Never shown, never in a report |
 | `vms.vmcli`, `vms.vmrun`, `vms.virsh`, `vms.qemu_img`, `vms.powershell`, `vms.tart`, `vms.vboxmanage`, `vms.qemu` **F** | the usual places | where the hypervisors' programs are |
 | `guest_tools.auto` **P** | off | an agent in a VM installs its [guest tools](packages.md#the-owners-settings) |
 | `netboot.enabled` **F** | off | this machine is a boot server |

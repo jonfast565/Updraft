@@ -52,7 +52,7 @@ const char* const kFull =
  "desktop":{"enabled":true,"control":true,"macros":true,"sound":true,"microphone":true,"ask":false,"hold_input":false,"unattended":true,"max_minutes":61,"max_fps":30},"restart":{"enabled":true,"defer_hours":1,"warn_minutes":11},
  "messages":{"enabled":false},"accounts":{"enabled":true},"automation":{"enabled":true},"self_update":{"enabled":false},"wake":{"send":true},"os_updates":{"enabled":true,"timeout_minutes":61,"hold":true,"max_hold_days":3},
  "downloads":{"enabled":true,"max_gib":3,"hosts":["a.example.org"],"dir":"/tmp/d"},"collect":{"enabled":true,"max_kib":100},
- "vms":{"enabled":true,"max_vms":2,"max_memory_mib":1024,"max_disk_gib":5,"max_cpus":2,"max_snapshots":1,"max_snapshot_gib":2,"pictures":true,"copy_any":true,"manage_others":true,"hypervisors":["libvirt"],"dir":"/tmp/v",
+ "vms":{"enabled":true,"max_vms":2,"max_memory_mib":1024,"max_disk_gib":5,"max_cpus":2,"max_snapshots":1,"max_snapshot_gib":2,"pictures":true,"copy_any":true,"manage_others":true,"proxmox":{"url":"https://h:8006","node":"n","storage":"s","token":"a@pve!b=00000000-0000-0000-0000-000000000000"},"hypervisors":["libvirt"],"pools":{"linux":{"hypervisor":"proxmox","template":"t","network":"n","waiting":1,"at_once":2,"cpus":2,"memory_mib":4096,"max_minutes":60,"github":{"organization":"o","runner_group":"g","labels":["l"]}}},"dir":"/tmp/v",
         "vmcli":"/x/vmcli","vmrun":"/x/vmrun","virsh":"/x/virsh","qemu_img":"/x/qemu-img","powershell":"/x/ps","tart":"/x/tart","qemu":"/x/qemu","vboxmanage":"/x/vb"},
  "source":{"kind":"https","url":"https://u.example.org/","authorization":"Bearer x"},"policy_repo":"a/b","policy_ref":"dev","policy_path":"p.json","min_policy_serial":4,"github_token":"t",
  "netboot":{"enabled":true,"dhcp":"dnsmasq","interface":"en7","address":"10.0.0.1","serve_as":"10.1.0.1","netmask":"255.255.0.0","dhcp_range":["10.0.0.5","10.0.0.9"],"router":"10.0.0.2","dns":["1.1.1.1"],"lease_minutes":5,"http_port":81,
@@ -61,7 +61,8 @@ const char* const kFull =
 
 std::set<std::string> knownWords()
 {
-    std::set<std::string> all{ "root", "kept" };
+    // "app": in vms.github, which updraftd github-setup writes and nobody else.
+    std::set<std::string> all{ "root", "kept", "app" };
 
     const auto add = [&all](const std::string& path)
     {
@@ -104,6 +105,7 @@ public:
         for (const char* file :
         {
             "libs/agent_config/src/AgentConfig.cpp", "libs/agent_config/src/NetbootConfig.cpp",
+            "libs/agent_config/src/ConfigReader.cpp", "libs/agent_config/src/VmsReader.cpp",
             "libs/agent_config/src/NearbyConfig.cpp", "libs/boot_net/src/BootNetwork.cpp"
         })
         {

@@ -118,7 +118,6 @@
   "overLimit": {
     "apps/updraft9x/window/MainWindow.h:MainWindow": { "classLines": 1150, "why": "one window drawn with the controls of Windows 3.1 to 8.1; what it shows is decided in legacy::Contents" },
     "libs/accounts/include/updraft/accounts/EndpointTable.h:EndpointTable": { "classLines": 1100, "why": "a table: one line for each endpoint, and who may use it" },
-    "libs/agent_config/src/ConfigReader.h:ConfigReader": { "classLines": 1240, "why": "one method for each section of the settings file, no state between them" },
     "libs/agent_install/include/updraft/agent_install/InstallDesk.h:InstallDesk": { "classLines": 1100, "why": "the order of the phases and the way back stay in one place; how something is installed is an InstallWay" },
     "libs/agent_run/src/system/ProgramList.cpp": { "fileConditions": 6, "why": "only chooses: includes and makes the class for this system" },
     "libs/base/src/system/SystemCalls.cpp": { "fileConditions": 6, "why": "only chooses: includes and makes the class for this system" },

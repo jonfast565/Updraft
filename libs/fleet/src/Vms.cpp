@@ -73,6 +73,14 @@ const VmsOpName kOps[] =
     {
         VmEntry::Op::Release,
         "release"
+    },
+    {
+        VmEntry::Op::PausePool,
+        "pause-pool"
+    },
+    {
+        VmEntry::Op::ResumePool,
+        "resume-pool"
     }
 };
 
@@ -209,6 +217,20 @@ bool Vms::validSnapshotName(std::string_view name)
 bool Vms::usesSnapshot(VmEntry::Op op)
 {
     return op == VmEntry::Op::Snapshot || needsConfirmation(op);
+}
+
+bool Vms::isForPool(VmEntry::Op op)
+{
+    return op == VmEntry::Op::PausePool || op == VmEntry::Op::ResumePool;
+}
+
+// As PoolKeeper's VMs are called: build-<pool>-<12 hex digits>.
+bool Vms::isBuildName(std::string_view name)
+{
+    constexpr std::size_t kMark = 12;
+
+    return name.starts_with("build-") && name.size() > 6 + kMark + 1 && name[name.size() - kMark - 1] == '-' &&
+           std::ranges::all_of(name.substr(name.size() - kMark), &Vms::hex);
 }
 
 bool Vms::needsConfirmation(VmEntry::Op op)
@@ -390,6 +412,18 @@ std::string Vms::keepReason(std::string_view code)
         {
             "no-such-vm",
             "the host shows the agent no VM of that name"
+        },
+        {
+            "build-vm",
+            "that VM belongs to a build pool of this machine, or its name is kept for one"
+        },
+        {
+            "no-pool",
+            "this machine has no build pool of that name"
+        },
+        {
+            "pools-alone",
+            "pausing a build pool can't go with other work on VMs in one command"
         },
     };
 

@@ -1,12 +1,12 @@
-#include "updraft/build_pool/PoolSettings.h"
+#include "updraft/fleet/PoolSettings.h"
 
-#include "Number.h"
+#include "PoolNumber.h"
 
 #include <algorithm>
 #include <cmath>
 #include <set>
 
-namespace updraft::build_pool
+namespace updraft::fleet
 {
 
 using base::Json;
@@ -113,7 +113,7 @@ std::string PoolSettings::readGitHub(const Json& json)
 
 std::optional<PoolSettings> PoolSettings::read(const Json& json, std::string* why)
 {
-    static const std::vector<Number> kNumbers
+    static const std::vector<PoolNumber> kNumbers
     {
         {
             "waiting",
@@ -188,7 +188,7 @@ std::optional<PoolSettings> PoolSettings::read(const Json& json, std::string* wh
         return std::nullopt;
     }
 
-    for (const Number& n : kNumbers)
+    for (const PoolNumber& n : kNumbers)
     {
         if (!json.contains(n.name))
         {
@@ -282,4 +282,4 @@ Json PoolSettings::toJson() const
     return out;
 }
 
-} // namespace updraft::build_pool
+} // namespace updraft::fleet

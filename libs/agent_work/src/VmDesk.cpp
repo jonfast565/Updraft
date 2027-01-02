@@ -3,11 +3,15 @@
 #include "updraft/agent_config/AgentConfig.h"
 
 #include "updraft/agent_config/NetbootConfig.h"
+#include "updraft/agent_work/ProxmoxBuilds.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Sha256.h"
+#include "updraft/base/Time.h"
+#include "updraft/build_pool/GitHubRunners.h"
 #include "updraft/state/StateDb.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <utility>
 
@@ -29,12 +33,127 @@ std::string VmDesk::refusal(const fleet::Vms& vms) const
         return "vms-off";
     }
 
+    if (std::ranges::any_of(vms.vms, &VmDesk::isForPool))
+    {
+        return poolRefusal(vms);
+    }
+
     return m_runner ? m_runner->refusal(vms) : "start";
 }
 
 bool VmDesk::start(const fleet::Command& command)
 {
-    return refusal(command.vms).empty() && m_runner->start(command.id, command.vms);
+    if (!refusal(command.vms).empty())
+    {
+        return false;
+    }
+
+    if (isForPool(command.vms.vms.front()))
+    {
+        pausePools(command);
+        return true;
+    }
+
+    return m_runner->start(command.id, command.vms);
+}
+
+bool VmDesk::isForPool(const fleet::VmEntry& e)
+{
+    return fleet::Vms::isForPool(e.op);
+}
+
+std::string VmDesk::poolRefusal(const fleet::Vms& vms) const
+{
+    if (!std::ranges::all_of(vms.vms, &VmDesk::isForPool))
+    {
+        return "pools-alone";
+    }
+
+    const auto isKnown = [this](const fleet::VmEntry& e)
+    {
+        return m_pools && m_pools->has(e.name);
+    };
+
+    return std::ranges::all_of(vms.vms, isKnown) ? "" : "no-pool";
+}
+
+std::map<std::string, bool> VmDesk::pausedPools() const
+{
+    std::map<std::string, bool> out;
+
+    const auto kept = base::Json::parse(m_db.setting("vms.paused_pools"));
+    for (const base::Json& name : kept ? kept->array() : base::Json::Array{})
+    {
+        out[name.asString()] = true;
+    }
+
+    return out;
+}
+
+// Written down at once, so that it holds also when the agent ends before its keeper has heard of it.
+void VmDesk::pausePools(const fleet::Command& command)
+{
+    std::map<std::string, bool> paused = pausedPools();
+
+    for (const fleet::VmEntry& e : command.vms.vms)
+    {
+        const bool on = e.op == fleet::VmEntry::Op::PausePool;
+
+        paused[e.name] = on;
+        m_pools->pause(e.name, on);
+        m_host.record("info", "build pool " + e.name + (on ? " paused" : " goes on") + " (command " + command.id + ")");
+    }
+
+    base::Json names = base::Json::Array{};
+
+    for (const auto& [name, on] : paused)
+    {
+        if (on)
+        {
+            names.push(name);
+        }
+    }
+
+    m_db.setSetting("vms.paused_pools", names.dump());
+    m_reports.endedAs("vm", command.id, "applied", {}, {});
+}
+
+// Also without a pool in the settings, or with vms off, as long as VMs are left: those go.
+void VmDesk::beginPools()
+{
+    const std::string file = m_config.stateDir + "/pools.json";
+    const bool isOn = m_config.vms.enabled && !m_config.pools.empty();
+
+    if (m_config.vms.proxmox.url.empty() || (!isOn && !PoolKeeper::isLeft(file)))
+    {
+        return;
+    }
+
+    PoolKeeper::Options options;
+    options.pools = isOn ? m_config.pools : PoolKeeper::Pools();
+    options.file = file;
+    options.hasKey = m_config.gitHubApp.isSet();
+    options.paused = pausedPools();
+
+    const auto makeHost = [settings = m_config.vms](std::function<bool()> leave)
+    {
+        return std::make_unique<ProxmoxBuilds>(settings, vm_hosts::ProxmoxApi::overHttps(settings.proxmox),
+                                               std::move(leave));
+    };
+
+    const auto makeRunners = [app = m_config.gitHubApp]
+    {
+        return std::make_unique<build_pool::GitHubRunners>(app, build_pool::GitHubRunners::overHttps(),
+                                                           &base::Time::now);
+    };
+
+    m_pools = std::make_unique<PoolKeeper>(m_scheduler, std::move(options),
+                                           PoolKeeper::Host
+                                           {
+                                               m_host.changed,
+                                               m_host.record
+                                           }, makeHost, makeRunners);
+    m_pools->begin();
 }
 
 // The iPXE loaders a VM's boot disk may carry: the owner's netboot pins, by architecture, when the file in the
@@ -77,6 +196,8 @@ void VmDesk::bootChanged()
 
 void VmDesk::begin()
 {
+    beginPools();
+
     if (!m_config.vms.enabled)
     {
         m_db.setSetting("vms.running", {});

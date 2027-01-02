@@ -4,11 +4,12 @@
 // |              does the work, while the owner's vms setting is on, and what it needs of the boot   |
 // |              server.                                                                             |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-31                                                                          |
+// | Modified:    2027-01-02                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent_run/CommandReports.h"
 #include "updraft/agent_work/Export.h"
+#include "updraft/agent_work/PoolKeeper.h"
 #include "updraft/agent_work/VmRunner.h"
 #include "updraft/fleet/Command.h"
 #include "updraft/fleet/Vms.h"
@@ -51,8 +52,15 @@ public:
 
     VmRunner* runner() const { return m_runner.get(); } // null while vms are off
 
+    const PoolKeeper* pools() const { return m_pools.get(); } // null without build pools
+
 private:
     std::map<std::string, std::string> loaders() const;
+    void beginPools();
+    std::map<std::string, bool> pausedPools() const; // as a person left them
+    static bool isForPool(const fleet::VmEntry& e);
+    std::string poolRefusal(const fleet::Vms& vms) const;
+    void pausePools(const fleet::Command& command);
 
     const AgentConfig& m_config;
     StateDb& m_db;
@@ -60,6 +68,7 @@ private:
     CommandReports& m_reports;
     Host m_host;
     std::unique_ptr<VmRunner> m_runner;
+    std::unique_ptr<PoolKeeper> m_pools;
 };
 
 } // namespace updraft::agent

@@ -603,6 +603,10 @@ const std::map<std::string, Named>& names()
             { "Boot server", "Windows installation" }
         },
         {
+            "vms.pools",
+            { "Virtual machines", "Build pools" }
+        },
+        {
             "vms.proxmox",
             { "Virtual machines", "Proxmox server" }
         },

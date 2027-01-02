@@ -2,7 +2,7 @@
 // | File:        SettingsDesk.h                                                                      |
 // | Description: The settings of the agents on this computer: what is in force and who decided it.   |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2026-12-27                                                                          |
+// | Modified:    2027-01-02                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/client/SettingsClient.h"

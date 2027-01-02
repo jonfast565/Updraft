@@ -2,6 +2,7 @@
 
 #include "BootRules.h"
 #include "Make.h"
+#include "PoolForm.h"
 #include "ProxmoxRules.h"
 #include "SystemForms.h"
 #include "updraft/base/NetNames.h"
@@ -847,6 +848,10 @@ const std::map<std::string, SettingShape>& SettingShape::shapes()
         {
             "vms.images",
             images()
+        },
+        {
+            "vms.pools",
+            PoolForm::shape()
         },
         {
             "vms.proxmox",

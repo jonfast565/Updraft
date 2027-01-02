@@ -127,6 +127,11 @@ std::string VmRefusals::create(const fleet::VmEntry& e, int* creates) const
         return "hypervisor-off";
     }
 
+    if (fleet::Vms::isBuildName(e.name) || fleet::Vms::isBuildName(e.fromVm))
+    {
+        return "build-vm";
+    }
+
     if (const std::string why = source(e); !why.empty())
     {
         return why;
@@ -191,6 +196,11 @@ std::string VmRefusals::adopt(const fleet::VmEntry& e) const
     if (!host->adoptUnsupported().empty())
     {
         return "adopt-unsupported";
+    }
+
+    if (fleet::Vms::isBuildName(e.name) || fleet::Vms::isBuildName(e.fromVm))
+    {
+        return "build-vm";
     }
 
     return VmRecord::find(m_owned, e.name) ? "exists" : "";

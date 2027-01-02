@@ -541,6 +541,7 @@ updraft_add_test(tst_fuzz_build_pool SOURCES fuzz/TstFuzzBuildPool.cpp agent/Git
 target_include_directories(tst_fuzz_build_pool PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/agent)
 updraft_add_test(tst_vm_hosts SOURCES agent/HyperV.cpp agent/Libvirt.cpp agent/Tart.cpp agent/TstVmHosts.cpp agent/VirtualBox.cpp LIBS Updraft::agent updraft_testsupport)
 updraft_add_test(tst_proxmox_builds SOURCES agent/Proxmox.cpp agent/GitHubOrg.h agent/GitHubOrg.cpp agent/TstProxmoxBuilds.cpp LIBS Updraft::agent updraft_testsupport OpenSSL::Crypto)
+updraft_add_test(tst_pool_keeper SOURCES agent/Bench.cpp agent/Posts.cpp agent/TstPoolKeeper.cpp agent/BuildWorld.h agent/BuildWorld.cpp agent/GitHubOrg.h agent/GitHubOrg.cpp LIBS Updraft::agent updraft_testsupport OpenSSL::Crypto)
 updraft_add_test(tst_proxmox SOURCES agent/Proxmox.cpp agent/TstProxmox.cpp LIBS Updraft::agent updraft_testsupport)
 if(NOT WIN32)   # a Proxmox VE server is Linux
   updraft_add_test(tst_proxmox_setup SOURCES agent/ProxmoxSetupServer.cpp agent/TstProxmoxSetup.cpp LIBS Updraft::agent)

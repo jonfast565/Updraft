@@ -634,6 +634,15 @@ void MachineSettingsDesk::offerKnown(const QJsonArray& machines)
         });
     }
 
+    if (m_chosen == u"vms.pools")
+    {
+        m_form.know(
+            {
+                { QStringLiteral("template"), PushPlanner::factWords(machines, QStringLiteral("vms.templates")) },
+                { QStringLiteral("network"), PushPlanner::factWords(machines, QStringLiteral("vms.networks")) }
+            });
+    }
+
     if (m_chosen != u"nearby" || m_place.scope != u"machine")
     {
         return;

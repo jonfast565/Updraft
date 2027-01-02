@@ -6,10 +6,12 @@
 // | Modified:    2027-01-02                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
+#include "updraft/base/Time.h"
 #include "updraft/build_pool/Export.h"
 #include "updraft/build_pool/PoolSettings.h"
 
 #include <cstdint>
+#include <optional>
 #include <string>
 
 namespace updraft::build_pool
@@ -48,6 +50,9 @@ public:
     virtual State state(const std::string& name, std::int64_t runner, const std::string& organization) = 0;
     virtual Outcome remove(const std::string& name, std::int64_t runner,
                            const std::string& organization) = 0; // gone is Done
+
+    // When jobs stop coming to the version of the runner that was seen last; nullopt = not known.
+    virtual std::optional<base::TimePoint> endOfVersion(const std::string&) { return std::nullopt; }
 };
 
 } // namespace updraft::build_pool

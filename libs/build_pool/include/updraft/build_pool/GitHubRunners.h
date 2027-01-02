@@ -57,7 +57,7 @@ public:
 
     // When GitHub stops giving jobs to the runner's version in the newest template it has seen of this pool's
     // organization; nullopt = not known.
-    std::optional<base::TimePoint> endOfVersion(const std::string& organization);
+    std::optional<base::TimePoint> endOfVersion(const std::string& organization) override;
 
     void forgetLooks() { m_looks.clear(); } // the next state() asks again
 

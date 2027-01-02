@@ -4,6 +4,7 @@
 //   updraftd enroll --config FILE --code CODE [--server URL --root ROOT.pem]
 //   updraftd settings-apply --config FILE --changes FILE --sha256 HASH   (the window runs it)
 //   updraftd proxmox-setup --bridge NAME ...
+//   updraftd github-setup --organization NAME --app ID --key FILE ...
 //   updraftd protect-dnsmasq [--from FILE] [--yes]
 #include "Daemon.h"
 

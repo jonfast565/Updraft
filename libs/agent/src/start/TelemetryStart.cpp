@@ -67,6 +67,12 @@ void TelemetryStart::facts(const PartContext& c, const Around& around, Telemetry
         in->packages.push_back(name);
     }
 
+    if (const PoolKeeper* pools = around.vms ? around.vms->pools() : nullptr)
+    {
+        in->pools = pools->state().pools;
+        in->runnerDays = pools->state().runnerDays;
+    }
+
     if (VmRunner* vms = around.vms ? around.vms->runner() : nullptr)
     {
         in->vms = vms->owned();

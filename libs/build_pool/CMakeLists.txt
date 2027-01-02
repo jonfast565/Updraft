@@ -19,7 +19,7 @@ updraft_add_library(build_pool
           src/Pool.cpp
           src/PoolPlan.cpp
           src/PoolRecord.cpp
-          src/PoolSettings.cpp
-  PUBLIC_LIBS Updraft::base
+          
+  PUBLIC_LIBS Updraft::base Updraft::fleet
   PRIVATE_LIBS Updraft::io_curl OpenSSL::Crypto)
 target_include_directories(updraft_build_pool PRIVATE ${PROJECT_SOURCE_DIR}/libs/tls_openssl/src)   # Handles.h

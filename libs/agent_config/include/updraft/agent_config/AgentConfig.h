@@ -2,7 +2,7 @@
 // | File:        AgentConfig.h                                                                       |
 // | Description: The agent's configuration as read from the machine's own file.                      |
 // | Author:      Jonathan Fast                                                                       |
-// | Modified:    2027-01-01                                                                          |
+// | Modified:    2027-01-02                                                                          |
 // +--------------------------------------------------------------------------------------------------+
 #pragma once
 #include "updraft/agent_config/CollectConfig.h"
@@ -21,6 +21,8 @@
 #include "updraft/agent_config/Scope.h"
 #include "updraft/agent_config/SelfServiceConfig.h"
 #include "updraft/agent_config/TerminalConfig.h"
+#include "updraft/build_pool/GitHubApp.h"
+#include "updraft/build_pool/PoolSettings.h"
 #include "updraft/github/GitHubConfig.h"
 #include "updraft/github/RepoRef.h"
 #include "updraft/live/Transport.h"
@@ -164,6 +166,8 @@ struct UPDRAFT_AGENT_CONFIG_EXPORT AgentConfig
     // (the system agent: only through those reached over the network, since the others run per user). Off until the
     // owner turns it on; the agent only ever touches VMs it created.
     vm_hosts::VmSettings vms;
+    std::map<std::string, build_pool::PoolSettings> pools; // vms.pools
+    build_pool::GitHubApp gitHubApp;                       // vms.github: with a secret, never logged
 
     DesktopConfig desktop;
 

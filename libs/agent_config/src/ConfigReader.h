@@ -10,6 +10,7 @@
 #include "updraft/base/Json.h"
 #include "updraft/base/Url.h"
 #include "Value.h"
+#include "VmsReader.h"
 
 namespace updraft::agent
 {
@@ -56,10 +57,12 @@ private:
 
     bool osUpdates();
 
-    bool vms();
+    bool vms()
+    {
+        VmsReader reader(m_o, &m_c);
 
-    static bool serverOnly(const std::optional<base::Url>& url);
-    bool proxmox(const base::Json& o);
+        return reader.read() || fail(reader.problem());
+    }
 
     bool desktop();
 
@@ -78,12 +81,6 @@ private:
 
     // After schedules(): without a window of its own it keeps to the maintenance window.
     bool restart();
-
-    bool vmImages(const base::Json& o);
-
-    bool vmNetworks(const base::Json& o);
-
-    bool vmLimits(const base::Json& o);
 
     bool netboot();
 

@@ -1,5 +1,7 @@
 #include "updraft/ui/SettingsDesk.h"
 
+#include "KnownHere.h"
+
 #include "updraft/base/Process.h"
 #include "updraft/model/SystemWords.h"
 #include "updraft/settings/LocalSettings.h"
@@ -634,36 +636,10 @@ void SettingsDesk::lookAround(Agent* a)
 
 void SettingsDesk::offer()
 {
-    const Agent* agent = current();
-
-    if (!agent || agent->known.isNull())
+    if (const Agent* agent = current())
     {
-        return;
+        m_form.know(KnownHere::of(m_form.path(), agent->known, agent->drafts));
     }
-
-    QMap<QString, QStringList> all;
-
-    for (const auto& [path, names] : agent->known.object())
-    {
-        QStringList words;
-
-        for (const Json& n : names.array())
-        {
-            words << q(n.asString());
-        }
-
-        if (q(path) == m_form.path())
-        {
-            all[path == "self_service.admin" ? QStringLiteral("=name") : QString()] = words;
-        }
-
-        if (path == "netboot.address" && m_form.path() == u"nearby")
-        {
-            all[QStringLiteral("serve.bind")] = words;
-        }
-    }
-
-    m_form.know(all);
 }
 
 void SettingsDesk::clear()
